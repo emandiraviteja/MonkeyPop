@@ -78,7 +78,7 @@ public class WinDialog extends GameDialog implements View.OnClickListener,
         imageBg.startAnimation(animation);
 
         //Init pop effect
-        UIEffect.createPopUpEffect(findViewById(R.id.image_fox));
+        UIEffect.createPopUpEffect(findViewById(R.id.image_monkey));
         UIEffect.createPopUpEffect(imageBg, 2);
 
         // Update level star form db

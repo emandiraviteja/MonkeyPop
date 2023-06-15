@@ -39,7 +39,7 @@ public class StartDialog extends GameDialog {
         txtTarget.setText(String.valueOf(level.mTarget));
 
         // Init player image
-        ImageView imagePlayer = (ImageView) findViewById(R.id.image_fox);
+        ImageView imagePlayer = (ImageView) findViewById(R.id.image_monkey);
         imagePlayer.setImageResource(level.mLevelType.getAnimalDrawableId());
 
         //Init pop effect

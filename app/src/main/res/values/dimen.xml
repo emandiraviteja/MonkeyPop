@@ -24,6 +24,7 @@
     <dimen name="btn_shop_width">100dp</dimen>
     <dimen name="btn_start_width">100dp</dimen>
     <dimen name="btn_price_width">90dp</dimen>
+    <dimen name="btn_play_width">130dp</dimen>
 
     <!-- Image width -->
     <dimen name="image_leaf_width">180dp</dimen>

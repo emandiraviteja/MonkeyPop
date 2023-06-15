@@ -31,7 +31,7 @@ public class LossDialog extends GameDialog implements TransitionEffect.OnTransit
 
     private void init() {
         // Init pop effect
-        ImageView imageFox = (ImageView) findViewById(R.id.image_fox);
+        ImageView imageFox = (ImageView) findViewById(R.id.image_monkey);
         UIEffect.createPopUpEffect(imageFox);
 
         // Reduce one live

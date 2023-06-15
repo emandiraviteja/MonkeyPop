@@ -25,8 +25,8 @@
 
     <ImageButton
         android:id="@+id/btn_setting"
-        android:layout_width="@dimen/btn_round_width"
-        android:layout_height="@dimen/btn_round_width"
+        android:layout_width="@dimen/btn_wheel_width"
+        android:layout_height="@dimen/btn_wheel_width"
         android:layout_margin="@dimen/margin_10"
         android:background="@drawable/btn_setting"
         app:layout_constraintBottom_toTopOf="@id/adView"

@@ -11,7 +11,7 @@
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:scaleType="centerCrop"
-        android:src="@drawable/bg"
+        android:src="@drawable/bg1"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -47,18 +47,29 @@
         app:layout_constraintTop_toTopOf="@+id/image_logo_bg" />
 
     <ImageView
-        android:id="@+id/image_fox"
+        android:id="@+id/image_monkey"
         android:layout_width="@dimen/image_logo_fox_width"
         android:layout_height="@dimen/image_logo_fox_width"
-        android:src="@drawable/fox_logo"
+        android:src="@drawable/monkey_catch"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toBottomOf="@id/btn_start"
         app:layout_constraintVertical_bias="0.3" />
 
+<!--    <ImageView-->
+<!--        android:id="@+id/image_monkey_catch"-->
+<!--        android:layout_width="@dimen/image_logo_fox_width"-->
+<!--        android:layout_height="@dimen/image_logo_fox_width"-->
+<!--        android:src="@drawable/monkey_catch"-->
+<!--        app:layout_constraintBottom_toBottomOf="parent"-->
+<!--        app:layout_constraintTop_toBottomOf="@id/btn_start"-->
+<!--        app:layout_constraintVertical_bias="0.0"-->
+<!--        tools:layout_editor_absoluteX="161dp" />-->
+
     <ImageButton
+        android:layout_marginTop="30dp"
         android:id="@+id/btn_start"
-        android:layout_width="@dimen/btn_start_width"
+        android:layout_width="@dimen/btn_play_width"
         android:layout_height="@dimen/btn_start_width"
         android:background="@drawable/btn_start"
         app:layout_constraintEnd_toEndOf="parent"
@@ -67,9 +78,11 @@
 
     <ImageButton
         android:id="@+id/btn_setting"
-        android:layout_width="@dimen/btn_round_width"
-        android:layout_height="@dimen/btn_round_width"
+        android:layout_width="@dimen/btn_wheel_width"
+        android:layout_height="@dimen/btn_wheel_width"
         android:layout_margin="@dimen/margin_10"
+        android:layout_marginStart="340dp"
+        android:layout_marginBottom="16dp"
         android:background="@drawable/btn_setting"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
@@ -78,10 +91,11 @@
         android:id="@+id/app_version"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:fontFamily="@font/baloo"
+        android:fontFamily="@font/supplycenter"
         android:gravity="center"
         android:textColor="@color/white"
         android:textSize="@dimen/txt_product_name_size"
+        android:textAllCaps="false"
         android:textStyle="bold"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"

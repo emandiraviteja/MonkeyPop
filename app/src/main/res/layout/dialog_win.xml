@@ -42,7 +42,7 @@
         app:layout_constraintTop_toTopOf="@id/image_ribbon" />
 
     <ImageView
-        android:id="@+id/image_fox"
+        android:id="@+id/image_monkey"
         android:layout_width="@dimen/image_fox_width"
         android:layout_height="@dimen/image_fox_width"
         android:src="@drawable/fox_jump_01"

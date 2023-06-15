@@ -40,7 +40,7 @@ public class ShopDialog extends GameDialog implements View.OnClickListener {
         UIEffect.createButtonEffect(btnCancel);
 
         //Init pop effect
-        UIEffect.createPopUpEffect(findViewById(R.id.image_fox));
+        UIEffect.createPopUpEffect(findViewById(R.id.image_monkey));
         UIEffect.createPopUpEffect(findViewById(R.id.image_fox_bg), 2);
 
         initProduct(new ProductManager(mParent).getAllProducts());

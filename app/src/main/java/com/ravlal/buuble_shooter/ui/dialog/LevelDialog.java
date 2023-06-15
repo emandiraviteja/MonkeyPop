@@ -76,7 +76,7 @@ public class LevelDialog extends GameDialog implements View.OnClickListener,
         UIEffect.createButtonEffect(btnCancel);
 
         // Init player image
-        ImageView imagePlayer = (ImageView) findViewById(R.id.image_fox);
+        ImageView imagePlayer = (ImageView) findViewById(R.id.image_monkey);
         imagePlayer.setImageResource(mLevel.mLevelType.getAnimalDrawableId());
 
         //Init pop effect

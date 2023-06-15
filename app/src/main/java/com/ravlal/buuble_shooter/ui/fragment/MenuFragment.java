@@ -91,7 +91,7 @@ public class MenuFragment extends GameFragment implements View.OnClickListener,
         Animation pulseAnimation = AnimationUtils.loadAnimation(getActivity(), R.anim.button_pulse);
         btnStart.startAnimation(pulseAnimation);
         Animation playerAnimation = AnimationUtils.loadAnimation(getActivity(), R.anim.player_pulse);
-        getView().findViewById(R.id.image_fox).startAnimation(playerAnimation);
+        getView().findViewById(R.id.image_monkey).startAnimation(playerAnimation);
 
         // Init pop up
         UIEffect.createPopUpEffect(imageLogoBg, 1);
