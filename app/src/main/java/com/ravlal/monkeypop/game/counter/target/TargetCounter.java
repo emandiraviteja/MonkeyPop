@@ -1,0 +1,61 @@
+package com.ravlal.monkeypop.game.counter.target;
+
+import android.widget.TextView;
+
+import com.ravlal.buuble_shooter.R;
+import com.ravlal.monkeypop.game.MyGameEvent;
+import com.ravlal.monkeypop.level.MyLevel;
+import com.ravlal.ravlal_gameengine.Game;
+import com.ravlal.ravlal_gameengine.entity.UIGameObject;
+import com.ravlal.ravlal_gameengine.event.GameEvent;
+
+/**
+ * Created by Raviteja on 12/06/2023
+ */
+
+public abstract class TargetCounter extends UIGameObject {
+
+    protected final TextView mText;
+    protected final int mTarget;
+
+    protected int mPoints;
+    protected boolean mTargetHaveReached = false;
+    private boolean mMoveHaveChanged = false;
+
+    protected TargetCounter(Game game) {
+        super(game);
+        mText = (TextView) game.getGameActivity().findViewById(R.id.txt_target);
+        mTarget = ((MyLevel) game.getLevel()).mTarget;
+    }
+
+    protected abstract boolean isTargetReach();
+
+    @Override
+    public void onStart() {
+        drawUI();
+    }
+
+    @Override
+    public void onUpdate(long elapsedMillis) {
+        if (mTargetHaveReached) {
+            // We notify the GameController and remove
+            gameEvent(MyGameEvent.GAME_WIN);
+            removeFromGame();
+        }
+        if (mMoveHaveChanged) {
+            if (((MyLevel) mGame.getLevel()).mMove == 0 && !isTargetReach()) {
+                // We notify the GameController
+                gameEvent(MyGameEvent.GAME_OVER);
+            }
+            mMoveHaveChanged = false;
+        }
+    }
+
+    @Override
+    public void onGameEvent(GameEvent gameEvents) {
+        if ((MyGameEvent) gameEvents == MyGameEvent.BUBBLE_CONSUMED) {
+            mMoveHaveChanged = true;
+        }
+    }
+
+}

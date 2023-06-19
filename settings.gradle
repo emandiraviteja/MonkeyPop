@@ -13,5 +13,5 @@ dependencyResolutionManagement {
         maven { url 'https://jitpack.io' }
     }
 }
-rootProject.name = "Buuble-Shooter"
+rootProject.name = "Monkeypop"
 include ':app'
