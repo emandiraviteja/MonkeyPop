@@ -26,7 +26,7 @@ public enum LevelType {
             case POP_BUBBLE:
                 return R.drawable.monkey_target_pop;
             case COLLECT_ITEM:
-                return R.drawable.fox_target_collect;
+                return R.drawable.monkey_target_collect;
         }
 
         return 0;

@@ -24,7 +24,7 @@ public class ItemBubble extends Bubble {
 
     public ItemBubble(Game game) {
         super(game, BubbleColor.ITEM);
-        mItemEffect = new ItemEffect(game, R.drawable.nut);
+        mItemEffect = new ItemEffect(game, R.drawable.banana);
         mBubblePopEffect = new BubblePopEffect(game);
         mLayer++;   // We want the item float on top of bubbles
     }

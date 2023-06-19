@@ -35,7 +35,7 @@ public enum BubbleColor {
             case LOCKED:
                 return R.drawable.bubble_ice;
             case ITEM:
-                return R.drawable.bubble_nut;
+                return R.drawable.bubble_banana;
             case LARGE_ITEM:
                 return R.drawable.bubble_large_nut;
             case OBSTACLE:

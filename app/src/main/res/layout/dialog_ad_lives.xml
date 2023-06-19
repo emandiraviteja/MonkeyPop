@@ -23,7 +23,7 @@
         android:layout_width="@dimen/btn_width"
         android:layout_height="@dimen/btn_width"
         android:layout_marginTop="@dimen/margin_20"
-        android:src="@drawable/lives"
+        android:src="@drawable/lives1"
         app:layout_constraintDimensionRatio="1:1"
         app:layout_constraintEnd_toEndOf="@id/image_dialog"
         app:layout_constraintStart_toStartOf="@id/image_dialog"

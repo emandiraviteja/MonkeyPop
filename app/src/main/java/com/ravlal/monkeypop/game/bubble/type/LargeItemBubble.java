@@ -34,7 +34,7 @@ public class LargeItemBubble extends CompositeBubble {
         mBubblePopEffect = new BubblePopEffect(game);
         // We add item to the pool now
         for (int i = 0; i < ITEMS_PER_BUBBLE; i++) {
-            mItemEffectsPool.add(new ItemEffect(game, R.drawable.nut));
+            mItemEffectsPool.add(new ItemEffect(game, R.drawable.banana));
         }
         mLayer++;   // We want the item float on top of bubbles
     }
