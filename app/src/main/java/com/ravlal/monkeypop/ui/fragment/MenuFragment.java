@@ -14,7 +14,7 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.TextView;
 
-import com.ravlal.buuble_shooter.R;
+import com.ravlal.monkeypop.R;
 import com.ravlal.monkeypop.sound.MySoundEvent;
 import com.ravlal.monkeypop.ui.TransitionEffect;
 import com.ravlal.monkeypop.ui.UIEffect;

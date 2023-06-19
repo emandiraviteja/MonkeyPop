@@ -4,7 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.view.View;
 
-import com.ravlal.buuble_shooter.R;
+import com.ravlal.monkeypop.R;
 import com.ravlal.monkeypop.AdManager;
 import com.ravlal.monkeypop.MainActivity;
 import com.ravlal.monkeypop.game.bonus.BonusSystem;

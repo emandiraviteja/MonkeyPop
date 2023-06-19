@@ -2,7 +2,7 @@ package com.ravlal.monkeypop.game.counter;
 
 import android.widget.TextView;
 
-import com.ravlal.buuble_shooter.R;
+import com.ravlal.monkeypop.R;
 import com.ravlal.monkeypop.game.MyGameEvent;
 import com.ravlal.monkeypop.level.MyLevel;
 import com.ravlal.ravlal_gameengine.Game;

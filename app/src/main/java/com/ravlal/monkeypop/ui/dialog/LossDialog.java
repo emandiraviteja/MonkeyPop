@@ -1,9 +1,8 @@
 package com.ravlal.monkeypop.ui.dialog;
 
 import android.widget.ImageView;
-
-import com.ravlal.buuble_shooter.R;
 import com.ravlal.monkeypop.MainActivity;
+import com.ravlal.monkeypop.R;
 import com.ravlal.monkeypop.sound.MySoundEvent;
 import com.ravlal.monkeypop.ui.TransitionEffect;
 import com.ravlal.monkeypop.ui.UIEffect;

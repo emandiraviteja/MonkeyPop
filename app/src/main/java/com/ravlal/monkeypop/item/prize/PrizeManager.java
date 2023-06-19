@@ -1,6 +1,6 @@
 package com.ravlal.monkeypop.item.prize;
 
-import com.ravlal.buuble_shooter.R;
+import com.ravlal.monkeypop.R;
 import com.ravlal.monkeypop.item.Item;
 import java.util.HashMap;
 

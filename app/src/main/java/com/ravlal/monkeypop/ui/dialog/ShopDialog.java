@@ -6,7 +6,7 @@ import android.widget.ImageButton;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.ravlal.buuble_shooter.R;
+import com.ravlal.monkeypop.R;
 import com.ravlal.monkeypop.item.Item;
 import com.ravlal.monkeypop.item.product.Product;
 import com.ravlal.monkeypop.item.product.ProductManager;

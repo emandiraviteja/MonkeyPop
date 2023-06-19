@@ -3,11 +3,11 @@ plugins {
 }
 
 android {
-    namespace 'com.ravlal.buuble_shooter'
+    namespace 'com.ravlal.monkeypop'
     compileSdk 33
 
     defaultConfig {
-        applicationId "com.ravlal.buuble_shooter"
+        applicationId "com.ravlal.monkeypop"
         minSdk 24
         targetSdk 33
         versionCode 1

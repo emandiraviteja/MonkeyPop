@@ -2,7 +2,7 @@ package com.ravlal.monkeypop.item.product;
 
 import android.app.Activity;
 
-import com.ravlal.buuble_shooter.R;
+import com.ravlal.monkeypop.R;
 import com.ravlal.monkeypop.item.Item;
 
 import java.util.ArrayList;

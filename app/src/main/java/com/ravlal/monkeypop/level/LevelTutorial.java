@@ -1,6 +1,6 @@
 package com.ravlal.monkeypop.level;
 
-import com.ravlal.buuble_shooter.R;
+import com.ravlal.monkeypop.R;
 
 /**
  * Created by Raviteja on 12/06/2023

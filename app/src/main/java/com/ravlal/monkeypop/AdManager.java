@@ -10,7 +10,7 @@ import com.google.android.gms.ads.OnUserEarnedRewardListener;
 import com.google.android.gms.ads.rewarded.RewardItem;
 import com.google.android.gms.ads.rewarded.RewardedAd;
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
-import com.ravlal.buuble_shooter.R;
+import com.ravlal.monkeypop.R;
 
 /**
  * Created by Raviteja on 12/06/2023

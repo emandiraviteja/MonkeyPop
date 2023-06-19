@@ -1,6 +1,6 @@
 package com.ravlal.monkeypop.game.bubble.type;
 
-import com.ravlal.buuble_shooter.R;
+import com.ravlal.monkeypop.R;
 import com.ravlal.monkeypop.game.bubble.Bubble;
 import com.ravlal.monkeypop.game.bubble.BubbleColor;
 import com.ravlal.ravlal_gameengine.Game;

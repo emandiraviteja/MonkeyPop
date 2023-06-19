@@ -2,7 +2,7 @@ package com.ravlal.monkeypop.game.counter.combo;
 
 import android.view.animation.OvershootInterpolator;
 
-import com.ravlal.buuble_shooter.R;
+import com.ravlal.monkeypop.R;
 import com.ravlal.monkeypop.game.Layer;
 import com.ravlal.monkeypop.sound.MySoundEvent;
 import com.ravlal.ravlal_gameengine.Game;

@@ -2,7 +2,7 @@ package com.ravlal.monkeypop.game.effect;
 
 import android.graphics.Bitmap;
 
-import com.ravlal.buuble_shooter.R;
+import com.ravlal.monkeypop.R;
 import com.ravlal.monkeypop.game.Layer;
 import com.ravlal.ravlal_gameengine.Game;
 import com.ravlal.ravlal_gameengine.entity.sprite.AnimatedSprite;

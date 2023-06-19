@@ -3,7 +3,7 @@ package com.ravlal.monkeypop.ui.dialog;
 import android.view.View;
 import android.widget.ImageButton;
 
-import com.ravlal.buuble_shooter.R;
+import com.ravlal.monkeypop.R;
 import com.ravlal.monkeypop.sound.MySoundEvent;
 import com.ravlal.monkeypop.ui.UIEffect;
 import com.ravlal.ravlal_gameengine.ui.GameActivity;

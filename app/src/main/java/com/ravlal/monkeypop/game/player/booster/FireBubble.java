@@ -1,6 +1,6 @@
 package com.ravlal.monkeypop.game.player.booster;
 
-import com.ravlal.buuble_shooter.R;
+import com.ravlal.monkeypop.R;
 import com.ravlal.monkeypop.game.bubble.Bubble;
 import com.ravlal.monkeypop.game.bubble.BubbleSystem;
 import com.ravlal.monkeypop.game.player.dot.DotSystem;

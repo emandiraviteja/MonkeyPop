@@ -4,7 +4,7 @@ import android.view.View;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 
-import com.ravlal.buuble_shooter.R;
+import com.ravlal.monkeypop.R;
 import com.ravlal.monkeypop.MainActivity;
 import com.ravlal.monkeypop.database.DatabaseHelper;
 import com.ravlal.monkeypop.item.Item;

@@ -6,7 +6,7 @@ import android.content.SharedPreferences;
 import android.os.CountDownTimer;
 import android.widget.TextView;
 
-import com.ravlal.buuble_shooter.R;
+import com.ravlal.monkeypop.R;
 
 import java.util.Locale;
 

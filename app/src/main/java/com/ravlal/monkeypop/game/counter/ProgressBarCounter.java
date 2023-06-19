@@ -3,7 +3,7 @@ package com.ravlal.monkeypop.game.counter;
 import android.graphics.drawable.ClipDrawable;
 import android.widget.ImageView;
 
-import com.ravlal.buuble_shooter.R;
+import com.ravlal.monkeypop.R;
 import com.ravlal.monkeypop.game.MyGameEvent;
 import com.ravlal.monkeypop.level.MyLevel;
 import com.ravlal.monkeypop.sound.MySoundEvent;
