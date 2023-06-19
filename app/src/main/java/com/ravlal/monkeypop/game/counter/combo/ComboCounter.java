@@ -11,7 +11,6 @@ import com.ravlal.ravlal_gameengine.event.GameEvent;
  */
 
 public class ComboCounter extends GameObject {
-
     private static final int COMBO_WOW = 15;
     private static final int COMBO_GOOD = 25;
     private static final int COMBO_WONDERFUL = 30;

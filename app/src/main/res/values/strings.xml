@@ -4,7 +4,7 @@
     <string name="txt_level">Level %1$d</string>
     <string name="txt_loss">You loss !</string>
     <string name="txt_out_of_move">Run out of moves !</string>
-    <string name="txt_score">Score :</string>
+    <string name="txt_score">Score</string>
     <string name="txt_setting">Setting</string>
     <string name="txt_hint">Hint:</string>
     <string name="txt_lives_full">Full</string>

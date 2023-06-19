@@ -15,8 +15,7 @@ import java.util.ArrayList;
  */
 
 public class DatabaseHelper extends SQLiteOpenHelper {
-
-    private static final String DATABASE_NAME = "star.db";
+    private static final String DATABASE_NAME = "stars.db";
     private static final int DATABASE_VERSION = 1;
     private static final int INITIAL_COIN = 100;
 

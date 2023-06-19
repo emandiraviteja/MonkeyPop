@@ -29,6 +29,8 @@
     <!-- Image width -->
     <dimen name="image_leaf_width">180dp</dimen>
     <dimen name="image_fox_width">300dp</dimen>
+    <dimen name="image_monkey_width">300dp</dimen>
+    <dimen name="image_dialog_width">350dp</dimen>
     <dimen name="image_star_width">100dp</dimen>
     <dimen name="image_tutorial_width">200dp</dimen>
     <dimen name="image_star_small_width">75dp</dimen>
@@ -51,6 +53,7 @@
 
     <!-- Dialog width -->
     <dimen name="dialog_width">300dp</dimen>
+    <dimen name="dialog_width1">330dp</dimen>
 
     <!-- Margin -->
     <dimen name="margin_5">5dp</dimen>

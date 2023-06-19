@@ -24,7 +24,7 @@ public enum LevelType {
     public int getAnimalDrawableId() {
         switch (this) {
             case POP_BUBBLE:
-                return R.drawable.fox_target_pop;
+                return R.drawable.monkey_target_pop;
             case COLLECT_ITEM:
                 return R.drawable.fox_target_collect;
         }

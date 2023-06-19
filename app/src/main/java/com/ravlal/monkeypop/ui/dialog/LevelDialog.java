@@ -26,11 +26,15 @@ public class LevelDialog extends GameDialog implements View.OnClickListener,
     public LevelDialog(GameActivity activity, int level) {
         super(activity);
         setContentView(R.layout.dialog_level);
+
         setRootLayoutId(R.layout.dialog_container);
+
         setEnterAnimationId(R.anim.enter_from_center);
         setExitAnimationId(R.anim.exit_to_center);
+
         mTransitionEffect = new TransitionEffect(activity);
         mTransitionEffect.setListener(this);
+
         init((MyLevel) activity.getLevelManager().getLevel(level));
     }
 

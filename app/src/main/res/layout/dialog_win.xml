@@ -9,6 +9,7 @@
     tools:ignore="ContentDescription">
 
     <ImageView
+        android:visibility="gone"
         android:id="@+id/image_leaf_01"
         android:layout_width="@dimen/image_leaf_width"
         android:layout_height="0dp"
@@ -20,6 +21,7 @@
         app:layout_constraintTop_toTopOf="@id/image_ribbon" />
 
     <ImageView
+        android:visibility="gone"
         android:id="@+id/image_leaf_02"
         android:layout_width="@dimen/image_leaf_width"
         android:layout_height="0dp"
@@ -45,9 +47,11 @@
         android:id="@+id/image_monkey"
         android:layout_width="@dimen/image_fox_width"
         android:layout_height="@dimen/image_fox_width"
-        android:src="@drawable/fox_jump_01"
+        android:layout_marginBottom="24dp"
+        android:src="@drawable/monkey_win"
         app:layout_constraintBottom_toBottomOf="@id/image_ribbon"
         app:layout_constraintEnd_toEndOf="@id/image_dialog"
+        app:layout_constraintHorizontal_bias="0.0"
         app:layout_constraintStart_toStartOf="@id/image_dialog" />
 
     <ImageView

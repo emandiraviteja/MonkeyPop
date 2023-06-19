@@ -12,9 +12,7 @@ import com.ravlal.ravlal_gameengine.entity.sprite.Sprite;
 /**
  * Created by Raviteja on 12/06/2023
  */
-
 public class BonusBubble extends Sprite {
-
     private static final int FIREWORK_PARTICLES = 30;
 
     private final ParticleSystem mFireworkSystem;
@@ -121,5 +119,4 @@ public class BonusBubble extends Sprite {
     public interface BonusTimeEndListener {
         void onBonusTimeEnd();
     }
-
 }

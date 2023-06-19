@@ -195,7 +195,5 @@ public class Animal extends AnimatedSprite {
         @Override
         public void onUpdate(long elapsedMillis) {
         }
-
     }
-
 }

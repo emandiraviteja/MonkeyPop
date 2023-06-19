@@ -5,9 +5,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.CountDownTimer;
 import android.widget.TextView;
-
 import com.ravlal.monkeypop.R;
-
 import java.util.Locale;
 
 /**
@@ -15,22 +13,17 @@ import java.util.Locale;
  */
 
 public class LivesTimer {
-
     private static final String PREFS_NAME = "prefs_lives";
     private static final String LIVES_PREF_KEY = "lives";
     private static final String MILLIS_LEFT_PREF_KEY = "millis_left";
     private static final String END_TIME_PREF_KEY = "end_time";
-
     private static final long LIVES_CD = 1200000;   // 20 min = 1200000ms
     private static final int LIVES_MAX = 5;
-
     private final Activity mActivity;
     private final SharedPreferences mPrefs;
-
     private TextView mTxtLives;
     private TextView mTxtTime;
     private CountDownTimer mCountDownTimer;
-
     private int mLivesNum;
     private long mTimeLeftInMillis;
     private long mEndTime;
@@ -79,7 +72,6 @@ public class LivesTimer {
             // The timer hasn't finish one cd time, so we just resume timer
             startTimer();
         }
-
         updateLivesText();
     }
 
@@ -175,7 +167,6 @@ public class LivesTimer {
                         mTxtTime.setText(mActivity.getResources().getString(R.string.txt_lives_full));
                     }
                 }
-
                 updateLivesText();
             }
         }.start();

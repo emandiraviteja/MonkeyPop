@@ -14,7 +14,6 @@ import java.util.List;
  */
 
 public class BonusSystem extends GameObject implements BonusBubble.BonusTimeEndListener {
-
     private final float mStartX;
     private final float mStartY;
 
