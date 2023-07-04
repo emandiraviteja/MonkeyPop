@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "585352784991",
+    "project_id": "monkey-pop-f61e0",
+    "storage_bucket": "monkey-pop-f61e0.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:585352784991:android:aec7d5f9f849a8b3d57fea",
+        "android_client_info": {
+          "package_name": "com.ravlal.monkeypop"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "585352784991-3apr66gl4iljrgd4eud2nsenu92vvs8d.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBKKSn7Knvj9BK-8syuKQKSlrvV7rOijUM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "585352784991-3apr66gl4iljrgd4eud2nsenu92vvs8d.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -18,7 +18,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     private static final String DATABASE_NAME = "stars.db";
     private static final int DATABASE_VERSION = 1;
     private static final int INITIAL_COIN = 100;
-
     // Star table schema
     private static final String STAR_TABLE_NAME = "STAR_TABLE";
     private static final String STAR_COLUMN_LEVEL = "LEVEL";

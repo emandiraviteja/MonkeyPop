@@ -14,6 +14,7 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.TextView;
 
+import com.google.firebase.analytics.FirebaseAnalytics;
 import com.ravlal.monkeypop.R;
 import com.ravlal.monkeypop.sound.MySoundEvent;
 import com.ravlal.monkeypop.ui.TransitionEffect;
@@ -21,6 +22,7 @@ import com.ravlal.monkeypop.ui.UIEffect;
 import com.ravlal.monkeypop.ui.dialog.ExitDialog;
 import com.ravlal.monkeypop.ui.dialog.SettingDialog;
 import com.ravlal.ravlal_gameengine.ui.GameFragment;
+import com.ravlal.ravlalnotify.Notify;
 
 /**
  * Created by Raviteja on 12/06/2023
@@ -28,7 +30,6 @@ import com.ravlal.ravlal_gameengine.ui.GameFragment;
 
 public class MenuFragment extends GameFragment implements View.OnClickListener,
         TransitionEffect.OnTransitionListener {
-
     private TransitionEffect mTransitionEffect;
 
     public MenuFragment() {
@@ -96,6 +97,15 @@ public class MenuFragment extends GameFragment implements View.OnClickListener,
         // Init pop up
         UIEffect.createPopUpEffect(imageLogoBg, 1);
         UIEffect.createPopUpEffect(btnStart, 2);
+
+        //Show local Notification
+//        Notify.build(getActivity().getApplicationContext())
+//                .setTitle("Hurray")
+//                .setContent("Notification Works")
+//                .setSmallIcon(R.drawable.banana)
+//                .setLargeIcon(R.mipmap.ic_launcher)
+//                .setColor(R.color.purple_500)
+//                .show();
     }
 
     @Override
