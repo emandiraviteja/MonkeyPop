@@ -4,24 +4,6 @@ An Android jungle bubble shooter developed by **Emandi Raviteja**, with over 2,2
 
 This README describes the checked-in implementation. Historical plans and previous balancing values are not the current rules. Level tables below are extracted from `app/src/main/assets/data.xml`; regenerate them after changing that file.
 
-## v1.0.0.8 changelog
-
-- Expanded the authored level catalog through level 2,230, including Key Collection, Double Shooter, Balance, Moving Launcher, and combined challenge types.
-- Added debug-only access to every map level with a level-number jump. Release progression remains locked normally.
-- Added level generation and progress storage updates, plus gameplay and layout fixes.
-
-### Level catalog update
-
-| Levels | Count | Level types |
-|---|---:|---|
-| 2,001–2,020 | 20 | Key Collection |
-| 2,021–2,080 | 60 | Double Shooter |
-| 2,081–2,110 | 30 | Balance the Scales |
-| 2,111–2,140 | 30 | Moving Launcher |
-| 2,141–2,160 | 20 | Moving Launcher + Balance |
-| 2,161–2,200 | 40 | Double Shooter + Balance |
-| 2,201–2,230 | 30 | Moving Launcher + Double Shooter + Balance |
-
 ## Contents
 
 - [Current status](#current-status)
@@ -580,3 +562,21 @@ Targets, shots, rows, colors, and pattern labels below are read from the bundled
 | 148 | Guardian Gates | collect | 14 | 16 | 14 | 4 | 5 | — |
 | 149 | Royal Orchard | collect | 16 | 17 | 13 | 4 | 5 | — |
 | 150 | Monkey Kingdom | collect | 14 | 12 | 15 | 4 | 5 | — |
+
+## v1.0.0.8 changelog
+
+- Expanded the authored level catalog through level 2,230, including Key Collection, Double Shooter, Balance, Moving Launcher, and combined challenge types.
+- Added debug-only access to every map level with a level-number jump. Release progression remains locked normally.
+- Added level generation and progress storage updates, plus gameplay and layout fixes.
+
+### Level catalog update
+
+| Levels | Count | Level types |
+|---|---:|---|
+| 2,001–2,020 | 20 | Key Collection |
+| 2,021–2,080 | 60 | Double Shooter |
+| 2,081–2,110 | 30 | Balance the Scales |
+| 2,111–2,140 | 30 | Moving Launcher |
+| 2,141–2,160 | 20 | Moving Launcher + Balance |
+| 2,161–2,200 | 40 | Double Shooter + Balance |
+| 2,201–2,230 | 30 | Moving Launcher + Double Shooter + Balance |
