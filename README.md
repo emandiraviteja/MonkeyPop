@@ -573,6 +573,25 @@ Targets, shots, rows, colors, and pattern labels below are read from the bundled
 
 | Levels | Count | Level types |
 |---|---:|---|
+| 151–300 | 150 | Alternating Pop and Collect |
+| 301–400 | 100 | Drop Rescue |
+| 401–500 | 100 | Locked |
+| 501–600 | 100 | Obstacle |
+| 601–750 | 150 | Mixed |
+| 751–850 | 100 | Timed |
+| 851–1,000 | 150 | Mixed Pop, Collect, Rescue, Locked, Obstacle and Timed |
+| 1,001–1,200 | 200 | Mixed classic types with Shifting Hex, Blackout Shots and Magnet Zones |
+| 1,201–1,425 | 225 | Shifting Hex, Blackout Shots and Magnet Zones |
+| 1,426–1,725 | 300 | Shifting Hex, Blackout Shots and Magnet Zones |
+| 1,726–1,735 | 10 | Gravity Flip |
+| 1,736–1,745 | 10 | Color Chain |
+| 1,746–1,755 | 10 | Portal Pair |
+| 1,756–1,785 | 30 | Moving Gate |
+| 1,786–1,790 | 5 | Bubble Shield |
+| 1,791–1,795 | 5 | Echo Shot |
+| 1,796–1,845 | 50 | Decoy Bubbles |
+| 1,846–1,945 | 100 | Decoy Bubbles + Moving Gate + Timer |
+| 1,946–2,000 | 55 | Magnet Zones, Collect + Moving Gate + Timer |
 | 2,001–2,020 | 20 | Key Collection |
 | 2,021–2,080 | 60 | Double Shooter |
 | 2,081–2,110 | 30 | Balance the Scales |
