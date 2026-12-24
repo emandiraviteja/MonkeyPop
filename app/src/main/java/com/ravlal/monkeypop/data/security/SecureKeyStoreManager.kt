@@ -1,0 +1,135 @@
+package com.ravlal.monkeypop.data.security
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.Mac
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import com.ravlal.monkeypop.data.local.UserProfileEntity
+
+/**
+ * Manages Android Keystore keys (API 24+) to:
+ * 1. Encrypt/decrypt the random 32-byte SQLCipher database passphrase (AES-256-GCM).
+ * 2. Compute/verify HMAC-SHA256 integrity hashes for the UserProfile row.
+ */
+object SecureKeyStoreManager {
+
+    private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+    private const val DB_KEY_ALIAS = "monkeypop_db_master_key"
+    private const val HMAC_KEY_ALIAS = "monkeypop_profile_hmac_key"
+
+    private const val META_PREFS = "monkeypop_keystore_meta"
+    private const val KEY_WRAPPED_PASSPHRASE = "wrapped_passphrase"
+    private const val KEY_WRAPPED_IV = "wrapped_iv"
+    private const val GCM_TAG_BITS = 128
+    private const val PASSPHRASE_BYTES = 32
+
+    fun getOrCreateDatabasePassphrase(context: Context): ByteArray {
+        val prefs = context.getSharedPreferences(META_PREFS, Context.MODE_PRIVATE)
+        val wrappedB64 = prefs.getString(KEY_WRAPPED_PASSPHRASE, null)
+        val ivB64 = prefs.getString(KEY_WRAPPED_IV, null)
+
+        if (wrappedB64 != null && ivB64 != null) {
+            try {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                val iv = Base64.decode(ivB64, Base64.NO_WRAP)
+                cipher.init(Cipher.DECRYPT_MODE, getOrCreateAesKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+                return cipher.doFinal(Base64.decode(wrappedB64, Base64.NO_WRAP))
+            } catch (_: Exception) {
+                // Fall through and regenerate if keystore entry was invalidated after restore.
+            }
+        }
+
+        val passphrase = ByteArray(PASSPHRASE_BYTES).also { SecureRandom().nextBytes(it) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateAesKey())
+        val encrypted = cipher.doFinal(passphrase)
+
+        prefs.edit()
+            .putString(KEY_WRAPPED_PASSPHRASE, Base64.encodeToString(encrypted, Base64.NO_WRAP))
+            .putString(KEY_WRAPPED_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .commit()
+
+        return passphrase
+    }
+
+    fun computeIntegrityHash(profile: UserProfileEntity): String {
+        val payload = buildString {
+            append(profile.id).append('|')
+            append(profile.coins).append('|')
+            append(profile.colorBalls).append('|')
+            append(profile.fireballs).append('|')
+            append(profile.bombs).append('|')
+            append(profile.lives).append('|')
+            append(profile.livesEndTime).append('|')
+            append(profile.wheelLastSpinTime).append('|')
+            append(profile.currentLevel).append('|')
+            append(profile.levelStarsJson).append('|')
+            append(profile.highScoresJson).append('|')
+            append(profile.totalStars).append('|')
+            append(profile.totalScore).append('|')
+            append(profile.seenTutorialsJson)
+        }
+        return try {
+            val mac = Mac.getInstance("HmacSHA256")
+            mac.init(getOrCreateHmacKey())
+            val digest = mac.doFinal(payload.toByteArray(Charsets.UTF_8))
+            Base64.encodeToString(digest, Base64.NO_WRAP)
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    fun verifyIntegrityHash(profile: UserProfileEntity): Boolean {
+        if (profile.integrityHash.isEmpty()) return false
+        val expected = computeIntegrityHash(profile)
+        return expected.isNotEmpty() && constantTimeEquals(expected, profile.integrityHash)
+    }
+
+    private fun getOrCreateAesKey(): SecretKey {
+        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        (ks.getKey(DB_KEY_ALIAS, null) as? SecretKey)?.let { return it }
+
+        val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        keyGen.init(
+            KeyGenParameterSpec.Builder(
+                DB_KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build()
+        )
+        return keyGen.generateKey()
+    }
+
+    private fun getOrCreateHmacKey(): SecretKey {
+        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        (ks.getKey(HMAC_KEY_ALIAS, null) as? SecretKey)?.let { return it }
+
+        val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, ANDROID_KEYSTORE)
+        keyGen.init(
+            KeyGenParameterSpec.Builder(
+                HMAC_KEY_ALIAS,
+                KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY
+            ).build()
+        )
+        return keyGen.generateKey()
+    }
+
+    private fun constantTimeEquals(a: String, b: String): Boolean {
+        if (a.length != b.length) return false
+        var result = 0
+        for (i in a.indices) {
+            result = result or (a[i].code xor b[i].code)
+        }
+        return result == 0
+    }
+}

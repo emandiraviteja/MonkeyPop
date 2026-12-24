@@ -1,0 +1,158 @@
+package com.ravlal.monkeypop.game
+
+import com.ravlal.monkeypop.game.bubble.BubbleSystem
+import com.ravlal.monkeypop.MainActivity
+import com.ravlal.monkeypop.R
+import com.ravlal.monkeypop.game.counter.MoveCounter
+import com.ravlal.monkeypop.game.counter.ProgressBarCounter
+import com.ravlal.monkeypop.game.counter.ScoreCounter
+import com.ravlal.monkeypop.game.counter.combo.ComboCounter
+import com.ravlal.monkeypop.game.counter.target.CollectTargetCounter
+import com.ravlal.monkeypop.game.counter.target.PopTargetCounter
+import com.ravlal.monkeypop.game.input.InputController
+import com.ravlal.monkeypop.game.level.LevelType
+import com.ravlal.monkeypop.game.level.MyLevel
+import com.ravlal.monkeypop.services.sound.MySoundManager
+import com.ravlal.ravlal_gameengine.Game
+import com.ravlal.ravlal_gameengine.GameView
+import com.ravlal.ravlal_gameengine.ui.GameActivity
+import com.ravlal.monkeypop.ui.state.GameHudState
+import java.util.concurrent.atomic.AtomicBoolean
+
+class MyGame(
+    activity: GameActivity,
+    gameView: GameView,
+    level: Int,
+    val hudState: GameHudState,
+    private val mOnExitToMap: Runnable
+) : Game(activity, gameView) {
+
+    private var quitToMapRequested = false
+    private val stopRequested = AtomicBoolean(false)
+
+    val inputController: InputController
+    val gameController: GameController
+
+    init {
+        setPixelFactor(BubbleSystem.DESIGN_WIDTH)
+        inputController = InputController(this)
+        setTouchController(inputController)
+        setSoundManager(gameActivity.soundManager)
+        setLevel(gameActivity.levelManager.getLevel(level))
+
+        val myLevel = getLevel() as MyLevel
+        val levelType = requireNotNull(myLevel.mLevelType) { "LevelType missing for level ${myLevel.mLevel}" }
+        hudState.level = myLevel.mLevel
+        hudState.targetDrawableRes = when (levelType) {
+            LevelType.COLLECT_ITEM -> R.drawable.banana
+            LevelType.POP_BUBBLE -> levelType.targetDrawableId
+        }
+
+        gameController = GameController(this, hudState, mOnExitToMap)
+        gameController.addToGame()
+        MoveCounter(this).addToGame()
+        ComboCounter(this).addToGame()
+        ScoreCounter(this).addToGame()
+        ProgressBarCounter(this).addToGame()
+        setTargetCounter(levelType)
+    }
+
+    private fun setTargetCounter(levelType: LevelType) {
+        when (levelType) {
+            LevelType.POP_BUBBLE -> PopTargetCounter(this).addToGame()
+            LevelType.COLLECT_ITEM -> CollectTargetCounter(this).addToGame()
+        }
+    }
+
+    fun quitToMap() {
+        if (quitToMapRequested) return
+        quitToMapRequested = true
+        hudState.showPause = false
+        stopOnce()
+        mOnExitToMap.run()
+    }
+
+    /** Engine shutdown may be requested by the result callback and Compose disposal. */
+    fun stopOnce() {
+        if (stopRequested.compareAndSet(false, true)) {
+            stop()
+        }
+    }
+
+    override fun onStart() {
+        gameActivity.soundManager.loadMusic(R.raw.village)
+    }
+
+    private var backgroundPaused = false
+
+    fun pauseForBackground() {
+        inputController.cancelGesture()
+        if (stopRequested.get() || !gameEngine.isRunning) return
+        if (gameEngine.isPaused) {
+            // A manual pause stays open. If a result dismisses it while away,
+            // foregrounding the activity must still restart the result animation.
+            if (hudState.showPause) backgroundPaused = true
+            return
+        }
+        backgroundPaused = true
+        gameEngine.pauseGame()
+    }
+
+    fun resumeFromBackground() {
+        if (!backgroundPaused) return
+        backgroundPaused = false
+        if (stopRequested.get()) return
+        if (gameController.playing) {
+            // Keep the loop frozen until the player explicitly resumes.
+            hudState.requiresResumeTap = true
+            showPauseDialog()
+        } else if (!hudState.showPause) {
+            gameEngine.resumeGame()
+        }
+    }
+
+    fun pauseForInterruption() {
+        if (stopRequested.get() || !gameController.playing) return
+        hudState.requiresResumeTap = true
+        pause()
+    }
+
+    fun resumeFromDialog() {
+        if (backgroundPaused || stopRequested.get() || !hudState.showPause) return
+        inputController.cancelGesture()
+        hudState.requiresResumeTap = false
+        hudState.showPause = false
+        resume()
+    }
+
+    fun dismissPauseForResult() {
+        hudState.postOnMain {
+            if (hudState.showPause) {
+                hudState.requiresResumeTap = false
+                hudState.showQuitConfirm = false
+                hudState.showPause = false
+                if (!backgroundPaused && !stopRequested.get()) resume()
+            }
+        }
+    }
+
+    override fun onPause() {
+        inputController.cancelGesture()
+        hudState.postOnMain {
+            if (gameController.playing) showPauseDialog()
+            else if (!backgroundPaused && !stopRequested.get()) resume()
+        }
+    }
+
+    private fun showPauseDialog() {
+        val soundManager = gameActivity.soundManager as MySoundManager
+        hudState.musicEnabled = soundManager.musicState
+        hudState.soundEnabled = soundManager.soundState
+        hudState.showPause = true
+    }
+
+    override fun onStop() {
+        gameActivity.soundManager.unloadMusic()
+        gameActivity.soundManager.loadMusic(R.raw.happy_and_joyful_children)
+    }
+}

@@ -1,0 +1,126 @@
+package com.ravlal.monkeypop.ui.state
+
+import android.os.Handler
+import android.os.Looper
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.ravlal.monkeypop.R
+import com.ravlal.monkeypop.game.level.LevelTutorial
+
+enum class ActiveBooster {
+    NONE,
+    COLOR_BUBBLE,
+    FIRE_BUBBLE,
+    BOMB_BUBBLE
+}
+
+data class StartDialogData(
+    val level: Int,
+    @param:StringRes val titleRes: Int,
+    @param:DrawableRes val targetDrawableRes: Int,
+    val targetCount: Int,
+    @param:DrawableRes val monkeyDrawableRes: Int
+)
+
+data class TutorialDialogData(
+    val tutorial: LevelTutorial,
+    @param:StringRes val textRes: Int,
+    @param:DrawableRes val imageRes: Int
+)
+
+data class WinDialogData(
+    val level: Int,
+    val score: Int,
+    val stars: Int,
+    val coinReward: Int = coinRewardForLevel(level)
+) {
+    companion object {
+        fun coinRewardForLevel(level: Int): Int = 2 + ((level.coerceAtLeast(1) - 1) / 15).coerceAtMost(3)
+    }
+}
+
+/**
+ * Thread-safe Compose state bridge between RavLal-GameEngine background loops and GameScreen.
+ * All mutations are marshaled onto the main Looper when called off the UI thread.
+ */
+@Stable
+class GameHudState(
+    initialLevel: Int = 1
+) {
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    var level by mutableIntStateOf(initialLevel)
+    var score by mutableIntStateOf(0)
+    var targetText by mutableStateOf("")
+    @get:DrawableRes
+    var targetDrawableRes by mutableIntStateOf(R.drawable.target_pop)
+
+    var progress by mutableFloatStateOf(0f) // 0f..1f
+    var star1Achieved by mutableStateOf(false)
+    var star2Achieved by mutableStateOf(false)
+    var star3Achieved by mutableStateOf(false)
+
+    var moves by mutableIntStateOf(0)
+    var showMoves by mutableStateOf(false)
+    var showStateBar by mutableStateOf(true)
+    var showBoosterBar by mutableStateOf(true)
+
+    var colorBubbleCount by mutableIntStateOf(0)
+    var fireBubbleCount by mutableIntStateOf(0)
+    var bombBubbleCount by mutableIntStateOf(0)
+    var activeBooster by mutableStateOf(ActiveBooster.NONE)
+    var boostersEnabled by mutableStateOf(false)
+
+    // Dialog states
+    var startDialog by mutableStateOf<StartDialogData?>(null)
+    var tutorialDialog by mutableStateOf<TutorialDialogData?>(null)
+    var showPause by mutableStateOf(false)
+    var requiresResumeTap by mutableStateOf(false)
+    var showQuitConfirm by mutableStateOf(false)
+    var moveOfferBalance by mutableStateOf<Int?>(null)
+    var showAdExtraMove by mutableStateOf(false)
+    var showError by mutableStateOf(false)
+    var winDialog by mutableStateOf<WinDialogData?>(null)
+    var showLoss by mutableStateOf(false)
+    var lossBoardBlocked by mutableStateOf(false)
+
+    var musicEnabled by mutableStateOf(true)
+    var soundEnabled by mutableStateOf(true)
+
+    fun postOnMain(action: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            action()
+        } else {
+            mainHandler.post(action)
+        }
+    }
+
+    fun updateProgress(rawPoints: Int) {
+        val clamped = (rawPoints / 10000f).coerceIn(0f, 1f)
+        postOnMain { progress = clamped }
+    }
+
+    fun markStarAchieved(starIndex: Int) {
+        postOnMain {
+            when (starIndex) {
+                1 -> star1Achieved = true
+                2 -> star2Achieved = true
+                3 -> star3Achieved = true
+            }
+        }
+    }
+
+    fun updateBoosterCounts(color: Int, fire: Int, bomb: Int) {
+        postOnMain {
+            colorBubbleCount = color
+            fireBubbleCount = fire
+            bombBubbleCount = bomb
+        }
+    }
+}

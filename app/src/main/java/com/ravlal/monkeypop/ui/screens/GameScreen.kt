@@ -1,0 +1,850 @@
+package com.ravlal.monkeypop.ui.screens
+
+import com.ravlal.monkeypop.game.bubble.BubbleSystem
+import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.doOnLayout
+import com.ravlal.monkeypop.R
+import com.ravlal.monkeypop.ui.components.rememberIsNight
+import com.ravlal.monkeypop.ui.components.BannerAd
+import com.ravlal.monkeypop.ui.state.ActiveBooster
+import com.ravlal.monkeypop.ui.state.GameHudState
+import com.ravlal.monkeypop.ui.components.BounceImageButton
+import com.ravlal.monkeypop.ui.components.SampledImage
+import com.ravlal.monkeypop.ui.dialogs.ExtraMoveDialogOverlay
+import com.ravlal.monkeypop.ui.dialogs.ErrorDialogOverlay
+import com.ravlal.monkeypop.ui.dialogs.LossDialogOverlay
+import com.ravlal.monkeypop.ui.dialogs.PauseDialogOverlay
+import com.ravlal.monkeypop.ui.dialogs.QuitGameDialogOverlay
+import com.ravlal.monkeypop.ui.dialogs.StartDialogOverlay
+import com.ravlal.monkeypop.ui.dialogs.TutorialDialogOverlay
+import com.ravlal.monkeypop.ui.dialogs.WinDialogOverlay
+import com.ravlal.monkeypop.ui.theme.BalooFontFamily
+import com.ravlal.monkeypop.ui.theme.Brown
+import com.ravlal.monkeypop.ui.theme.MonkeyPopTheme
+import com.ravlal.monkeypop.ui.theme.TabletSidePanelOverlay
+import com.ravlal.monkeypop.ui.theme.White
+import com.ravlal.ravlal_gameengine.GameView
+
+interface GameScreenActions {
+    fun onGameViewReady(gameView: GameView)
+    fun onPauseClick()
+    fun onResumeGame()
+    fun onQuitGame()
+    fun onQuitRequest() {}
+    fun onQuitCancel() {}
+    fun onRestartGame() {}
+    fun onSwitchBubble()
+    fun onBoosterClick(booster: ActiveBooster)
+    fun onToggleMusic()
+    fun onToggleSound()
+    fun onStartDialogShown()
+    fun onStartDialogDismissed()
+    fun onTutorialPlayClick()
+    fun onCoinMoveChoice(buy: Boolean)
+    fun onExtraMoveWatchAd()
+    fun onExtraMoveQuit()
+    fun onRetryAd()
+    fun onErrorQuit()
+    fun onWinStarPop()
+    fun onWinScoreStart()
+    fun onWinNext()
+    fun onLossDialogShown()
+    fun onLossDialogDismissed()
+}
+
+@Composable
+fun GameScreen(
+    state: GameHudState,
+    actions: GameScreenActions
+) {
+    val dimens = MonkeyPopTheme.dimens
+    val useCenteredBoard = dimens.isTablet || dimens.isLandscape
+    val isPreview = LocalInspectionMode.current
+    val isNight = rememberIsNight()
+
+    BackHandler(enabled = true) {
+        when {
+            state.showQuitConfirm -> actions.onQuitCancel()
+            state.tutorialDialog != null -> actions.onTutorialPlayClick()
+            state.moveOfferBalance != null -> actions.onCoinMoveChoice(false)
+            state.showAdExtraMove -> actions.onExtraMoveQuit()
+            state.showError -> actions.onErrorQuit()
+            state.showPause -> if (!state.requiresResumeTap) actions.onResumeGame()
+            state.showLoss -> actions.onLossDialogDismissed()
+            state.startDialog != null || state.winDialog != null -> Unit
+            else -> actions.onPauseClick()
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) {
+        // Adaptive full-bleed background
+        if (useCenteredBoard) {
+            SampledImage(
+                drawableRes = if (isNight) R.drawable.menu_home_night else R.drawable.menu_home_day,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                useRgb565 = true,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer()
+            )
+            Image(
+                painter = painterResource(id = R.drawable.bg_front),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer()
+            )
+        }
+
+        // Main game area (full width on phones, centered 1:2 board framed on tablet/landscape)
+        Row(modifier = Modifier.fillMaxSize()) {
+            if (useCenteredBoard) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .background(TabletSidePanelOverlay)
+                )
+            }
+
+            Box(
+                modifier = if (useCenteredBoard) {
+                    Modifier
+                        .width(dimens.gameBoardWidth)
+                        .fillMaxHeight()
+                } else {
+                    Modifier.fillMaxSize()
+                }
+            ) {
+                // Board day backdrop (downsampled from 4313x5152 and cached in its own RenderNode)
+                SampledImage(
+                    drawableRes = if (isNight) R.drawable.gameplay_bg_night else R.drawable.gameplay_bg_day,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    useRgb565 = true,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer()
+                )
+
+                // RavLal-GameEngine canvas hosted inside Compose AndroidView in an isolated layer
+                val boardModifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(top = dimens.image.stateBarHeight)
+                if (!isPreview) {
+                    AndroidView(
+                        factory = { context ->
+                            GameView(context).also { view ->
+                                view.doOnLayout {
+                                    if (it.width > 0 && it.height > 0) {
+                                        actions.onGameViewReady(view)
+                                    }
+                                }
+                            }
+                        },
+                        modifier = boardModifier.graphicsLayer()
+                    )
+                } else {
+                    GameBoardPreviewOverlay(
+                        level = state.level,
+                        modifier = boardModifier
+                    )
+                }
+
+                // Moves / switch-bubble tap target at ~80% board height below the HUD bar
+                if (state.showMoves) {
+                    BoxWithConstraints(modifier = boardModifier) {
+                        val switchSize = dimens.button.switchBubble
+                        val topOffset = maxHeight * 0.80f - switchSize / 2f
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = topOffset.coerceAtLeast(0.dp))
+                                .size(switchSize)
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = actions::onSwitchBubble
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = state.moves.toString(),
+                                fontFamily = BalooFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = dimens.text.switchMove,
+                                color = White,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+
+                // Top HUD state bar
+                if (state.showStateBar) {
+                    GameStateBar(
+                        score = state.score,
+                        progress = state.progress,
+                        star1 = state.star1Achieved,
+                        star2 = state.star2Achieved,
+                        star3 = state.star3Achieved,
+                        targetDrawableRes = state.targetDrawableRes,
+                        targetText = state.targetText,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                            .graphicsLayer()
+                    )
+                }
+
+                // Bottom pause + boosters bar
+                if (state.showBoosterBar) {
+                    GameBoosterBar(
+                        colorCount = state.colorBubbleCount,
+                        fireCount = state.fireBubbleCount,
+                        bombCount = state.bombBubbleCount,
+                        activeBooster = state.activeBooster,
+                        boostersEnabled = state.boostersEnabled,
+                        onPauseClick = actions::onPauseClick,
+                        onBoosterClick = actions::onBoosterClick,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = dimens.spacing.sm, vertical = dimens.spacing.sm)
+                            .graphicsLayer()
+                    )
+                }
+            }
+
+            if (useCenteredBoard) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .background(TabletSidePanelOverlay)
+                )
+            }
+        }
+
+        }
+        Spacer(Modifier.height(12.dp))
+        BannerAd(R.string.ad_game_banner, Modifier.windowInsetsPadding(WindowInsets.navigationBars))
+        }
+
+        // Game dialogs
+        StartDialogOverlay(
+            data = state.startDialog,
+            onShow = actions::onStartDialogShown,
+            onDismissed = actions::onStartDialogDismissed
+        )
+        TutorialDialogOverlay(
+            data = state.tutorialDialog,
+            onPlayClick = actions::onTutorialPlayClick
+        )
+        PauseDialogOverlay(
+            visible = state.showPause && !state.showQuitConfirm,
+            requiresResumeTap = state.requiresResumeTap,
+            level = state.level,
+            musicEnabled = state.musicEnabled,
+            soundEnabled = state.soundEnabled,
+            onToggleMusic = actions::onToggleMusic,
+            onToggleSound = actions::onToggleSound,
+            onResume = actions::onResumeGame,
+            onQuit = actions::onQuitRequest,
+            onRestart = actions::onRestartGame
+        )
+        QuitGameDialogOverlay(
+            visible = state.showQuitConfirm,
+            onCancel = actions::onQuitCancel,
+            onConfirmQuit = actions::onQuitGame
+        )
+        state.moveOfferBalance?.let { balance ->
+            ExtraMoveDialogOverlay(
+                visible = true,
+                coinBalance = balance,
+                onAccept = { actions.onCoinMoveChoice(true) },
+                onDecline = { actions.onCoinMoveChoice(false) }
+            )
+        }
+        ExtraMoveDialogOverlay(
+            visible = state.showAdExtraMove,
+            onAccept = actions::onExtraMoveWatchAd,
+            onDecline = actions::onExtraMoveQuit
+        )
+        ErrorDialogOverlay(
+            visible = state.showError,
+            onRetry = actions::onRetryAd,
+            onDismiss = actions::onErrorQuit
+        )
+        WinDialogOverlay(
+            data = state.winDialog,
+            onStarPop = actions::onWinStarPop,
+            onScoreTickStart = actions::onWinScoreStart,
+            onNextClick = actions::onWinNext,
+            onHomeClick = actions::onWinNext
+        )
+        LossDialogOverlay(
+            visible = state.showLoss,
+            boardBlocked = state.lossBoardBlocked,
+            onShow = actions::onLossDialogShown,
+            onDismissed = actions::onLossDialogDismissed,
+            onRetry = actions::onRestartGame
+        )
+    }
+}
+
+@Composable
+private fun GameStateBar(
+    score: Int,
+    progress: Float,
+    star1: Boolean,
+    star2: Boolean,
+    star3: Boolean,
+    @DrawableRes targetDrawableRes: Int,
+    targetText: String,
+    modifier: Modifier = Modifier
+) {
+    val dimens = MonkeyPopTheme.dimens
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 180),
+        label = "gameProgress"
+    )
+
+    Box(
+        modifier = modifier.height(dimens.image.stateBarHeight)
+    ) {
+        SampledImage(
+            drawableRes = R.drawable.board_state,
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            useRgb565 = true,
+            modifier = Modifier.fillMaxSize()
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = dimens.spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Score & star progress board
+            Box(
+                modifier = Modifier
+                    .height(dimens.image.stateBoardHeight)
+                    .aspectRatio(4f / 1f)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.board_score),
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = dimens.spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = score.toString(),
+                        fontFamily = BalooFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = dimens.text.state,
+                        color = Brown,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .weight(0.32f)
+                            .padding(end = dimens.spacing.xs)
+                    )
+                    // Clipped progress bar + 3 milestone stars
+                    Box(
+                        modifier = Modifier
+                            .weight(0.68f)
+                            .height(dimens.image.progressBarStarHeight),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(dimens.image.progressBarHeight)
+                                .clip(RectangleShape)
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.progress_bar_bg),
+                                contentDescription = null,
+                                contentScale = ContentScale.FillBounds,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            if (animatedProgress > 0f) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.progress_bar),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.FillBounds,
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .fillMaxWidth(animatedProgress)
+                                )
+                            }
+                        }
+                        ProgressStarMarker(
+                            achieved = star1,
+                            size = dimens.image.progressBarStarHeight,
+                            bias = 0.28f
+                        )
+                        ProgressStarMarker(
+                            achieved = star2,
+                            size = dimens.image.progressBarStarHeight,
+                            bias = 0.72f
+                        )
+                        ProgressStarMarker(
+                            achieved = star3,
+                            size = dimens.image.progressBarStarHeight,
+                            bias = 1f
+                        )
+                    }
+                }
+            }
+
+            // Target icon & remaining count board
+            Box(
+                modifier = Modifier
+                    .height(dimens.image.stateBoardHeight)
+                    .aspectRatio(5f / 2f)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.board_target),
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = dimens.spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = targetDrawableRes),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .size(dimens.image.stateBoardHeight * 0.72f)
+                            .padding(end = dimens.spacing.xs)
+                    )
+                    Text(
+                        text = targetText,
+                        fontFamily = BalooFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = dimens.text.state,
+                        color = Brown,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProgressStarMarker(
+    achieved: Boolean,
+    size: androidx.compose.ui.unit.Dp,
+    bias: Float
+) {
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        val xOffset = (maxWidth - size) * bias
+        Image(
+            painter = painterResource(id = if (achieved) R.drawable.star else R.drawable.star_bg),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .padding(start = xOffset.coerceAtLeast(0.dp))
+                .size(size)
+        )
+    }
+}
+
+@Composable
+private fun GameBoosterBar(
+    colorCount: Int,
+    fireCount: Int,
+    bombCount: Int,
+    activeBooster: ActiveBooster,
+    boostersEnabled: Boolean,
+    onPauseClick: () -> Unit,
+    onBoosterClick: (ActiveBooster) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val dimens = MonkeyPopTheme.dimens
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        BounceImageButton(
+            drawableRes = R.drawable.btn_setting,
+            contentDescription = "Pause",
+            onClick = onPauseClick,
+            modifier = Modifier.size(dimens.button.round)
+        )
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(dimens.spacing.sm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BoosterButton(
+                drawableRes = R.drawable.btn_color_bubble,
+                count = colorCount,
+                isActive = activeBooster == ActiveBooster.COLOR_BUBBLE,
+                lockedByOther = activeBooster != ActiveBooster.NONE && activeBooster != ActiveBooster.COLOR_BUBBLE,
+                enabled = boostersEnabled,
+                onClick = { onBoosterClick(ActiveBooster.COLOR_BUBBLE) }
+            )
+            BoosterButton(
+                drawableRes = R.drawable.btn_fire_bubble,
+                count = fireCount,
+                isActive = activeBooster == ActiveBooster.FIRE_BUBBLE,
+                lockedByOther = activeBooster != ActiveBooster.NONE && activeBooster != ActiveBooster.FIRE_BUBBLE,
+                enabled = boostersEnabled,
+                onClick = { onBoosterClick(ActiveBooster.FIRE_BUBBLE) }
+            )
+            BoosterButton(
+                drawableRes = R.drawable.btn_bomb_bubble,
+                count = bombCount,
+                isActive = activeBooster == ActiveBooster.BOMB_BUBBLE,
+                lockedByOther = activeBooster != ActiveBooster.NONE && activeBooster != ActiveBooster.BOMB_BUBBLE,
+                enabled = boostersEnabled,
+                onClick = { onBoosterClick(ActiveBooster.BOMB_BUBBLE) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun BoosterButton(
+    @DrawableRes drawableRes: Int,
+    count: Int,
+    isActive: Boolean,
+    lockedByOther: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val dimens = MonkeyPopTheme.dimens
+    val grayscale = remember {
+        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+    }
+    val interactive = enabled && !lockedByOther && count > 0
+
+    Box(
+        modifier = Modifier
+            .size(dimens.button.booster)
+            .alpha(if (lockedByOther) 0.5f else 1f)
+    ) {
+        if (isActive) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .border(3.dp, Color(0xFFFFD54F), CircleShape)
+            )
+        }
+        Image(
+            painter = painterResource(id = drawableRes),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            colorFilter = if (lockedByOther) grayscale else null,
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    enabled = interactive || isActive,
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onClick
+                )
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .size(dimens.button.boosterBadge),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.item_field),
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                colorFilter = if (lockedByOther) grayscale else null,
+                modifier = Modifier.fillMaxSize()
+            )
+            Text(
+                text = count.toString(),
+                fontFamily = BalooFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = dimens.text.booster,
+                color = White,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+private val PREVIEW_LEVEL_GRIDS = mapOf(
+    1 to listOf(
+        "00yrrbbyyr0",
+        "00yrrbbyyr0",
+        "0bbyyrrbb00",
+        "ybbyyrrb000"
+    ),
+    2 to listOf(
+        "yybbrryybb0",
+        "00bbrryybb0",
+        "000ybbrryyb",
+        "00yybbrryy0"
+    ),
+    3 to listOf(
+        "ybbyybbrr00",
+        "ybbyybbrr00",
+        "0yyrryybby0",
+        "0yyrryybby0"
+    ),
+    4 to listOf(
+        "00000ybbrry",
+        "00rryybbrr0",
+        "rryyrryy000",
+        "rryyrryy000",
+        "000yybbyybb"
+    ),
+    5 to listOf(
+        "ybbyybbr000",
+        "ybbyybbr000",
+        "00rbbyybby0",
+        "00rbbyybby0",
+        "000byyrryyb"
+    )
+)
+
+@Composable
+private fun GameBoardPreviewOverlay(
+    level: Int,
+    modifier: Modifier = Modifier
+) {
+    val rows = PREVIEW_LEVEL_GRIDS[level] ?: PREVIEW_LEVEL_GRIDS.getValue(1)
+    BoxWithConstraints(modifier = modifier) {
+        val gridWidth = maxWidth * (BubbleSystem.GRID_WIDTH / BubbleSystem.DESIGN_WIDTH)
+        val gridLeft = (maxWidth - gridWidth * 11.5f) / 2f
+        val gridHeight = gridWidth * (258f / 300f)
+
+        Image(
+            painter = painterResource(id = R.drawable.bg_front),
+            contentDescription = null,
+            contentScale = ContentScale.FillWidth,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+        )
+
+        rows.forEachIndexed { rowIndex, rowChars ->
+            val xRowOffset = if (rowIndex % 2 != 0) gridWidth / 2f else 0.dp
+            rowChars.forEachIndexed { colIndex, ch ->
+                val drawableRes = when (ch) {
+                    'b' -> R.drawable.bubble_blue
+                    'r' -> R.drawable.bubble_red
+                    'y' -> R.drawable.bubble_yellow
+                    'g' -> R.drawable.bubble_green
+                    'x' -> R.drawable.bubble_banana
+                    else -> null
+                }
+                if (drawableRes != null) {
+                    Image(
+                        painter = painterResource(id = drawableRes),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .offset(
+                                x = gridLeft + gridWidth * colIndex + xRowOffset,
+                                y = gridHeight * rowIndex
+                            )
+                            .size(gridWidth)
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun createPreviewGameState(
+    level: Int,
+    score: Int,
+    progress: Float,
+    targetText: String,
+    moves: Int,
+    @DrawableRes targetDrawableRes: Int = R.drawable.target_pop,
+    colorCount: Int = 1,
+    fireCount: Int = 2,
+    bombCount: Int = 1
+) = GameHudState(initialLevel = level).apply {
+    this.score = score
+    this.progress = progress
+    this.star1Achieved = progress >= 0.28f
+    this.star2Achieved = progress >= 0.72f
+    this.star3Achieved = progress >= 1f
+    this.targetDrawableRes = targetDrawableRes
+    this.targetText = targetText
+    this.moves = moves
+    this.showMoves = true
+    this.showStateBar = true
+    this.showBoosterBar = true
+    this.boostersEnabled = true
+    this.colorBubbleCount = colorCount
+    this.fireBubbleCount = fireCount
+    this.bombBubbleCount = bombCount
+}
+
+private val PreviewGameActions = object : GameScreenActions {
+    override fun onGameViewReady(gameView: GameView) {}
+    override fun onPauseClick() {}
+    override fun onResumeGame() {}
+    override fun onQuitGame() {}
+    override fun onSwitchBubble() {}
+    override fun onBoosterClick(booster: ActiveBooster) {}
+    override fun onToggleMusic() {}
+    override fun onToggleSound() {}
+    override fun onStartDialogShown() {}
+    override fun onStartDialogDismissed() {}
+    override fun onTutorialPlayClick() {}
+    override fun onCoinMoveChoice(buy: Boolean) {}
+    override fun onExtraMoveWatchAd() {}
+    override fun onExtraMoveQuit() {}
+    override fun onRetryAd() {}
+    override fun onErrorQuit() {}
+    override fun onWinStarPop() {}
+    override fun onWinScoreStart() {}
+    override fun onWinNext() {}
+    override fun onLossDialogShown() {}
+    override fun onLossDialogDismissed() {}
+}
+
+@Preview(name = "Level 1 - Phone", device = "spec:width=360dp,height=800dp,dpi=420")
+@Composable
+private fun GameLevel1PhonePreview() {
+    MonkeyPopTheme {
+        GameScreen(
+            state = remember {
+                createPreviewGameState(level = 1, score = 0, progress = 0f, targetText = "32", moves = 12)
+            },
+            actions = PreviewGameActions
+        )
+    }
+}
+
+@Preview(name = "Level 2 - Small Phone", device = "spec:width=320dp,height=568dp,dpi=320")
+@Composable
+private fun GameLevel2SmallPhonePreview() {
+    MonkeyPopTheme {
+        GameScreen(
+            state = remember {
+                createPreviewGameState(level = 2, score = 0, progress = 0f, targetText = "34", moves = 12)
+            },
+            actions = PreviewGameActions
+        )
+    }
+}
+
+@Preview(name = "Level 3 - Large Phone", device = "spec:width=412dp,height=915dp,dpi=420")
+@Composable
+private fun GameLevel3LargePhonePreview() {
+    MonkeyPopTheme {
+        GameScreen(
+            state = remember {
+                createPreviewGameState(level = 3, score = 0, progress = 0f, targetText = "36", moves = 12)
+            },
+            actions = PreviewGameActions
+        )
+    }
+}
+
+@Preview(name = "Level 4 - Tablet", device = "spec:width=800dp,height=1280dp,dpi=240")
+@Composable
+private fun GameLevel4TabletPreview() {
+    MonkeyPopTheme {
+        GameScreen(
+            state = remember {
+                createPreviewGameState(level = 4, score = 0, progress = 0f, targetText = "38", moves = 12)
+            },
+            actions = PreviewGameActions
+        )
+    }
+}
+
+@Preview(name = "Level 5 - Landscape", device = "spec:width=800dp,height=360dp,dpi=320")
+@Composable
+private fun GameLevel5LandscapePreview() {
+    MonkeyPopTheme {
+        GameScreen(
+            state = remember {
+                createPreviewGameState(level = 5, score = 0, progress = 0f, targetText = "40", moves = 12)
+            },
+            actions = PreviewGameActions
+        )
+    }
+}

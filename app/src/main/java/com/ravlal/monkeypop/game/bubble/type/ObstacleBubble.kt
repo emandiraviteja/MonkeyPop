@@ -1,0 +1,53 @@
+package com.ravlal.monkeypop.game.bubble.type
+
+import com.ravlal.monkeypop.R
+import com.ravlal.monkeypop.game.Layer
+import com.ravlal.monkeypop.game.bubble.Bubble
+import com.ravlal.monkeypop.game.bubble.BubbleColor
+import com.ravlal.monkeypop.services.sound.MySoundEvent
+import com.ravlal.ravlal_gameengine.Game
+import com.ravlal.ravlal_gameengine.entity.particles.ParticleSystem
+
+class ObstacleBubble(game: Game) : Bubble(game, BubbleColor.OBSTACLE) {
+
+    private val mExplosionParticleSystem: ParticleSystem =
+        ParticleSystem(game, R.drawable.wood_particle_01, EXPLOSION_PARTICLES)
+            .setDurationPerParticle(600)
+            .setSpeedX(-800f, 800f)
+            .setSpeedY(-800f, 800f)
+            .setInitialRotation(0, 360)
+            .setRotationSpeed(-720f, 720f)
+            .setAlpha(255f, 0f, 300)
+            .setScale(1f, 0f, 300)
+            .setLayer(Layer.EFFECT_LAYER)
+
+    @JvmField
+    var mIsObstacle: Boolean = true
+
+    override fun popBubble() {
+        if (mIsObstacle) {
+            popObstacle()
+        } else {
+            super.popBubble()
+        }
+    }
+
+    override fun popFloater() {
+        if (mIsObstacle) {
+            popObstacle()
+        } else {
+            super.popFloater()
+        }
+    }
+
+    private fun popObstacle() {
+        mExplosionParticleSystem.oneShot(mX + mWidth / 2f, mY + mHeight / 2f, EXPLOSION_PARTICLES)
+        setBubbleColor(BubbleColor.BLANK)
+        mGame.soundManager.playSound(MySoundEvent.WOOD_EXPLODE)
+        mIsObstacle = false
+    }
+
+    companion object {
+        private const val EXPLOSION_PARTICLES = 10
+    }
+}

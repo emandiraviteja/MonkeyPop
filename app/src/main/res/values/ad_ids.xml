@@ -1,0 +1,10 @@
+<resources>
+    <string name="admob_app_id" translatable="false">ca-app-pub-4121966223103572~8985491731</string>
+    <string name="ad_map_banner" translatable="false">ca-app-pub-4121966223103572/7074157619</string>
+    <string name="ad_game_banner" translatable="false">ca-app-pub-4121966223103572/6466130445</string>
+    <string name="ad_level_interstitial" translatable="false">ca-app-pub-4121966223103572/7505402454</string>
+    <string name="ad_shop_native" translatable="false">ca-app-pub-4121966223103572/3025578889</string>
+    <string name="ad_reward_moves" translatable="false">ca-app-pub-4121966223103572/2532277375</string>
+    <string name="ad_reward_bananas" translatable="false">ca-app-pub-4121966223103572/1712497217</string>
+    <string name="ad_reward_spin" translatable="false">ca-app-pub-4121966223103572/9508749268</string>
+</resources>

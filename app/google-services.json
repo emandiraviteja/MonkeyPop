@@ -1,34 +1,78 @@
 {
   "project_info": {
-    "project_number": "585352784991",
-    "project_id": "monkey-pop-f61e0",
-    "storage_bucket": "monkey-pop-f61e0.appspot.com"
+    "project_number": "995167710324",
+    "firebase_url": "https://wordslist-a3bcb.firebaseio.com",
+    "project_id": "wordslist-a3bcb",
+    "storage_bucket": "wordslist-a3bcb.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:585352784991:android:aec7d5f9f849a8b3d57fea",
+        "mobilesdk_app_id": "1:995167710324:android:9c9c526d5b5b9d7981b521",
         "android_client_info": {
-          "package_name": "com.ravlal.monkeypop"
+          "package_name": "com.example.tejaloan"
         }
       },
       "oauth_client": [
         {
-          "client_id": "585352784991-3apr66gl4iljrgd4eud2nsenu92vvs8d.apps.googleusercontent.com",
+          "client_id": "995167710324-nkmt42gcv5invct5vboc258dut02g2g9.apps.googleusercontent.com",
           "client_type": 3
         }
       ],
       "api_key": [
         {
-          "current_key": "AIzaSyBKKSn7Knvj9BK-8syuKQKSlrvV7rOijUM"
+          "current_key": "AIzaSyA4LyUN-AZ57_m0cqo5GUrQyv2AfayiQGQ"
         }
       ],
       "services": {
         "appinvite_service": {
           "other_platform_oauth_client": [
             {
-              "client_id": "585352784991-3apr66gl4iljrgd4eud2nsenu92vvs8d.apps.googleusercontent.com",
+              "client_id": "995167710324-nkmt42gcv5invct5vboc258dut02g2g9.apps.googleusercontent.com",
               "client_type": 3
+            },
+            {
+              "client_id": "995167710324-01bcn8rg7onukl95qmhethct0m3pvbki.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "personal.LoanNotificer"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:995167710324:android:241c55f8557f91c281b521",
+        "android_client_info": {
+          "package_name": "com.ravlal.monkeypop"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "995167710324-nkmt42gcv5invct5vboc258dut02g2g9.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA4LyUN-AZ57_m0cqo5GUrQyv2AfayiQGQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "995167710324-nkmt42gcv5invct5vboc258dut02g2g9.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "995167710324-01bcn8rg7onukl95qmhethct0m3pvbki.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "personal.LoanNotificer"
+              }
             }
           ]
         }

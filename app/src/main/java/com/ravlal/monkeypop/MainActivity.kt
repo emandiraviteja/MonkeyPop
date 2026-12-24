@@ -1,0 +1,257 @@
+package com.ravlal.monkeypop
+
+import android.app.AlertDialog
+import android.content.pm.ApplicationInfo
+import android.graphics.Color
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Build
+import android.os.Bundle
+import android.widget.Toast
+import android.util.Log
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.ravlal.monkeypop.services.cloud.PlayGamesCloudSave
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.games.PlayGames
+import com.google.firebase.analytics.FirebaseAnalytics
+import com.ravlal.monkeypop.data.repository.UserProfileRepository
+import com.ravlal.monkeypop.game.level.MyLevelManager
+import com.ravlal.monkeypop.services.ads.AdManager
+import com.ravlal.monkeypop.services.sound.MySoundManager
+import com.ravlal.monkeypop.services.timer.LivesTimer
+import com.ravlal.monkeypop.ui.navigation.MonkeyPopNavHost
+import com.ravlal.monkeypop.ui.theme.MonkeyPopTheme
+import com.ravlal.ravlal_gameengine.ui.GameActivity
+
+/**
+ * Single-Activity Jetpack Compose host extending GameActivity for RavLal-GameEngine support.
+ * Opens directly into MenuScreen (no in-app splash screen).
+ */
+class MainActivity : GameActivity() {
+
+    private var cloudSave: PlayGamesCloudSave? = null
+    val isDebugBuild: Boolean get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+
+    internal suspend fun resetTestProgress(): PlayGamesCloudSave.Result {
+        if (!isDebugBuild) return PlayGamesCloudSave.Result.Unavailable
+        return cloudSave?.resetForTesting() ?: PlayGamesCloudSave.Result.Unavailable
+    }
+
+    private lateinit var audioManager: AudioManager
+    private var audioFocusRequest: AudioFocusRequest? = null
+    internal var onGameplayInterruption: (() -> Unit)? = null
+    private var activityResumed = false
+    private var audioFocusGranted = false
+    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                audioFocusGranted = true
+                if (activityResumed) (soundManager as? MySoundManager)?.setAudioFocusAllowed(true)
+            }
+            AudioManager.AUDIOFOCUS_LOSS,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                audioFocusGranted = false
+                if (activityResumed && change != AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+                    onGameplayInterruption?.invoke()
+                }
+                (soundManager as? MySoundManager)?.setAudioFocusAllowed(false)
+            }
+        }
+    }
+
+    lateinit var userProfileRepository: UserProfileRepository
+        private set
+    lateinit var adManager: AdManager
+        private set
+    lateinit var livesTimer: LivesTimer
+        private set
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
+        super.onCreate(savedInstanceState)
+        audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+        setTheme(R.style.Theme_MonkeyPop)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { it.remove() }
+        }
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        )
+
+        FirebaseAnalytics.getInstance(this).logEvent("app_opened", null)
+
+        userProfileRepository = UserProfileRepository.getInstance(this)
+        if (userProfileRepository.recoveredFromDatabaseFailure) {
+            Toast.makeText(
+                this,
+                "Saved profile storage could not be opened. A new profile was created.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+
+        setLevelManager(MyLevelManager(this))
+        val soundMgr = MySoundManager(this)
+        if (soundMgr.musicState != userProfileRepository.isMusicEnabled) {
+            soundMgr.switchMusicState()
+        }
+        if (soundMgr.soundState != userProfileRepository.isSoundEnabled) {
+            soundMgr.switchSoundState()
+        }
+        setSoundManager(soundMgr)
+
+        livesTimer = LivesTimer(this)
+
+        if (AdManager.ADS_ENABLED) MobileAds.initialize(this) {}
+        adManager = AdManager(this)
+
+        if (savedInstanceState == null) {
+            soundManager.loadMusic(R.raw.happy_and_joyful_children)
+        }
+
+        if (getString(R.string.game_services_project_id).isNotBlank()) {
+            val cloudSave = PlayGamesCloudSave(this, userProfileRepository)
+            this.cloudSave = cloudSave
+            var signInRequested = false
+            lifecycleScope.launch {
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    while (isActive) {
+                        val syncResult = cloudSave.sync()
+                        Log.d("PlayGamesCloudSave", "Sync status: $syncResult")
+                        when (syncResult) {
+                            PlayGamesCloudSave.Result.Restored -> {
+                                val manager = soundManager as? MySoundManager
+                                if (manager != null) {
+                                    if (manager.musicState != userProfileRepository.isMusicEnabled) manager.switchMusicState()
+                                    if (manager.soundState != userProfileRepository.isSoundEnabled) manager.switchSoundState()
+                                }
+                                Toast.makeText(this@MainActivity, "Game progress restored", Toast.LENGTH_SHORT).show()
+                            }
+                            PlayGamesCloudSave.Result.NotSignedIn -> {
+                                if (!signInRequested) {
+                                    signInRequested = true
+                                    PlayGames.getGamesSignInClient(this@MainActivity).signIn()
+                                        .addOnCompleteListener { task ->
+                                            if (task.isSuccessful) {
+                                                Log.d("PlayGamesCloudSave", "Sign-in authenticated: ${task.result.isAuthenticated}")
+                                            } else {
+                                                Log.w("PlayGamesCloudSave", "Play Games sign-in failed", task.exception)
+                                            }
+                                        }
+                                }
+                            }
+                            PlayGamesCloudSave.Result.Conflict -> {
+                                val cloud = cloudSave.readCloudProfile()
+                                if (cloud == null) {
+                                    Toast.makeText(this@MainActivity,
+                                        "Cloud save conflict. Your device progress is safe.",
+                                        Toast.LENGTH_LONG).show()
+                                } else {
+                                    val local = userProfileRepository.snapshot
+                                    AlertDialog.Builder(this@MainActivity)
+                                        .setTitle("Restore cloud progress?")
+                                        .setMessage(
+                                            "Device: Level ${local.currentLevel}, ${local.coins} bananas.\n" +
+                                                "Cloud: Level ${cloud.currentLevel}, ${cloud.coins} bananas.\n\n" +
+                                                "Restoring replaces the profile on this device."
+                                        )
+                                        .setNegativeButton("Keep device", null)
+                                        .setPositiveButton("Restore cloud") { _, _ ->
+                                            lifecycleScope.launch {
+                                                val result = cloudSave.restoreChosenCloud(local, cloud)
+                                                val message = if (result == PlayGamesCloudSave.Result.Restored) {
+                                                    "Game progress restored"
+                                                } else {
+                                                    "Restore failed or progress changed. Your device profile was kept."
+                                                }
+                                                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                                            }
+                                        }
+                                        .show()
+                                }
+                            }
+                            else -> Unit
+                        }
+                        delay(10_000)
+                    }
+                }
+            }
+        }
+
+        setContent {
+            MonkeyPopTheme {
+                MonkeyPopNavHost(mainActivity = this)
+            }
+        }
+    }
+
+    override fun onStop() {
+        if (::userProfileRepository.isInitialized) {
+            userProfileRepository.flushPendingWrites()
+        }
+        super.onStop()
+    }
+
+    override fun onResume() {
+        activityResumed = true
+        requestGameAudioFocus()
+        super.onResume()
+        if (!audioFocusGranted) {
+            (soundManager as? MySoundManager)?.setAudioFocusAllowed(false)
+        }
+    }
+
+    override fun onPause() {
+        activityResumed = false
+        (soundManager as? MySoundManager)?.setAudioFocusAllowed(false)
+        abandonGameAudioFocus()
+        super.onPause()
+    }
+
+    private fun requestGameAudioFocus() {
+        val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_GAME)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                .setOnAudioFocusChangeListener(audioFocusListener)
+                .build()
+            audioFocusRequest = request
+            audioManager.requestAudioFocus(request)
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.requestAudioFocus(
+                audioFocusListener,
+                AudioManager.STREAM_MUSIC,
+                AudioManager.AUDIOFOCUS_GAIN
+            )
+        }
+        audioFocusGranted = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        (soundManager as? MySoundManager)?.setAudioFocusAllowed(audioFocusGranted)
+    }
+
+    private fun abandonGameAudioFocus() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            audioFocusRequest?.let(audioManager::abandonAudioFocusRequest)
+            audioFocusRequest = null
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.abandonAudioFocus(audioFocusListener)
+        }
+        audioFocusGranted = false
+    }
+}

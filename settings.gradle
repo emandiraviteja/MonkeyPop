@@ -15,3 +15,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Monkeypop"
 include ':app'
+include ':ravlal-gameEngine'
+project(':ravlal-gameEngine').projectDir = file('../RavLal-GameEngine/ravlal-gameEngine')

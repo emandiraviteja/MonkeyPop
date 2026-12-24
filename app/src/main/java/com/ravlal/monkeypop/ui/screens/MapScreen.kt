@@ -1,0 +1,925 @@
+package com.ravlal.monkeypop.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.keyframes
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.AdSize
+import com.google.android.gms.ads.AdView
+import com.ravlal.monkeypop.R
+import com.ravlal.monkeypop.ui.components.rememberIsNight
+import com.ravlal.monkeypop.ui.components.BannerAd
+import com.ravlal.monkeypop.data.local.UserProfileEntity
+import com.ravlal.monkeypop.ui.components.BounceImageButton
+import com.ravlal.monkeypop.ui.components.SampledImage
+import com.ravlal.monkeypop.ui.dialogs.AdCoinDialogOverlay
+import com.ravlal.monkeypop.ui.dialogs.AdLivesDialogOverlay
+import com.ravlal.monkeypop.ui.dialogs.ConfirmDialogOverlay
+import com.ravlal.monkeypop.ui.dialogs.ErrorDialogOverlay
+import com.ravlal.monkeypop.ui.dialogs.JungleButtonStyle
+import com.ravlal.monkeypop.ui.dialogs.JunglePillFace
+import com.ravlal.monkeypop.ui.dialogs.OutlinedBalooText
+import com.ravlal.monkeypop.ui.dialogs.LevelDialogOverlay
+import com.ravlal.monkeypop.ui.dialogs.NewBoosterDialogOverlay
+import com.ravlal.monkeypop.ui.dialogs.PlayerNameDialogOverlay
+import com.ravlal.monkeypop.ui.dialogs.SettingDialogOverlay
+import com.ravlal.monkeypop.ui.dialogs.ShopDialogOverlay
+import com.ravlal.monkeypop.ui.dialogs.ShopProductUi
+import com.ravlal.monkeypop.ui.dialogs.WheelDialogOverlay
+import com.ravlal.monkeypop.ui.theme.Brown
+import com.ravlal.monkeypop.ui.theme.MonkeyPopTheme
+import com.ravlal.monkeypop.ui.theme.White
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+import kotlin.random.Random
+
+const val MAP_TOTAL_LEVELS = UserProfileEntity.TOTAL_LEVELS
+
+data class LevelDialogData(
+    val level: Int,
+    val stars: Int,
+    @StringRes val targetTextRes: Int,
+    @DrawableRes val monkeyRes: Int
+)
+
+/** Observable state pushed from MapFragment into Compose. */
+class MapScreenState(
+    initialLevelStars: List<Int>,
+    initialCurrentLevel: Int = initialLevelStars.size + 1,
+    initialCoin: Int,
+    initialLives: Int,
+    initialLivesTime: String,
+    initialLivesFull: Boolean,
+    initialWheelReady: Boolean,
+    initialPlayerName: String,
+    val products: List<ShopProductUi>
+) {
+    var playerName by mutableStateOf(initialPlayerName)
+    var levelStars by mutableStateOf(initialLevelStars)
+    var currentLevel by mutableIntStateOf(initialCurrentLevel)
+    var coin by mutableIntStateOf(initialCoin)
+    var lives by mutableIntStateOf(initialLives)
+    var livesTimeText by mutableStateOf(initialLivesTime)
+    var livesFull by mutableStateOf(initialLivesFull)
+    var wheelReady by mutableStateOf(initialWheelReady)
+
+    // Dialog states
+    var showSettings by mutableStateOf(false)
+    var showPlayerName by mutableStateOf(false)
+    var resettingTestProgress by mutableStateOf(false)
+    var showShop by mutableStateOf(false)
+    var showWheel by mutableStateOf(false)
+    var wheelOpenLevelAfterPrize by mutableStateOf(false)
+    var wheelSpinToken by mutableIntStateOf(0)
+    var wheelTargetDegree by mutableIntStateOf(0)
+    var levelDialog by mutableStateOf<LevelDialogData?>(null)
+    var confirmProduct by mutableStateOf<ShopProductUi?>(null)
+    var newBoosterRes by mutableStateOf<Int?>(null)
+    var showLevelAfterNewBooster by mutableStateOf(false)
+    var showAdCoin by mutableStateOf(false)
+    var showAdLives by mutableStateOf(false)
+    var showError by mutableStateOf(false)
+    var pendingRetryAction by mutableStateOf<(() -> Unit)?>(null)
+}
+
+interface MapScreenActions {
+    fun canResetTestProgress(): Boolean = false
+    fun onResetTestProgress() {}
+    fun getMusicEnabled(): Boolean
+    fun getSoundEnabled(): Boolean
+    fun getHintEnabled(): Boolean
+    fun onToggleMusic(): Boolean
+    fun onToggleSound(): Boolean
+    fun onToggleHint(): Boolean
+    fun onButtonClick()
+    fun onDialogShow()
+    fun onDialogDismiss()
+    fun onWheelSpinSound()
+    fun onPlayWinSound()
+    fun getLevelDialogData(level: Int): LevelDialogData?
+    fun isWheelReady(): Boolean
+    fun onMarkWheelUsed()
+    fun onWheelSpinReward(degreeMod360: Int): Int // returns drawableResId of prize
+    fun onRequestWheelAd()
+    fun onRequestCoinAd()
+    fun onRequestLivesAd()
+    fun onPurchaseProduct(product: ShopProductUi): Boolean // false if insufficient coins
+    fun hasEnoughLives(): Boolean
+    fun onStartGame(level: Int)
+    fun onNavigateBackToMenu()
+}
+
+// Bottom to top in the 941 x 1672 artwork. At bends, use the nearest
+// road edges above and below each disc as well as the width at its center.
+private val compactRoad = listOf(
+    488 to 1440, 676 to 1312, 532 to 1136, 489 to 892, 680 to 792,
+    584 to 568, 408 to 516, 242 to 404, 341 to 240, 496 to 112
+)
+private val phoneRoad = listOf(
+    471 to 1448, 668 to 1324, 534 to 1136, 421 to 944, 620 to 828,
+    650 to 602, 425 to 520, 227 to 392, 334 to 244, 498 to 112
+)
+private val tallRoad = listOf(
+    501 to 1428, 673 to 1280, 514 to 1124, 438 to 936, 643 to 816,
+    674 to 616, 438 to 524, 220 to 392, 333 to 244, 498 to 112
+)
+private val levelsPerPage = phoneRoad.size
+
+private fun roadCenters(heightToWidth: Float): List<Pair<Float, Float>> {
+    val compact = heightToWidth < 1.85f
+    val from = if (compact) compactRoad else phoneRoad
+    val to = if (compact) phoneRoad else tallRoad
+    val fraction = if (compact) (heightToWidth - 1.30f) / 0.55f else (heightToWidth - 1.85f) / 0.50f
+    val t = fraction.coerceIn(0f, 1f)
+    return from.zip(to) { (x, y), (nextX, nextY) ->
+        (x + (nextX - x) * t) to (y + (nextY - y) * t)
+    }
+}
+
+// Visual center of the 3D disc inside btn_level.png / btn_level_lock.png (400x400)
+private const val LEVEL_DISC_CENTER_X = 0.499f
+private const val LEVEL_DISC_CENTER_Y = 0.5625f
+private const val LEVEL_FACE_CENTER_Y_OFFSET = -0.025f
+private const val LEVEL_BTN_MAP_WIDTH_FRACTION = 0.140f
+
+@Composable
+fun MapScreen(
+    state: MapScreenState,
+    actions: MapScreenActions,
+    onBackActionReady: ((() -> Unit) -> Unit)? = null
+) {
+    val dimens = MonkeyPopTheme.dimens
+    var musicEnabled by remember { mutableStateOf(actions.getMusicEnabled()) }
+    var soundEnabled by remember { mutableStateOf(actions.getSoundEnabled()) }
+    var hintEnabled by remember { mutableStateOf(actions.getHintEnabled()) }
+
+    val openLevelDialog: (Int) -> Unit = { level ->
+        if (level in 1..MAP_TOTAL_LEVELS) {
+            actions.getLevelDialogData(level)?.let {
+                state.levelDialog = it
+                actions.onDialogShow()
+            }
+        }
+    }
+
+    val handleBack: () -> Unit = {
+        when {
+            state.resettingTestProgress -> Unit
+            state.showError -> { state.showError = false; actions.onDialogDismiss() }
+            state.newBoosterRes != null -> { state.newBoosterRes = null; actions.onDialogDismiss() }
+            state.confirmProduct != null -> { state.confirmProduct = null; actions.onDialogDismiss() }
+            state.showAdCoin -> { state.showAdCoin = false; actions.onDialogDismiss() }
+            state.showShop -> { state.showShop = false; actions.onDialogDismiss() }
+            state.showWheel -> { state.showWheel = false; actions.onDialogDismiss() }
+            state.levelDialog != null -> { state.levelDialog = null; actions.onDialogDismiss() }
+            state.showSettings -> { state.showSettings = false; actions.onDialogDismiss() }
+            state.showPlayerName -> { state.showPlayerName = false; actions.onDialogDismiss() }
+            else -> actions.onNavigateBackToMenu()
+        }
+    }
+
+    LaunchedEffect(onBackActionReady) {
+        onBackActionReady?.invoke(handleBack)
+    }
+
+    BackHandler(enabled = true) {
+        handleBack()
+    }
+
+    val unlockedPage = (state.currentLevel.coerceIn(1, MAP_TOTAL_LEVELS) - 1) / levelsPerPage
+    var page by remember(unlockedPage) { mutableIntStateOf(unlockedPage) }
+    val firstLevel = page * levelsPerPage + 1
+
+    // Match original 1200ms auto-prompt: Daily Wheel if ready, else current level dialog
+    LaunchedEffect(Unit) {
+        delay(1200L)
+        val anyOpen = state.showWheel || state.levelDialog != null || state.showShop || state.showSettings || state.showPlayerName
+        if (!anyOpen && page == unlockedPage) {
+            if (actions.isWheelReady()) {
+                state.wheelReady = true
+                state.wheelOpenLevelAfterPrize = state.levelStars.size < MAP_TOTAL_LEVELS
+                state.showWheel = true
+                actions.onDialogShow()
+            } else if (state.levelStars.size < MAP_TOTAL_LEVELS) {
+                openLevelDialog(state.currentLevel)
+            }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF81C784))
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                Image(
+                    painter = painterResource(if (rememberIsNight()) R.drawable.map_fullscreen_night else R.drawable.map_fullscreen_day),
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.fillMaxSize()
+                )
+                BoxWithConstraints(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = androidx.compose.ui.AbsoluteAlignment.TopLeft
+                ) {
+                    val button = minOf(maxWidth * LEVEL_BTN_MAP_WIDTH_FRACTION, maxHeight * 0.092f, 76.dp)
+                    val target = button.coerceAtLeast(dimens.button.minTouchTarget)
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val anchorX = with(density) { target.toPx() / 2 + button.toPx() * (LEVEL_DISC_CENTER_X - 0.5f) }
+                    val anchorY = with(density) { target.toPx() / 2 + button.toPx() * (LEVEL_DISC_CENTER_Y - 0.5f) }
+                    val widthPx = constraints.maxWidth
+                    val heightPx = constraints.maxHeight
+                    val centers = remember(widthPx, heightPx) {
+                        roadCenters(heightPx.toFloat() / widthPx.coerceAtLeast(1))
+                    }
+                    centers.forEachIndexed { index, (x, y) ->
+                        val level = firstLevel + index
+                        if (level > MAP_TOTAL_LEVELS) return@forEachIndexed
+                        val stars = state.levelStars.getOrElse(level - 1) { 0 }
+                        val current = level == state.currentLevel
+                        val selectLevel = {
+                            actions.onButtonClick()
+                            openLevelDialog(level)
+                        }
+                        if (current) {
+                            val marker = button * 0.68f
+                            CurrentLevelMonkey(
+                                level = level,
+                                onClick = selectLevel,
+                                modifier = Modifier.absoluteOffset {
+                                    IntOffset(
+                                        (widthPx * (x / 941f) - marker.toPx() / 2).roundToInt(),
+                                        (heightPx * (y / 1672f) - button.toPx() * 0.42f - marker.toPx() * 0.88f).roundToInt()
+                                    )
+                                }.size(marker)
+                            )
+                        }
+                        MapLevelButton(
+                            level = level,
+                            unlocked = level <= state.currentLevel,
+                            stars = stars,
+                            btnSize = button,
+                            touchBoxSize = target,
+                            starWidth = button * 0.8f,
+                            onClick = selectLevel,
+                            modifier = Modifier.absoluteOffset {
+                                IntOffset(
+                                    (widthPx * (x / 941f) - anchorX).roundToInt(),
+                                    (heightPx * (y / 1672f) - anchorY).roundToInt()
+                                )
+                            }
+                        )
+                    }
+                }
+
+                MapPageSelector(
+                    firstLevel = firstLevel,
+                    canGoBack = page > 0,
+                    canGoForward = page < unlockedPage,
+                    onStep = { step ->
+                        actions.onButtonClick()
+                        page = (page + step).coerceIn(0, unlockedPage)
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .padding(horizontal = dimens.button.wheel + dimens.spacing.sm * 2,
+                            vertical = dimens.spacing.sm)
+                )
+
+                // Wheel and shop sit on opposite ends at the same top inset.
+                BounceImageButton(
+                    drawableRes = R.drawable.btn_wheel,
+                    contentDescription = "Daily wheel",
+                    enablePulse = state.wheelReady,
+                    onClick = {
+                        actions.onButtonClick()
+                        state.wheelReady = actions.isWheelReady()
+                        state.wheelOpenLevelAfterPrize = false
+                        state.showWheel = true
+                        actions.onDialogShow()
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(
+                            start = dimens.spacing.sm,
+                            top = dimens.image.stateBarHeight + dimens.spacing.md
+                        )
+                        .size(dimens.button.wheel)
+                )
+                BounceImageButton(
+                    drawableRes = R.drawable.btn_shop,
+                    contentDescription = "Shop",
+                    onClick = {
+                        actions.onButtonClick()
+                        state.showShop = true
+                        actions.onDialogShow()
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(
+                            end = dimens.spacing.sm,
+                            top = dimens.image.stateBarHeight + dimens.spacing.md
+                        )
+                        .size(dimens.button.wheel)
+                )
+
+                MapStateBar(
+                    coin = state.coin,
+                    onShopClick = {
+                        actions.onButtonClick()
+                        state.showShop = true
+                        actions.onDialogShow()
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                )
+
+                // Settings button bottom-left above ad banner
+                BounceImageButton(
+                    drawableRes = R.drawable.btn_setting,
+                    contentDescription = "Settings",
+                    onClick = {
+                        actions.onButtonClick()
+                        musicEnabled = actions.getMusicEnabled()
+                        soundEnabled = actions.getSoundEnabled()
+                        hintEnabled = actions.getHintEnabled()
+                        state.showSettings = true
+                        actions.onDialogShow()
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(dimens.spacing.sm)
+                        .size(dimens.button.round)
+                )
+
+                // Player profile button mirrors the settings button on the opposite side.
+                BounceImageButton(
+                    drawableRes = R.drawable.btn_player,
+                    contentDescription = "Player profile",
+                    onClick = {
+                        actions.onButtonClick()
+                        state.showPlayerName = true
+                        actions.onDialogShow()
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(dimens.spacing.sm)
+                        .size(dimens.button.round)
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+            // Bottom AdMob banner with navigation bar inset
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF263238))
+                    .windowInsetsPadding(WindowInsets.navigationBars),
+                contentAlignment = Alignment.Center
+            ) {
+                BannerAd(R.string.ad_map_banner)
+            }
+        }
+
+        // Dialog overlays
+        LevelDialogOverlay(
+            visible = state.levelDialog != null,
+            level = state.levelDialog?.level ?: 1,
+            stars = state.levelDialog?.stars ?: 0,
+            targetTextRes = state.levelDialog?.targetTextRes ?: R.string.txt_level_type_pop,
+            monkeyRes = state.levelDialog?.monkeyRes ?: R.drawable.monkey_target_pop,
+            onPlay = {
+                val lvl = state.levelDialog?.level ?: return@LevelDialogOverlay
+                actions.onButtonClick()
+                state.levelDialog = null
+                actions.onStartGame(lvl)
+            },
+            onDismiss = {
+                actions.onButtonClick()
+                state.levelDialog = null
+                actions.onDialogDismiss()
+            }
+        )
+
+        ShopDialogOverlay(
+            visible = state.showShop,
+            products = state.products,
+            onProductClick = { product ->
+                actions.onButtonClick()
+                if (product.price == 0) {
+                    state.showAdCoin = true
+                    actions.onDialogShow()
+                } else {
+                    state.confirmProduct = product
+                    actions.onDialogShow()
+                }
+            },
+            onDismiss = {
+                actions.onButtonClick()
+                state.showShop = false
+                actions.onDialogDismiss()
+            }
+        )
+
+        ConfirmDialogOverlay(
+            visible = state.confirmProduct != null,
+            product = state.confirmProduct,
+            onConfirm = {
+                val product = state.confirmProduct ?: return@ConfirmDialogOverlay
+                actions.onButtonClick()
+                state.confirmProduct = null
+                if (actions.onPurchaseProduct(product)) {
+                    state.showLevelAfterNewBooster = false
+                    state.newBoosterRes = product.imageRes
+                    actions.onPlayWinSound()
+                } else {
+                    state.showAdCoin = true
+                    actions.onDialogShow()
+                }
+            },
+            onDismiss = {
+                actions.onButtonClick()
+                state.confirmProduct = null
+                actions.onDialogDismiss()
+            }
+        )
+
+        NewBoosterDialogOverlay(
+            visible = state.newBoosterRes != null,
+            drawableRes = state.newBoosterRes ?: R.drawable.product_fireball,
+            onNext = {
+                actions.onButtonClick()
+                val showLvl = state.showLevelAfterNewBooster
+                state.newBoosterRes = null
+                state.showLevelAfterNewBooster = false
+                actions.onDialogDismiss()
+                if (showLvl && state.levelStars.size < MAP_TOTAL_LEVELS) {
+                    openLevelDialog(state.currentLevel)
+                }
+            }
+        )
+
+        WheelDialogOverlay(
+            visible = state.showWheel,
+            wheelReady = state.wheelReady,
+            spinTriggerToken = state.wheelSpinToken,
+            targetDegree = state.wheelTargetDegree,
+            onSpinSound = { actions.onWheelSpinSound() },
+            onPlayFree = {
+                actions.onButtonClick()
+                actions.onMarkWheelUsed()
+                state.wheelReady = false
+                state.wheelTargetDegree = Random.nextInt(360) + 720
+                state.wheelSpinToken++
+            },
+            onWatchAd = {
+                actions.onButtonClick()
+                actions.onRequestWheelAd()
+            },
+            onSpinComplete = { degreeMod ->
+                val prizeRes = actions.onWheelSpinReward(degreeMod)
+                val openLvl = state.wheelOpenLevelAfterPrize
+                state.showWheel = false
+                state.showLevelAfterNewBooster = openLvl
+                state.newBoosterRes = prizeRes
+                actions.onPlayWinSound()
+            },
+            onDismiss = {
+                actions.onButtonClick()
+                state.showWheel = false
+                actions.onDialogDismiss()
+            }
+        )
+
+        AdCoinDialogOverlay(
+            visible = state.showAdCoin,
+            onWatchAd = {
+                actions.onButtonClick()
+                state.showAdCoin = false
+                actions.onRequestCoinAd()
+            },
+            onDismiss = {
+                actions.onButtonClick()
+                state.showAdCoin = false
+                actions.onDialogDismiss()
+            }
+        )
+
+        ErrorDialogOverlay(
+            visible = state.showError,
+            onRetry = {
+                actions.onButtonClick()
+                val retry = state.pendingRetryAction
+                state.showError = false
+                state.pendingRetryAction = null
+                retry?.invoke()
+            },
+            onDismiss = {
+                actions.onButtonClick()
+                state.showError = false
+                state.pendingRetryAction = null
+                actions.onDialogDismiss()
+            }
+        )
+
+        SettingDialogOverlay(
+            visible = state.showSettings,
+            musicEnabled = musicEnabled,
+            soundEnabled = soundEnabled,
+            hintEnabled = hintEnabled,
+            onToggleMusic = { musicEnabled = actions.onToggleMusic() },
+            onToggleSound = { soundEnabled = actions.onToggleSound() },
+            onToggleHint = {
+                actions.onButtonClick()
+                hintEnabled = actions.onToggleHint()
+            },
+            onDismiss = {
+                actions.onButtonClick()
+                state.showSettings = false
+                actions.onDialogDismiss()
+            }
+        )
+
+        PlayerNameDialogOverlay(
+            visible = state.showPlayerName,
+            playerName = state.playerName,
+            completedLevels = state.levelStars.count { it > 0 },
+            currentLevel = state.currentLevel,
+            totalLevels = MAP_TOTAL_LEVELS,
+            allowTestReset = actions.canResetTestProgress(),
+            resetting = state.resettingTestProgress,
+            onReset = {
+                if (!state.resettingTestProgress) {
+                    state.resettingTestProgress = true
+                    actions.onResetTestProgress()
+                }
+            },
+            onDismiss = {
+                actions.onButtonClick()
+                state.showPlayerName = false
+                actions.onDialogDismiss()
+            }
+        )
+    }
+}
+
+@Composable
+private fun MapStateBar(
+    coin: Int,
+    onShopClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val dimens = MonkeyPopTheme.dimens
+    val barHeight = dimens.image.stateBarHeight
+    val fieldHeight = dimens.image.stateBoardHeight
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(barHeight)
+    ) {
+        /* Commented out so the map art fills the screen behind the balance.
+        SampledImage(
+            drawableRes = R.drawable.board_state,
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            useRgb565 = true,
+            modifier = Modifier.fillMaxSize()
+        )
+        */
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = dimens.spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End
+        ) {
+            // Keep the existing balance pill at the far right of the header.
+            Box(
+                modifier = Modifier
+                    .height(fieldHeight)
+                    .aspectRatio(2.1f / 1f)
+                    .clickable(
+                        role = Role.Button,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onShopClick
+                    ),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.board_state_field),
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Image(
+                    painter = painterResource(id = R.drawable.coin),
+                    contentDescription = "Banana balance",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(fieldHeight)
+                )
+                Text(
+                    text = coin.toString(),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = White,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = dimens.spacing.sm)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MapPageSelector(
+    firstLevel: Int,
+    canGoBack: Boolean,
+    canGoForward: Boolean,
+    onStep: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val lastLevel = minOf(firstLevel + levelsPerPage - 1, MAP_TOTAL_LEVELS)
+    val style = JungleButtonStyle.GREEN
+    Box(
+        modifier = modifier.widthIn(max = 152.dp).fillMaxWidth().height(48.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.fillMaxWidth().height(40.dp)) { JunglePillFace(style) }
+        OutlinedBalooText(
+            text = "$firstLevel–$lastLevel",
+            fontSize = 17.sp,
+            fillColor = style.textColor,
+            outlineColor = style.textOutline,
+            outlineWidthDp = 1.5.dp,
+            modifier = Modifier.padding(bottom = 3.dp)
+        )
+        if (canGoBack) {
+            MapPageArrow(false, Modifier.align(androidx.compose.ui.AbsoluteAlignment.CenterLeft)) { onStep(-1) }
+        }
+        if (canGoForward) {
+            MapPageArrow(true, Modifier.align(androidx.compose.ui.AbsoluteAlignment.CenterRight)) { onStep(1) }
+        }
+    }
+}
+
+@Composable
+private fun MapPageArrow(forward: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier = modifier.size(48.dp).clip(CircleShape)
+            .clickable(role = Role.Button,
+                onClickLabel = if (forward) "Next levels" else "Previous levels",
+                onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.offset(y = (-1).dp).size(24.dp)) {
+            val dx = if (forward) 3.dp.toPx() else -3.dp.toPx()
+            val dy = 6.dp.toPx()
+            val tip = center + Offset(dx, 0f)
+            drawLine(White, center + Offset(-dx, -dy), tip, 4.dp.toPx(), StrokeCap.Round)
+            drawLine(White, center + Offset(-dx, dy), tip, 4.dp.toPx(), StrokeCap.Round)
+        }
+    }
+}
+
+@Composable
+private fun CurrentLevelMonkey(level: Int, onClick: () -> Unit, modifier: Modifier) {
+    val transition = rememberInfiniteTransition(label = "Current level")
+    val hop by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(keyframes {
+            durationMillis = 2400
+            0f at 0 using FastOutSlowInEasing
+            -0.15f at 120 using LinearOutSlowInEasing
+            1f at 360 using FastOutSlowInEasing
+            -0.12f at 610 using LinearOutSlowInEasing
+            0f at 760
+        }),
+        label = "Monkey hop"
+    )
+    SampledImage(
+        drawableRes = R.drawable.monkey_sit,
+        contentDescription = "Play current level $level",
+        contentScale = ContentScale.Fit,
+        maxWidthPx = 320,
+        maxHeightPx = 320,
+        modifier = modifier.clickable(role = Role.Button, onClick = onClick)
+            .graphicsLayer {
+                translationY = -size.height * 0.14f * hop
+                scaleX = 1f + 0.035f * hop
+                scaleY = 1f + 0.045f * hop
+            }
+    )
+}
+
+@Composable
+private fun MapLevelButton(
+    level: Int,
+    unlocked: Boolean,
+    stars: Int,
+    btnSize: androidx.compose.ui.unit.Dp,
+    touchBoxSize: androidx.compose.ui.unit.Dp,
+    starWidth: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(touchBoxSize)
+            .clickable(
+                enabled = level > 0 && unlocked,
+                role = Role.Button,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier.size(btnSize),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(
+                    id = if (unlocked) R.drawable.btn_level else R.drawable.btn_level_lock
+                ),
+                contentDescription = if (level > 0) "Level $level" else null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize()
+            )
+            if (level > 0) {
+                Text(
+                    text = level.toString(),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = if (unlocked) Brown else White,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.offset(y = btnSize * LEVEL_FACE_CENTER_Y_OFFSET)
+                )
+            }
+
+            if (level > 0 && stars > 0) {
+                val starRes = when (stars) {
+                    1 -> R.drawable.star_set_01
+                    2 -> R.drawable.star_set_02
+                    else -> R.drawable.star_set_03
+                }
+                Image(
+                    painter = painterResource(id = starRes),
+                    contentDescription = "$stars stars",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .offset(y = btnSize * 0.20f - starWidth * 0.45f)
+                        .width(starWidth)
+                        .aspectRatio(2f / 1f)
+                )
+            }
+        }
+    }
+}
+
+private fun createPreviewMapState() = MapScreenState(
+    initialLevelStars = listOf(3, 2, 3, 1, 2),
+    initialCurrentLevel = 6,
+    initialCoin = 1250,
+    initialLives = 4,
+    initialLivesTime = "14:32",
+    initialLivesFull = false,
+    initialWheelReady = true,
+    initialPlayerName = "Player",
+    products = emptyList()
+)
+
+private val PreviewMapActions = object : MapScreenActions {
+    override fun getMusicEnabled() = true
+    override fun getSoundEnabled() = true
+    override fun getHintEnabled() = true
+    override fun onToggleMusic() = true
+    override fun onToggleSound() = true
+    override fun onToggleHint() = true
+    override fun onButtonClick() {}
+    override fun onDialogShow() {}
+    override fun onDialogDismiss() {}
+    override fun onWheelSpinSound() {}
+    override fun onPlayWinSound() {}
+    override fun getLevelDialogData(level: Int): LevelDialogData? = null
+    override fun isWheelReady() = true
+    override fun onMarkWheelUsed() {}
+    override fun onWheelSpinReward(degreeMod360: Int) = 0
+    override fun onRequestWheelAd() {}
+    override fun onRequestCoinAd() {}
+    override fun onRequestLivesAd() {}
+    override fun onPurchaseProduct(product: ShopProductUi) = true
+    override fun hasEnoughLives() = true
+    override fun onStartGame(level: Int) {}
+    override fun onNavigateBackToMenu() {}
+}
+
+@Preview(name = "Map Phone", device = "spec:width=360dp,height=800dp,dpi=420")
+@Composable
+private fun MapPhonePreview() {
+    MonkeyPopTheme {
+        MapScreen(
+            state = remember { createPreviewMapState() },
+            actions = PreviewMapActions
+        )
+    }
+}
+
+@Preview(name = "Map Small Phone", device = "spec:width=320dp,height=568dp,dpi=320")
+@Composable
+private fun MapSmallPhonePreview() {
+    MonkeyPopTheme {
+        MapScreen(
+            state = remember { createPreviewMapState() },
+            actions = PreviewMapActions
+        )
+    }
+}
+
+@Preview(name = "Map Tablet", device = "spec:width=800dp,height=1280dp,dpi=240")
+@Composable
+private fun MapTabletPreview() {
+    MonkeyPopTheme {
+        MapScreen(
+            state = remember { createPreviewMapState() },
+            actions = PreviewMapActions
+        )
+    }
+}
+
+@Preview(name = "Map Landscape", device = "spec:width=800dp,height=360dp,dpi=320")
+@Composable
+private fun MapLandscapePreview() {
+    MonkeyPopTheme {
+        MapScreen(
+            state = remember { createPreviewMapState() },
+            actions = PreviewMapActions
+        )
+    }
+}

@@ -1,0 +1,247 @@
+package com.ravlal.monkeypop.game.player
+
+import com.ravlal.monkeypop.R
+import com.ravlal.monkeypop.data.repository.UserProfileRepository
+import com.ravlal.monkeypop.game.Layer
+import com.ravlal.monkeypop.game.MyGameEvent
+import com.ravlal.monkeypop.game.MyGame
+import com.ravlal.monkeypop.game.bubble.Bubble
+import com.ravlal.monkeypop.game.bubble.BubbleColor
+import com.ravlal.monkeypop.game.bubble.BubbleSystem
+import com.ravlal.monkeypop.game.player.dot.DotSystem
+import com.ravlal.monkeypop.game.level.LevelType
+import com.ravlal.monkeypop.game.level.MyLevel
+import com.ravlal.monkeypop.services.sound.MySoundEvent
+import com.ravlal.ravlal_gameengine.Game
+import com.ravlal.ravlal_gameengine.entity.particles.ParticleSystem
+import com.ravlal.ravlal_gameengine.entity.sprite.Sprite
+import com.ravlal.ravlal_gameengine.event.GameEvent
+
+class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
+    PlayerBubble(bubbleSystem, game, BubbleColor.BLANK.drawableId) {
+
+    val bubbleQueue: BubbleQueue = BubbleQueue((game.level as MyLevel).mPlayer.toCharArray())
+    private val mNextBubble: NextBubble = NextBubble(game)
+    private val mCircleBg: CircleBg = CircleBg(game)
+    private val mTrailParticleSystem: ParticleSystem =
+        ParticleSystem(game, R.drawable.sparkle, 16)
+            .setDurationPerParticle(300)
+            .setEmissionRate(ParticleSystem.RATE_HIGH)
+            .setAccelerationX(-2f, 2f)
+            .setInitialRotation(0, 360)
+            .setRotationSpeed(-720f, 720f)
+            .setAlpha(255f, 0f)
+            .setScale(2f, 4f)
+            .setLayer(mLayer - 1)
+    private val mHintEnable: Boolean =
+        UserProfileRepository.getInstance(game.gameActivity).isHintEnabled
+
+    @JvmField
+    var mBubbleColor: BubbleColor = BubbleColor.BLANK
+
+    private var mDetectedCollision: Boolean = false
+
+    init {
+        if ((game.level as MyLevel).mLevelType == LevelType.POP_BUBBLE) {
+            bubbleSystem.onBoardBubbleCountChanged = { remainingBubbles ->
+                (mGame as? MyGame)?.hudState?.let { state ->
+                    state.postOnMain { state.targetText = remainingBubbles.toString() }
+                }
+            }
+            bubbleSystem.onBoardCleared = { gameEvent(MyGameEvent.BOARD_CLEARED) }
+        }
+    }
+
+    fun setBubbleColor(bubbleColor: BubbleColor) {
+        mBubbleColor = bubbleColor
+        setSpriteBitmap(bubbleColor.drawableId)
+    }
+
+    override fun createDotSystem(): DotSystem = DotSystem(this, mGame)
+
+    override fun onStart() {
+        super.onStart()
+        mCircleBg.addToGame()
+        mNextBubble.addToGame()
+        mTrailParticleSystem.addToGame()
+        updateBubbleColor()
+    }
+
+    override fun onRemove() {
+        super.onRemove()
+        mNextBubble.removeFromGame()
+        mTrailParticleSystem.removeFromGame()
+    }
+
+    override fun onUpdate(elapsedMillis: Long) {
+        super.onUpdate(elapsedMillis)
+        mTrailParticleSystem.setEmissionPosition(mX + mWidth / 2f, mY + mHeight / 2f)
+    }
+
+    override fun onBubbleShoot() {
+        bubbleQueue.popBubble()
+        mTrailParticleSystem.emit()
+        gameEvent(MyGameEvent.BUBBLE_SHOT)
+        mGame.soundManager.playSound(MySoundEvent.BUBBLE_SHOOT)
+        mDetectedCollision = false
+    }
+
+    override fun onBubbleSwitch() {
+        bubbleQueue.switchBubble()
+        updateBubbleColor()
+        mGame.soundManager.playSound(MySoundEvent.BUBBLE_SWITCH)
+    }
+
+    override fun onBubbleHit(bubble: Bubble) {
+        if (!mDetectedCollision) {
+            val attached = mBubbleSystem.addCollidedBubble(this, bubble) {
+                gameEvent(MyGameEvent.BUBBLE_HIT)
+            }
+            if (!attached) {
+                returnUnattachedShot()
+                return
+            }
+            mDetectedCollision = true
+            mGame.soundManager.playSound(MySoundEvent.BUBBLE_HIT)
+            reset()
+            gameEvent(MyGameEvent.BOARD_BLOCKED)
+        }
+    }
+
+    override fun onBubbleReachCeiling() {
+        if (!mDetectedCollision) {
+            val attached = mBubbleSystem.addCeilingBubble(this) {
+                gameEvent(MyGameEvent.BUBBLE_HIT)
+                mDetectedCollision = true
+                mGame.soundManager.playSound(MySoundEvent.BUBBLE_HIT)
+            }
+            if (!attached) {
+                returnUnattachedShot()
+                return
+            }
+        }
+        reset()
+    }
+
+    private fun returnUnattachedShot() {
+        bubbleQueue.returnBubble(mBubbleColor)
+        gameEvent(MyGameEvent.BUBBLE_RETURNED)
+        reset()
+        gameEvent(MyGameEvent.BOARD_BLOCKED)
+    }
+
+    fun isLauncherBlocked(): Boolean =
+        mBubbleSystem.isShooterBlocked(mStartX, mStartY, mWidth / 2f)
+
+    override fun onBubbleReset() {
+        mX = mStartX - mWidth / 2f
+        mY = mStartY - mHeight / 2f
+        mTrailParticleSystem.stopEmit()
+        updateBubbleColor()
+        // The last queued shot can land just before the loss transition is
+        // processed. Keep taps in that frame from launching an empty bubble.
+        enable = bubbleQueue.hasBubble()
+        gameEvent(MyGameEvent.BUBBLE_CONSUMED)
+    }
+
+    private fun updateBubbleColor() {
+        // The queue advances on launch. Choose the last color only on reload,
+        // after the previous shot has landed and the board has been resolved.
+        val finalColor = if (bubbleQueue.hasBubble() && bubbleQueue.getNextBubble() == null) {
+            mBubbleSystem.getBestLastShotColor()
+        } else null
+        bubbleQueue.refreshLauncher(mBubbleSystem.getAvailablePlayerColors(), finalColor)
+        val nextBubbleColor = bubbleQueue.getNextBubble()
+        val bubbleColor = bubbleQueue.getBubble()
+        if (bubbleColor != null) {
+            setBubbleColor(bubbleColor)
+            mDotSystem.setDotColor(bubbleColor.aimingColor)
+        } else {
+            hide()
+        }
+        if (nextBubbleColor != null) {
+            mNextBubble.show()
+            mNextBubble.setBubbleColor(nextBubbleColor)
+        } else {
+            mNextBubble.hide()
+        }
+    }
+
+    override fun onGameEvent(gameEvent: GameEvent) {
+        super.onGameEvent(gameEvent)
+        when (gameEvent as MyGameEvent) {
+            MyGameEvent.BOOSTER_ADDED -> {
+                mNextBubble.setBubbleColor(mBubbleColor)
+                mNextBubble.show()
+                hide()
+                enable = false
+            }
+            MyGameEvent.BOOSTER_REMOVED,
+            MyGameEvent.BOOSTER_CONSUMED -> {
+                show()
+                updateBubbleColor()
+                enable = bubbleQueue.hasBubble()
+            }
+            MyGameEvent.ADD_EXTRA_MOVE -> addExtraBubble()
+            else -> {}
+        }
+    }
+
+    private fun show() {
+        mIsVisible = true
+        mPlayerBubbleBg.mIsVisible = true
+    }
+
+    private fun hide() {
+        mIsVisible = false
+        mPlayerBubbleBg.mIsVisible = false
+    }
+
+    override fun showHint() {
+        if (mHintEnable) {
+            mBubbleSystem.setBubbleHint(mBubbleColor)
+        }
+    }
+
+    override fun removeHint() {
+        if (mHintEnable) {
+            mBubbleSystem.setBubbleHint(null)
+        }
+    }
+
+    private fun addExtraBubble() {
+        bubbleQueue.initExtraBubble(mBubbleSystem.getAvailablePlayerColors())
+        updateBubbleColor()
+        show()
+        mNextBubble.show()
+    }
+
+    private inner class NextBubble(game: Game) :
+        Sprite(game, BubbleColor.BLANK.drawableId) {
+
+        init {
+            mLayer = Layer.BUBBLE_LAYER
+        }
+
+        fun setBubbleColor(bubbleColor: BubbleColor) {
+            setSpriteBitmap(bubbleColor.drawableId)
+        }
+
+        override fun onStart() {
+            val distance = mPixelFactor * 300f
+            mX = mStartX + distance - mWidth / 2f
+            mY = mStartY + distance - mHeight / 2f
+            mScale = 0.8f
+        }
+
+        override fun onUpdate(elapsedMillis: Long) {}
+
+        fun show() {
+            mIsVisible = true
+        }
+
+        fun hide() {
+            mIsVisible = false
+        }
+    }
+}

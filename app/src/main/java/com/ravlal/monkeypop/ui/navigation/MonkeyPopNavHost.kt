@@ -1,0 +1,622 @@
+package com.ravlal.monkeypop.ui.navigation
+
+import android.content.pm.PackageManager
+import android.widget.Toast
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.ravlal.monkeypop.services.ads.AdManager
+import com.ravlal.monkeypop.MainActivity
+import com.ravlal.monkeypop.R
+import com.ravlal.monkeypop.data.local.UserProfileEntity
+import com.ravlal.monkeypop.ui.state.ActiveBooster
+import com.ravlal.monkeypop.ui.state.GameHudState
+import com.ravlal.monkeypop.game.MyGame
+import com.ravlal.monkeypop.shop.Item
+import com.ravlal.monkeypop.shop.PrizeManager
+import com.ravlal.monkeypop.shop.ProductManager
+import com.ravlal.monkeypop.game.level.MyLevel
+import com.ravlal.monkeypop.services.sound.MySoundEvent
+import com.ravlal.monkeypop.services.sound.MySoundManager
+import com.ravlal.monkeypop.services.timer.LivesTimer
+import com.ravlal.monkeypop.services.timer.WheelTimer
+import com.ravlal.monkeypop.ui.components.CurtainTransitionOverlay
+import com.ravlal.monkeypop.ui.dialogs.ShopProductUi
+import com.ravlal.monkeypop.ui.screens.GameScreen
+import com.ravlal.monkeypop.ui.screens.GameScreenActions
+import com.ravlal.monkeypop.ui.screens.LevelDialogData
+import com.ravlal.monkeypop.ui.screens.MapScreen
+import com.ravlal.monkeypop.ui.screens.MapScreenActions
+import com.ravlal.monkeypop.ui.screens.MapScreenState
+import com.ravlal.monkeypop.ui.screens.MenuScreen
+import com.ravlal.monkeypop.ui.screens.MenuScreenActions
+import com.ravlal.ravlal_gameengine.GameView
+import kotlin.random.Random
+import kotlinx.coroutines.launch
+import com.ravlal.monkeypop.services.cloud.PlayGamesCloudSave
+
+private object Routes {
+    const val MENU = "menu"
+    const val MAP = "map"
+    const val GAME = "game/{level}"
+    fun game(level: Int) = "game/$level"
+}
+
+@Composable
+fun MonkeyPopNavHost(mainActivity: MainActivity) {
+    val navController = rememberNavController()
+    var pendingTransition by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    val navigateWithCurtain: (() -> Unit) -> Unit = { action ->
+        if (pendingTransition == null) {
+            pendingTransition = action
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        NavHost(
+            navController = navController,
+            startDestination = Routes.MENU,
+            enterTransition = { EnterTransition.None },
+            exitTransition = { ExitTransition.None },
+            popEnterTransition = { EnterTransition.None },
+            popExitTransition = { ExitTransition.None },
+            modifier = Modifier.fillMaxSize()
+        ) {
+            composable(Routes.MENU) {
+                MenuRoute(
+                    mainActivity = mainActivity,
+                    onNavigateToMap = {
+                        navigateWithCurtain {
+                            navController.navigate(Routes.MAP) {
+                                launchSingleTop = true
+                            }
+                        }
+                    }
+                )
+            }
+
+            composable(Routes.MAP) {
+                MapRoute(
+                    mainActivity = mainActivity,
+                    onStartGame = { level ->
+                        navigateWithCurtain {
+                            mainActivity.soundManager.unloadMusic()
+                            navController.navigate(Routes.game(level)) {
+                                launchSingleTop = true
+                            }
+                        }
+                    },
+                    onNavigateBackToMenu = {
+                        navigateWithCurtain {
+                            navController.popBackStack(Routes.MENU, inclusive = false)
+                        }
+                    },
+                    onResetComplete = {
+                        navigateWithCurtain {
+                            navController.navigate(Routes.MENU) {
+                                popUpTo(Routes.MENU) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
+                    }
+                )
+            }
+
+            composable(
+                route = Routes.GAME,
+                arguments = listOf(navArgument("level") { type = NavType.IntType })
+            ) { backStackEntry ->
+                val level = backStackEntry.arguments?.getInt("level") ?: 1
+                GameRoute(
+                    mainActivity = mainActivity,
+                    level = level,
+                    onExitToMap = {
+                        navigateWithCurtain {
+                            navController.popBackStack(Routes.MAP, inclusive = false)
+                        }
+                    }
+                )
+            }
+        }
+
+        // Single hoisted curtain transition overlaying the NavHost so it closes over old screen
+        // and re-opens smoothly over the new screen.
+        CurtainTransitionOverlay(
+            active = pendingTransition != null,
+            onMidpoint = { pendingTransition?.invoke() },
+            onFinished = { pendingTransition = null }
+        )
+    }
+}
+
+@Composable
+private fun MenuRoute(
+    mainActivity: MainActivity,
+    onNavigateToMap: () -> Unit
+) {
+    val repo = remember(mainActivity) { mainActivity.userProfileRepository }
+    val versionName = remember(mainActivity) {
+        try {
+            val info = mainActivity.packageManager.getPackageInfo(mainActivity.packageName, 0)
+            info.versionName ?: "1.0"
+        } catch (_: PackageManager.NameNotFoundException) {
+            "1.0"
+        }
+    }
+    val soundManager = remember(mainActivity) { mainActivity.soundManager as MySoundManager }
+
+    val actions = remember(mainActivity, repo, soundManager, onNavigateToMap) {
+        object : MenuScreenActions {
+            override fun hasProfileName(): Boolean = repo.isProfileNameSet
+            override fun onSaveProfileName(name: String): Boolean = repo.savePlayerName(name)
+            override fun getMusicEnabled(): Boolean = soundManager.musicState
+            override fun getSoundEnabled(): Boolean = soundManager.soundState
+            override fun getHintEnabled(): Boolean = repo.isHintEnabled
+            override fun onToggleMusic(): Boolean {
+                soundManager.switchMusicState()
+                val enabled = soundManager.musicState
+                repo.isMusicEnabled = enabled
+                return enabled
+            }
+            override fun onToggleSound(): Boolean {
+                soundManager.switchSoundState()
+                val enabled = soundManager.soundState
+                repo.isSoundEnabled = enabled
+                return enabled
+            }
+            override fun onToggleHint(): Boolean {
+                val next = !repo.isHintEnabled
+                repo.isHintEnabled = next
+                return next
+            }
+            override fun onPlayButtonClick() = soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+            override fun onDialogShow() = soundManager.playSound(MySoundEvent.SWEEP_IN)
+            override fun onDialogDismiss() = soundManager.playSound(MySoundEvent.SWEEP_OUT)
+            override fun onNavigateToMap() = onNavigateToMap()
+            override fun onExitApp() = mainActivity.finish()
+        }
+    }
+
+    MenuScreen(versionName = versionName, actions = actions)
+}
+
+@Composable
+private fun MapRoute(
+    mainActivity: MainActivity,
+    onStartGame: (Int) -> Unit,
+    onNavigateBackToMenu: () -> Unit,
+    onResetComplete: () -> Unit
+) {
+    val repo = remember(mainActivity) { mainActivity.userProfileRepository }
+    val livesTimer = remember(mainActivity) { mainActivity.livesTimer }
+    val wheelTimer = remember(mainActivity) { WheelTimer(mainActivity) }
+    val prizeManager = remember { PrizeManager() }
+    val soundManager = remember(mainActivity) { mainActivity.soundManager as MySoundManager }
+    val adManager = remember(mainActivity) { mainActivity.adManager }
+
+    val products = remember(mainActivity) {
+        ProductManager(mainActivity).allProducts.map { p ->
+            ShopProductUi(
+                id = p.name,
+                name = p.description,
+                price = p.price,
+                imageRes = p.drawableId
+            )
+        }
+    }
+
+    val state = remember(mainActivity) {
+        MapScreenState(
+            initialLevelStars = repo.getAllLevelStars(),
+            initialCurrentLevel = repo.currentLevel,
+            initialCoin = repo.getItemNum(Item.COIN),
+            initialLives = livesTimer.livesNum,
+            initialLivesTime = mainActivity.getString(R.string.txt_lives_full),
+            initialLivesFull = livesTimer.isLivesFull,
+            initialWheelReady = wheelTimer.isWheelReady,
+            initialPlayerName = repo.playerName,
+            products = products
+        )
+    }
+
+    LaunchedEffect(repo, state) {
+        repo.profileFlow.collect { profile ->
+            state.levelStars = repo.getAllLevelStars()
+            state.currentLevel = repo.currentLevel
+            state.coin = profile.coins
+            state.playerName = profile.playerName
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, livesTimer, state) {
+        val listener = LivesTimer.OnLivesChangedListener { lives, timeText, isFull ->
+            state.lives = lives
+            state.livesTimeText = timeText
+            state.livesFull = isFull
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    livesTimer.setListener(listener)
+                    livesTimer.start()
+                    state.levelStars = repo.getAllLevelStars()
+                    state.currentLevel = repo.currentLevel
+                    state.coin = repo.getItemNum(Item.COIN)
+                    state.wheelReady = wheelTimer.isWheelReady
+                }
+                Lifecycle.Event.ON_PAUSE -> {
+                    livesTimer.stop()
+                    livesTimer.setListener(null)
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            livesTimer.stop()
+            livesTimer.setListener(null)
+        }
+    }
+
+    val showAdWithFallback: (AdManager.Reward, AdManager.AdRewardListener, () -> Unit) -> Unit = { kind, listener, retry ->
+        if (!adManager.showRewardAd(kind, listener)) {
+            state.pendingRetryAction = {
+                adManager.requestAd(kind)
+                retry()
+            }
+            state.showError = true
+            soundManager.playSound(MySoundEvent.SWEEP_IN)
+        }
+    }
+
+    val actions = remember(mainActivity, state) {
+        object : MapScreenActions {
+            override fun canResetTestProgress(): Boolean = mainActivity.isDebugBuild
+            override fun onResetTestProgress() {
+                mainActivity.lifecycleScope.launch {
+                    val result = mainActivity.resetTestProgress()
+                    state.resettingTestProgress = false
+                    if (result == PlayGamesCloudSave.Result.Restored) {
+                        if (soundManager.musicState != repo.isMusicEnabled) soundManager.switchMusicState()
+                        if (soundManager.soundState != repo.isSoundEnabled) soundManager.switchSoundState()
+                        Toast.makeText(mainActivity, "Test progress reset", Toast.LENGTH_LONG).show()
+                        onResetComplete()
+                    } else {
+                        val message = when (result) {
+                            PlayGamesCloudSave.Result.Offline -> "Connect to the internet to reset."
+                            PlayGamesCloudSave.Result.NotSignedIn -> "Sign in to Play Games to reset."
+                            PlayGamesCloudSave.Result.Conflict -> "Save conflict. Check your cloud progress before retrying."
+                            else -> "Reset could not be confirmed. Check your cloud progress before retrying."
+                        }
+                        Toast.makeText(mainActivity, message, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            override fun getMusicEnabled(): Boolean = soundManager.musicState
+            override fun getSoundEnabled(): Boolean = soundManager.soundState
+            override fun getHintEnabled(): Boolean = repo.isHintEnabled
+            override fun onToggleMusic(): Boolean {
+                soundManager.switchMusicState()
+                val enabled = soundManager.musicState
+                repo.isMusicEnabled = enabled
+                return enabled
+            }
+            override fun onToggleSound(): Boolean {
+                soundManager.switchSoundState()
+                val enabled = soundManager.soundState
+                repo.isSoundEnabled = enabled
+                return enabled
+            }
+            override fun onToggleHint(): Boolean {
+                val next = !repo.isHintEnabled
+                repo.isHintEnabled = next
+                return next
+            }
+            override fun onButtonClick() = soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+            override fun onDialogShow() = soundManager.playSound(MySoundEvent.SWEEP_IN)
+            override fun onDialogDismiss() = soundManager.playSound(MySoundEvent.SWEEP_OUT)
+            override fun onWheelSpinSound() = soundManager.playSound(MySoundEvent.WHEEL_SPIN)
+            override fun onPlayWinSound() = soundManager.playSound(MySoundEvent.PLAYER_WIN)
+
+            override fun getLevelDialogData(level: Int): LevelDialogData? {
+                return try {
+                    val myLevel = mainActivity.levelManager.getLevel(level) as? MyLevel ?: return null
+                    val levelType = myLevel.mLevelType ?: return null
+                    val star = repo.getLevelStar(level).coerceAtLeast(0)
+                    LevelDialogData(
+                        level = myLevel.mLevel,
+                        stars = star,
+                        targetTextRes = levelType.targetStringId,
+                        monkeyRes = levelType.animalDrawableId
+                    )
+                } catch (_: RuntimeException) {
+                    Toast.makeText(
+                        mainActivity,
+                        "This level is unavailable. Please try another level.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    null
+                }
+            }
+
+            override fun isWheelReady(): Boolean = wheelTimer.isWheelReady
+            override fun onMarkWheelUsed() = wheelTimer.setWheelTime(System.currentTimeMillis())
+
+            override fun onWheelSpinReward(degreeMod360: Int): Int {
+                val segment = UserProfileEntity.WHEEL_REWARD_SEGMENT_DEGREES
+                val prize = when {
+                    degreeMod360 < segment -> prizeManager.getPrize(PrizeManager.PRIZE_FIREBALL)
+                    degreeMod360 < segment * 2 -> prizeManager.getPrize(PrizeManager.PRIZE_BOMB)
+                    degreeMod360 < segment * 3 -> prizeManager.getPrize(PrizeManager.PRIZE_COIN_50)
+                    degreeMod360 < segment * 4 -> prizeManager.getPrize(PrizeManager.PRIZE_COLOR_BALL)
+                    else -> prizeManager.getPrize(PrizeManager.PRIZE_COIN_150)
+                }
+                repo.addItem(prize.name, prize.num)
+                state.coin = repo.getItemNum(Item.COIN)
+                return prize.drawableResId
+            }
+
+            override fun onRequestWheelAd() {
+                showAdWithFallback(AdManager.Reward.SPIN, object : AdManager.AdRewardListener {
+                    override fun onEarnReward() {
+                        state.wheelTargetDegree = Random.nextInt(360) + 720
+                        state.wheelSpinToken += 1
+                    }
+                    override fun onLossReward() = Unit
+                }, ::onRequestWheelAd)
+            }
+
+            override fun onRequestCoinAd() {
+                showAdWithFallback(AdManager.Reward.BANANAS, object : AdManager.AdRewardListener {
+                    override fun onEarnReward() {
+                        repo.addItem(Item.COIN, UserProfileEntity.AD_COIN_REWARD)
+                        state.coin = repo.getItemNum(Item.COIN)
+                    }
+                    override fun onLossReward() = Unit
+                }, ::onRequestCoinAd)
+            }
+
+            override fun onRequestLivesAd() {
+                // Lives are disabled; no rewarded ad unit is configured for them.
+            }
+
+            override fun onPurchaseProduct(product: ShopProductUi): Boolean {
+                if (!repo.purchaseItem(product.id, product.price)) return false
+                state.coin = repo.getItemNum(Item.COIN)
+                return true
+            }
+
+            override fun hasEnoughLives(): Boolean = livesTimer.isEnoughLives
+            override fun onStartGame(level: Int) = onStartGame(level)
+            override fun onNavigateBackToMenu() = onNavigateBackToMenu()
+        }
+    }
+
+    MapScreen(state = state, actions = actions)
+}
+
+@Composable
+private fun GameRoute(
+    mainActivity: MainActivity,
+    level: Int,
+    onExitToMap: () -> Unit
+) {
+    var sessionKey by remember(level) { mutableIntStateOf(0) }
+    androidx.compose.runtime.key(sessionKey) {
+        GameRouteContent(
+            mainActivity = mainActivity,
+            level = level,
+            onExitToMap = onExitToMap,
+            onRestart = { sessionKey += 1 }
+        )
+    }
+}
+
+@Composable
+private fun GameRouteContent(
+    mainActivity: MainActivity,
+    level: Int,
+    onExitToMap: () -> Unit,
+    onRestart: () -> Unit
+) {
+    val hudState = remember(level) { GameHudState(initialLevel = level) }
+    val gameRef = remember(level) { mutableStateOf<MyGame?>(null) }
+    val soundManager = remember(mainActivity) { mainActivity.soundManager as MySoundManager }
+    var leavingSession by remember(level) { mutableStateOf(false) }
+    var gameLoadFailed by remember(level) { mutableStateOf(false) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, level) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> gameRef.value?.pauseForBackground()
+                Lifecycle.Event.ON_RESUME -> gameRef.value?.resumeFromBackground()
+                else -> Unit
+            }
+        }
+        val interrupt: () -> Unit = {
+            val game = gameRef.value
+            if (!leavingSession) game?.pauseForInterruption()
+        }
+        mainActivity.onGameplayInterruption = interrupt
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            if (mainActivity.onGameplayInterruption === interrupt) mainActivity.onGameplayInterruption = null
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            gameRef.value?.stopOnce()
+            gameRef.value = null
+        }
+    }
+
+    val actions = remember(mainActivity, level, hudState, onExitToMap, onRestart) {
+        object : GameScreenActions {
+            override fun onGameViewReady(gameView: GameView) {
+                if (gameRef.value != null || gameLoadFailed || leavingSession) return
+                try {
+                    val game = MyGame(mainActivity, gameView, level, hudState, onExitToMap)
+                    gameRef.value = game
+                    game.start()
+                    if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        game.pauseForBackground()
+                    }
+                } catch (exception: RuntimeException) {
+                    gameLoadFailed = true
+                    Toast.makeText(
+                        mainActivity,
+                        "This level could not be loaded. Returning to the map.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    onExitToMap()
+                }
+            }
+
+            override fun onPauseClick() {
+                if (leavingSession || hudState.showPause || gameRef.value?.gameController?.playing != true) return
+                soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+                gameRef.value?.pause()
+            }
+
+            override fun onResumeGame() {
+                if (leavingSession || !hudState.showPause || hudState.showQuitConfirm) return
+                soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+                gameRef.value?.resumeFromDialog()
+            }
+
+            override fun onQuitGame() {
+                if (leavingSession || !hudState.showQuitConfirm) return
+                leavingSession = true
+                soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+                hudState.showQuitConfirm = false
+                gameRef.value?.quitToMap()
+            }
+
+            override fun onQuitRequest() {
+                if (leavingSession || !hudState.showPause) return
+                soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+                hudState.showQuitConfirm = true
+            }
+
+            override fun onQuitCancel() {
+                soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+                hudState.showQuitConfirm = false
+            }
+
+            override fun onRestartGame() {
+                if (leavingSession || (!hudState.showPause && !hudState.showLoss)) return
+                leavingSession = true
+                soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+                hudState.showQuitConfirm = false
+                hudState.showPause = false
+                hudState.showLoss = false
+                gameRef.value?.stopOnce()
+                onRestart()
+            }
+
+            override fun onSwitchBubble() {
+                gameRef.value?.inputController?.switchBubble()
+            }
+
+            override fun onBoosterClick(booster: ActiveBooster) {
+                soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+                val game = gameRef.value ?: return
+                game.inputController.submitCommand {
+                    game.gameController.boosterManager.toggleBooster(booster)
+                }
+            }
+
+            override fun onToggleMusic() {
+                soundManager.switchMusicState()
+                val enabled = soundManager.musicState
+                hudState.musicEnabled = enabled
+                mainActivity.userProfileRepository.isMusicEnabled = enabled
+            }
+
+            override fun onToggleSound() {
+                soundManager.switchSoundState()
+                val enabled = soundManager.soundState
+                hudState.soundEnabled = enabled
+                mainActivity.userProfileRepository.isSoundEnabled = enabled
+            }
+
+            override fun onStartDialogShown() {
+                gameRef.value?.gameController?.onStartDialogShown()
+            }
+
+            override fun onStartDialogDismissed() {
+                gameRef.value?.gameController?.onStartDialogDismissed()
+            }
+
+            override fun onTutorialPlayClick() {
+                gameRef.value?.gameController?.onTutorialPlayClick()
+            }
+
+            override fun onCoinMoveChoice(buy: Boolean) {
+                if (!leavingSession) gameRef.value?.gameController?.onCoinMoveChoice(buy)
+            }
+
+            override fun onExtraMoveWatchAd() {
+                gameRef.value?.gameController?.onExtraMoveWatchAd()
+            }
+
+            override fun onExtraMoveQuit() {
+                gameRef.value?.gameController?.onExtraMoveQuit()
+            }
+
+            override fun onRetryAd() {
+                gameRef.value?.gameController?.onRetryAd()
+            }
+
+            override fun onErrorQuit() {
+                gameRef.value?.gameController?.onErrorQuit()
+            }
+
+            override fun onWinStarPop() {
+                soundManager.playSound(MySoundEvent.ADD_STAR)
+            }
+
+            override fun onWinScoreStart() {
+                soundManager.playSound(MySoundEvent.CALCULATE_SCORE)
+            }
+
+            override fun onWinNext() {
+                if (leavingSession || hudState.winDialog == null) return
+                leavingSession = true
+                gameRef.value?.gameController?.onWinNext()
+            }
+
+            override fun onLossDialogShown() {
+                gameRef.value?.gameController?.onLossDialogShown()
+            }
+
+            override fun onLossDialogDismissed() {
+                if (leavingSession || !hudState.showLoss) return
+                leavingSession = true
+                gameRef.value?.gameController?.onLossDialogDismissed()
+            }
+        }
+    }
+
+    GameScreen(state = hudState, actions = actions)
+}

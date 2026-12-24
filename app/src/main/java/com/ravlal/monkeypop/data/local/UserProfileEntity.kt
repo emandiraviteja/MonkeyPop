@@ -1,0 +1,84 @@
+package com.ravlal.monkeypop.data.local
+
+import androidx.room.Entity
+import androidx.room.ColumnInfo
+import androidx.room.PrimaryKey
+
+/**
+ * Single-row encrypted table storing the entire player profile, economy, lives, timers,
+ * level stars, high scores, tutorial flags, settings, and anti-cheat integrity hash.
+ */
+@Entity(tableName = "user_profile")
+data class UserProfileEntity(
+    @PrimaryKey
+    val id: Int = SINGLETON_ID,
+
+    // Identity & metadata
+    val playerName: String = DEFAULT_PLAYER_NAME,
+    @ColumnInfo(defaultValue = "0")
+    val profileNameSet: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
+
+    // Economy / balance
+    val coins: Int = INITIAL_COINS,
+    val colorBalls: Int = STARTING_COLOR_BALLS,
+    val fireballs: Int = STARTING_FIREBALLS,
+    val bombs: Int = STARTING_BOMBS,
+
+    // Lives & daily wheel timers
+    val lives: Int = MAX_LIVES,
+    val livesMillisLeft: Long = 0L,
+    val livesEndTime: Long = 0L,
+    val wheelLastSpinTime: Long = 0L,
+
+    // Levels & progress (JSON-encoded inside the single user row)
+    val currentLevel: Int = STARTING_LEVEL,
+    val levelStarsJson: String = "{}",
+    val highScoresJson: String = "{}",
+    val totalStars: Int = 0,
+    val totalScore: Long = 0L,
+
+    // Tutorials (JSON array of level numbers already shown)
+    val seenTutorialsJson: String = "[]",
+
+    // Player preferences
+    val hintEnabled: Boolean = DEFAULT_HINT_ENABLED,
+    val musicEnabled: Boolean = DEFAULT_MUSIC_ENABLED,
+    val soundEnabled: Boolean = DEFAULT_SOUND_ENABLED,
+
+    // Anti-cheat HMAC-SHA256 digest signed with Android Keystore key
+    val integrityHash: String = ""
+) {
+    companion object {
+        const val SINGLETON_ID = 1
+        const val CURRENT_SCHEMA_VERSION = 1
+        const val DEFAULT_PLAYER_NAME = "Player"
+        const val MAX_PLAYER_NAME_LENGTH = 8
+        const val INITIAL_COINS = 50
+        const val STARTING_LEVEL = 1
+        const val TOTAL_LEVELS = 150
+        const val STARTING_COLOR_BALLS = 0
+        const val STARTING_FIREBALLS = 0
+        const val STARTING_BOMBS = 0
+        const val MAX_LIVES = 5
+        const val DEFAULT_HINT_ENABLED = true
+        const val DEFAULT_MUSIC_ENABLED = true
+        const val DEFAULT_SOUND_ENABLED = true
+
+        const val LIVES_RECHARGE_INTERVAL_MS = 20L * 60L * 1000L
+        const val WHEEL_COOLDOWN_MS = 24L * 60L * 60L * 1000L
+        const val WHEEL_REWARD_SEGMENT_DEGREES = 72
+        const val AD_COIN_REWARD = 50
+        const val AD_COIN_PRODUCT_PRICE = 0
+        const val WHEEL_SMALL_COIN_REWARD = 50
+        const val WHEEL_LARGE_COIN_REWARD = 150
+
+        const val EXTRA_MOVES_PRICE = 50
+        const val EXTRA_MOVES_COUNT = 5
+        const val COLOR_BALL_PRICE = 50
+        const val FIREBALL_PRICE = 60
+        const val BOMB_PRICE = 70
+    }
+}

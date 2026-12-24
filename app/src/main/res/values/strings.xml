@@ -19,18 +19,18 @@
     <string name="txt_error">Connect Error\n Try Again ?</string>
     <string name="txt_bonus">Daily Bonus</string>
     <string name="txt_ad_extra_moves">Watch Ad for\n5 extra moves ?</string>
-    <string name="txt_ad_more_coins">Watch Ad for\n more coins ?</string>
+    <string name="txt_ad_more_coins">Watch an ad for\n50 bananas?</string>
     <string name="txt_ad_move_lives">Watch Ad for\n more lives ?</string>
 
     <!-- Level type -->
     <string name="txt_level_type_pop">Pop bubbles</string>
-    <string name="txt_level_type_collect">Collect items</string>
+    <string name="txt_level_type_collect">Rescue the monkeys</string>
 
     <!-- Text of tutorial -->
     <string name="txt_tutorial_shoot">Drag and shoot at\nsame color bubbles !</string>
     <string name="txt_tutorial_bounce">Bounce off walls to\npop higher bubbles !</string>
     <string name="txt_tutorial_switch">Tap here to switch\n next bubble !</string>
-    <string name="txt_tutorial_collect_item">Pop the bubble around\nitems to collect them !</string>
+    <string name="txt_tutorial_collect_item">Pop the bubbles holding\neach monkey to free it!</string>
     <string name="txt_tutorial_color_ball">The color ball can\nmatch with any color !</string>
     <string name="txt_tutorial_fireball">The fireball burns\neverything in its way !</string>
     <string name="txt_tutorial_bomb">The bomb explodes\n nearby bubble !</string>
@@ -38,6 +38,4 @@
     <string name="txt_tutorial_obstacle_bubble">Smash the wood by\nhitting it with a bubble !</string>
 
     <!-- Text of Ad code -->
-    <string name="txt_admob_banner">ca-app-pub-4121966223103572/4748438106</string>
-    <string name="txt_admob_reward">ca-app-pub-4121966223103572/9010266685</string>
 </resources>
