@@ -566,6 +566,7 @@ Targets, shots, rows, colors, and pattern labels below are read from the bundled
 ## v1.0.0.8 changelog
 
 - Expanded the authored level catalog through level 2,230, including Key Collection, Double Shooter, Balance, Moving Launcher, and combined challenge types.
+- Levels 151–2,230 cover the added and expanded challenge sets listed below.
 - Added debug-only access to every map level with a level-number jump. Release progression remains locked normally.
 - Added level generation and progress storage updates, plus gameplay and layout fixes.
 
