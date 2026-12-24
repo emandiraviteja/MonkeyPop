@@ -1,6 +1,7 @@
 package com.ravlal.monkeypop
 
 import android.app.AlertDialog
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.media.AudioAttributes
@@ -10,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import android.util.Log
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,12 +21,17 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.ravlal.monkeypop.services.cloud.PlayGamesCloudSave
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.games.PlayGames
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.ravlal.monkeypop.data.repository.UserProfileRepository
+import com.ravlal.monkeypop.shop.Item
 import com.ravlal.monkeypop.game.level.MyLevelManager
 import com.ravlal.monkeypop.services.ads.AdManager
 import com.ravlal.monkeypop.services.sound.MySoundManager
@@ -38,6 +45,27 @@ import com.ravlal.ravlal_gameengine.ui.GameActivity
  * Opens directly into MenuScreen (no in-app splash screen).
  */
 class MainActivity : GameActivity() {
+
+    internal enum class LauncherAction { PLAY_LEVEL, PROFILE }
+    private val _launcherAction = MutableStateFlow<LauncherAction?>(null)
+    internal val launcherAction = _launcherAction.asStateFlow()
+
+    private fun acceptLauncherIntent(intent: Intent?) {
+        _launcherAction.value = when (intent?.action) {
+            "com.ravlal.monkeypop.PLAY_LEVEL" -> LauncherAction.PLAY_LEVEL
+            "com.ravlal.monkeypop.PROFILE" -> LauncherAction.PROFILE
+            else -> null
+        }
+    }
+
+    internal fun consumeLauncherAction(action: LauncherAction): Boolean =
+        _launcherAction.compareAndSet(action, null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        acceptLauncherIntent(intent)
+    }
 
     private var cloudSave: PlayGamesCloudSave? = null
     val isDebugBuild: Boolean get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
@@ -80,6 +108,7 @@ class MainActivity : GameActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) acceptLauncherIntent(intent)
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         setTheme(R.style.Theme_MonkeyPop)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -92,7 +121,27 @@ class MainActivity : GameActivity() {
 
         FirebaseAnalytics.getInstance(this).logEvent("app_opened", null)
 
-        userProfileRepository = UserProfileRepository.getInstance(this)
+        setContent {
+            MonkeyPopTheme {
+                androidx.compose.foundation.layout.Box(
+                    modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+                    contentAlignment = androidx.compose.ui.Alignment.Center
+                ) { androidx.compose.material3.CircularProgressIndicator() }
+            }
+        }
+        lifecycleScope.launch {
+            userProfileRepository = withContext(Dispatchers.IO) {
+                UserProfileRepository.getInstance(applicationContext)
+            }
+            startGameServices(savedInstanceState)
+        }
+    }
+
+    private fun startGameServices(savedInstanceState: Bundle?) {
+        // Debug-only test balance; release builds keep the normal economy untouched.
+        if (isDebugBuild) {
+            userProfileRepository.updateItemNum(Item.COIN, 100_000)
+        }
         if (userProfileRepository.recoveredFromDatabaseFailure) {
             Toast.makeText(
                 this,
@@ -183,7 +232,7 @@ class MainActivity : GameActivity() {
                             }
                             else -> Unit
                         }
-                        delay(10_000)
+                        delay(60_000)
                     }
                 }
             }
@@ -198,7 +247,7 @@ class MainActivity : GameActivity() {
 
     override fun onStop() {
         if (::userProfileRepository.isInitialized) {
-            userProfileRepository.flushPendingWrites()
+            lifecycleScope.launch(Dispatchers.IO) { userProfileRepository.flushPendingWrites() }
         }
         super.onStop()
     }

@@ -29,7 +29,7 @@ enum class BubbleColor {
             BLANK -> if (Game.getDebugMode()) R.drawable.bubble_blank_debug else R.drawable.bubble_blank
             LOCKED -> R.drawable.bubble_ice
             ITEM -> R.drawable.bubble_banana
-            LARGE_ITEM -> R.drawable.bubble_large_nut
+            LARGE_ITEM -> R.drawable.bubble_large_banana
             OBSTACLE -> R.drawable.bubble_wood
             LARGE_OBSTACLE -> R.drawable.bubble_large_wood_01
             DUMMY -> R.drawable.bubble_blank

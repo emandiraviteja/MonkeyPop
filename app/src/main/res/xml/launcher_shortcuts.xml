@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="play_level" android:enabled="true"
+        android:icon="@drawable/shortcut_play" android:shortcutShortLabel="@string/shortcut_play"
+        android:shortcutLongLabel="@string/shortcut_play">
+        <intent android:action="com.ravlal.monkeypop.PLAY_LEVEL"
+            android:targetPackage="com.ravlal.monkeypop"
+            android:targetClass="com.ravlal.monkeypop.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="profile" android:enabled="true"
+        android:icon="@drawable/shortcut_profile" android:shortcutShortLabel="@string/shortcut_profile"
+        android:shortcutLongLabel="@string/shortcut_profile">
+        <intent android:action="com.ravlal.monkeypop.PROFILE"
+            android:targetPackage="com.ravlal.monkeypop"
+            android:targetClass="com.ravlal.monkeypop.MainActivity" />
+    </shortcut>
+</shortcuts>

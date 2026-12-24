@@ -1,5 +1,7 @@
 package com.ravlal.monkeypop.game
 
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import com.ravlal.monkeypop.services.ads.AdManager
 import com.ravlal.monkeypop.MainActivity
 import com.ravlal.monkeypop.R
@@ -11,6 +13,7 @@ import com.ravlal.monkeypop.game.effect.WinTextEffect
 import com.ravlal.monkeypop.game.player.BasicBubble
 import com.ravlal.monkeypop.game.player.booster.BoosterManager
 import com.ravlal.monkeypop.shop.Item
+import com.ravlal.monkeypop.game.level.BalanceRules
 import com.ravlal.monkeypop.game.level.LevelTutorial
 import com.ravlal.monkeypop.game.level.LevelType
 import com.ravlal.monkeypop.game.level.MyLevel
@@ -92,6 +95,22 @@ class GameController(
     }
 
     override fun onStart() {
+        val balanceLimit = (mGame.level as MyLevel).mLevelType?.balanceLimit ?: 0
+        if (balanceLimit > 0) {
+            fun publish(left: Int, right: Int) {
+                mHudState.postOnMain {
+                    mHudState.balanceLimit = balanceLimit
+                    mHudState.balanceLeft = left
+                    mHudState.balanceRight = right
+                }
+            }
+            val (left, right) = mBubbleSystem.currentBalance()
+            publish(left, right)
+            mBubbleSystem.onBalanceResolved = { l, r ->
+                publish(l, r)
+                if (!mBubbleSystem.isCleared && BalanceRules.isLost(l, r, balanceLimit)) balanceFailed = true
+            }
+        }
         mState = GameControllerState.SHIFT_BUBBLE
         mTotalMillis = 0L
         mLeftConfetti.addToGame()
@@ -103,15 +122,59 @@ class GameController(
 
     val playing: Boolean
         get() = mState == GameControllerState.WAITING && !startDialogPending &&
-            !winStarted && !exitRequested && !lossLifeCharged && !mBubbleSystem.isCleared &&
+            !winStarted && !exitRequested && !lossLifeCharged && !balanceFailed && !mBubbleSystem.isCleared &&
+            !mBubbleSystem.isLauncherMoving &&
             mHudState.showMoves && mHudState.tutorialDialog == null && !mHudState.showLoss &&
-            !mHudState.showAdExtraMove && !mHudState.showError && !awaitingMoves
+            !mHudState.showAdExtraMove && !mHudState.showError && !awaitingMoves && !timerExpiryPending
 
+    private var balanceFailed = false
     @Volatile private var awaitingMoves = false
+    private var launcherTurnPending = false
     private var blockedCheckFrames = 0
+    private var timedRemainingMillis = 0L
+    @Volatile private var timedRunning = false
+    @Volatile private var timedExtraOffer = false
+    @Volatile private var timedMoveOffer = false
+    @Volatile private var timerExpiryPending = false
+    private var expirySettleFrames = 0
+    private var publishedTime = -1
+
+    @Synchronized private fun publishTime(seconds: Int) {
+        if (publishedTime != seconds) {
+            publishedTime = seconds
+            mHudState.updateTime(seconds)
+        }
+    }
 
     override fun onUpdate(elapsedMillis: Long) {
-        if (blockedCheckFrames > 0 && !mBubbleSystem.isShifting && --blockedCheckFrames == 0) {
+        if (mState == GameControllerState.WAITING && !mHudState.showPause && !exitRequested &&
+            !winStarted && !lossLifeCharged && !mBubbleSystem.isShifting) {
+            if (mBubbleSystem.animateLauncher(elapsedMillis)) blockedCheckFrames = 2
+        }
+        if (balanceFailed && !winStarted && !exitRequested && !lossLifeCharged &&
+            mState == GameControllerState.WAITING && !mBasicBubble.isShotPendingOrInFlight && !mBubbleSystem.isShifting) {
+            gameEvent(MyGameEvent.GAME_OVER)
+        }
+        if (timedRunning && mState == GameControllerState.WAITING && !mHudState.showPause) {
+            timedRemainingMillis = (timedRemainingMillis - elapsedMillis).coerceAtLeast(0L)
+            val seconds = ((timedRemainingMillis + 999L) / 1000L).toInt()
+            publishTime(seconds)
+            if (timedRemainingMillis == 0L) {
+                timedRunning = false
+                timerExpiryPending = true
+                expirySettleFrames = 2
+            }
+        }
+        // Resolve an already fired shot before deciding whether time ran out.
+        if (timerExpiryPending && mState == GameControllerState.WAITING &&
+            !mBasicBubble.isShotPendingOrInFlight && !mBubbleSystem.isShifting) {
+            if (--expirySettleFrames <= 0) {
+                timerExpiryPending = false
+                timedExtraOffer = true
+                gameEvent(MyGameEvent.GAME_OVER)
+            }
+        }
+        if (blockedCheckFrames > 0 && !mBubbleSystem.isLauncherMoving && !mBasicBubble.isShotPendingOrInFlight && !mBubbleSystem.isShifting && --blockedCheckFrames == 0) {
             if (!winStarted && !exitRequested && !mBubbleSystem.isCleared && mBasicBubble.isLauncherBlocked()) {
                 awaitingMoves = false
                 mState = GameControllerState.WAITING
@@ -128,7 +191,26 @@ class GameController(
             if (awaitingMoves && !exitRequested && !winStarted && !mBubbleSystem.isCleared) {
                 val repo = (mParent as MainActivity).userProfileRepository
                 if (repo.spendCoins(UserProfileEntity.EXTRA_MOVES_PRICE)) {
-                    gameEvent(MyGameEvent.ADD_EXTRA_MOVE)
+                    if ((mGame.level as? MyLevel)?.isTimed == true) {
+                        val wasTimeOffer = timedExtraOffer
+                        timedExtraOffer = false
+                        timedMoveOffer = false
+                        if (wasTimeOffer) {
+                            awaitingMoves = false
+                            timedRemainingMillis = EXTRA_TIME_SECONDS * 1000L
+                            timedRunning = true
+                            mBasicBubble.enable = true
+                            boosterManager.setEnable(true)
+                            publishTime(EXTRA_TIME_SECONDS)
+                        } else {
+                            // Move offers must go through the counter so the player receives all 5 moves.
+                            timedRunning = true
+                            mState = GameControllerState.WAITING
+                            gameEvent(MyGameEvent.ADD_EXTRA_MOVE)
+                        }
+                    } else {
+                        gameEvent(MyGameEvent.ADD_EXTRA_MOVE)
+                    }
                 } else {
                     offerAdMoves()
                 }
@@ -177,6 +259,28 @@ class GameController(
                 if (mTotalMillis >= 500L) {
                     mState = GameControllerState.WAITING
                     mTotalMillis = 0L
+                    if (balanceFailed) {
+                        showLossDialog(balanceLost = true)
+                        return
+                    }
+                    if (timedExtraOffer) {
+                        val balance = (mParent as MainActivity).userProfileRepository
+                            .getItemNum(Item.COIN)
+                        if (coinOfferAvailable && balance >= UserProfileEntity.EXTRA_MOVES_PRICE) {
+                            coinOfferAvailable = false
+                            mHudState.postOnMain {
+                                mHudState.moveOfferBalance = balance
+                            }
+                        } else if (adOfferAvailable) {
+                            adOfferAvailable = false
+                            timedExtraOffer = false
+                            mHudState.postOnMain { mHudState.showExtraTime = true }
+                        } else {
+                            timedExtraOffer = false
+                            showLossDialog()
+                        }
+                        return
+                    }
                     if (coinOfferAvailable) {
                         coinOfferAvailable = false
                         val balance = (mParent as MainActivity).userProfileRepository.getItemNum(Item.COIN)
@@ -208,9 +312,15 @@ class GameController(
             MyGameEvent.BOARD_CLEARED -> (mGame as MyGame).dismissPauseForResult()
             // Give the target counter an update to award a simultaneous win first.
             MyGameEvent.BOARD_BLOCKED -> blockedCheckFrames = 2
-            MyGameEvent.BUBBLE_SHOT, MyGameEvent.BOOSTER_SHOT ->
+            MyGameEvent.BUBBLE_SHOT, MyGameEvent.BOOSTER_SHOT -> {
+                launcherTurnPending = true
                 (mGame as MyGame).inputController.shotInFlight = true
+            }
+            MyGameEvent.BUBBLE_RETURNED -> launcherTurnPending = false
             MyGameEvent.BUBBLE_CONSUMED, MyGameEvent.BOOSTER_CONSUMED -> {
+                if (launcherTurnPending && !winStarted && !lossLifeCharged) mBubbleSystem.advanceLauncherTurn()
+                launcherTurnPending = false
+                mBubbleSystem.finishBalanceTurn()
                 (mGame as MyGame).inputController.shotInFlight = false
                 if (gameEvent == MyGameEvent.BOOSTER_CONSUMED) boosterManager.consumeBooster()
             }
@@ -218,6 +328,8 @@ class GameController(
             MyGameEvent.GAME_WIN -> {
                 if (winStarted || exitRequested || lossLifeCharged) return
                 winStarted = true
+                timerExpiryPending = false
+                timedRunning = false
                 mTotalMillis = 0L
                 (mGame as MyGame).dismissPauseForResult()
                 mBasicBubble.enable = false
@@ -226,7 +338,17 @@ class GameController(
             }
             MyGameEvent.GAME_OVER -> {
                 if (winStarted || exitRequested || lossLifeCharged || mState == GameControllerState.PLAYER_LOSS) return
-                if (mBubbleSystem.isCleared && (mGame.level as MyLevel).mLevelType == LevelType.POP_BUBBLE) return
+                if (mBubbleSystem.isCleared && (mGame.level as MyLevel).mLevelType?.isCollect != true) return
+                if (timerExpiryPending) {
+                    timerExpiryPending = false
+                    timedExtraOffer = true
+                }
+                if ((mGame.level as? MyLevel)?.isTimed == true &&
+                    timedRemainingMillis > 0L && !timedExtraOffer
+                ) {
+                    timedMoveOffer = true
+                }
+                timedRunning = false
                 awaitingMoves = true
                 mTotalMillis = 0L
                 (mGame as MyGame).dismissPauseForResult()
@@ -245,6 +367,11 @@ class GameController(
             }
             MyGameEvent.ADD_EXTRA_MOVE -> {
                 awaitingMoves = false
+                if (timedMoveOffer) {
+                    timedMoveOffer = false
+                    timedRunning = true
+                }
+                mState = GameControllerState.WAITING
                 mBasicBubble.enable = true
                 boosterManager.setEnable(true)
             }
@@ -264,8 +391,20 @@ class GameController(
             level = level.mLevel,
             titleRes = levelType.targetStringId,
             targetDrawableRes = levelType.targetDrawableId,
-            targetCount = level.mTarget,
-            monkeyDrawableRes = levelType.animalDrawableId
+            targetCount = if (levelType == LevelType.KEY_COLLECTION) level.mBubble.count { it == 'z' } else level.mTarget,
+            monkeyDrawableRes = levelType.animalDrawableId,
+            isTimed = level.isTimed,
+            timeSeconds = level.mTimeLimitSeconds,
+            mechanicDescriptionRes = when (levelType) {
+                LevelType.TRIPLE_BALANCE -> R.string.txt_triple_balance_description
+                LevelType.DOUBLE_BALANCE -> R.string.txt_double_balance_description
+                LevelType.MOVING_BALANCE -> R.string.txt_moving_balance_description
+                LevelType.MOVING_LAUNCHER -> R.string.txt_moving_launcher_description
+                LevelType.DOUBLE_SHOOTER -> R.string.txt_tutorial_double_shooter
+                LevelType.BALANCE_SCALES, LevelType.BALANCE_SCALES_TIGHT -> R.string.txt_balance_description
+                else -> null
+            },
+            showTimedObjective = level.isTimed && levelType != LevelType.TIMED
         )
         startDialogPending = true
         mHudState.postOnMain {
@@ -283,6 +422,12 @@ class GameController(
         startDialogPending = false
         mParent.soundManager.playSound(MySoundEvent.SWEEP_OUT)
         mHudState.startDialog = null
+        val timedLevel = mGame.level as MyLevel
+        if (timedLevel.isTimed) {
+            timedRemainingMillis = timedLevel.mTimeLimitSeconds * 1000L
+            timedRunning = true
+            publishTime(timedLevel.mTimeLimitSeconds)
+        }
         mBasicBubble.enable = true
         boosterManager.setEnable(true)
         if ((mGame.level as MyLevel).mLevelTutorial != null) {
@@ -292,7 +437,11 @@ class GameController(
 
     private fun showTutorialDialog() {
         val repo: UserProfileRepository = (mParent as MainActivity).userProfileRepository
-        val levelNum = mGame.level.mLevel
+        val levelNum = when ((mGame.level as MyLevel).mLevelType) {
+            LevelType.KEY_COLLECTION -> -1
+            LevelType.DOUBLE_SHOOTER -> -2
+            else -> mGame.level.mLevel
+        }
         if (repo.isTutorialSeen(levelNum)) {
             return
         }
@@ -333,6 +482,8 @@ class GameController(
                 Item.BOMB,
                 ActiveBooster.BOMB_BUBBLE
             )
+            LevelTutorial.KEY_COLLECTION -> repo.markTutorialSeen(-1)
+            LevelTutorial.DOUBLE_SHOOTER -> repo.markTutorialSeen(-2)
             else -> repo.markTutorialSeen(mGame.level.mLevel)
         }
     }
@@ -352,19 +503,29 @@ class GameController(
 
     private fun showWinDialog() {
         val level = mGame.level as MyLevel
-        val repo = (mParent as MainActivity).userProfileRepository
-        val coinReward = repo.recordLevelResult(
-            level.mLevel,
-            level.mStar,
-            level.mScore,
-            WinDialogData.coinRewardForLevel(level.mLevel)
-        )
-        val data = WinDialogData(level.mLevel, level.mScore, level.mStar, coinReward)
-        mParent.soundManager.playSound(MySoundEvent.GAME_COMPLETE)
-        mHudState.postOnMain {
+        val activity = mParent as MainActivity
+        val number = level.mLevel
+        val score = level.mScore
+        val stars = level.mStar
+        activity.lifecycleScope.launch {
+            val reward = activity.userProfileRepository.recordLevelResult(
+                number, stars, score
+            )
+            if (reward < 0) {
+                if (!exitRequested) android.app.AlertDialog.Builder(activity)
+                    .setTitle("Progress could not be saved")
+                    .setMessage("Retry saving this level?")
+                    .setCancelable(false)
+                    .setPositiveButton("Retry") { _, _ -> showWinDialog() }
+                    .setNegativeButton("Map") { _, _ -> (mGame as MyGame).quitToMap() }
+                    .show()
+                return@launch
+            }
+            val data = WinDialogData(number, score, stars, reward)
+            mParent.soundManager.playSound(MySoundEvent.GAME_COMPLETE)
             val showResult = { if (!exitRequested) mHudState.winDialog = data }
-            if (coinReward > 0 && level.mLevel % 10 == 0) {
-                (mParent as MainActivity).adManager.showLevelInterstitial(showResult)
+            if (reward > 0 && number % 10 == 0) {
+                activity.adManager.showLevelInterstitial(showResult)
             } else showResult()
         }
     }
@@ -378,11 +539,12 @@ class GameController(
         mOnExitToMap.run()
     }
 
-    private fun showLossDialog(boardBlocked: Boolean = false) {
+    private fun showLossDialog(boardBlocked: Boolean = false, balanceLost: Boolean = false) {
         if (lossLifeCharged) return
         lossLifeCharged = true
         mHudState.postOnMain {
             mHudState.lossBoardBlocked = boardBlocked
+            mHudState.lossBalance = balanceLost
             mHudState.showLoss = true
         }
     }
@@ -413,20 +575,39 @@ class GameController(
         if (mHudState.moveOfferBalance == null || !awaitingMoves || exitRequested || winStarted) return
         mHudState.moveOfferBalance = null
         mParent.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
-        if (buy) purchaseRequested = true else offerAdMoves()
+        if (buy) {
+            purchaseRequested = true
+        } else if (timedExtraOffer) {
+            adOfferAvailable = false
+            timedExtraOffer = false
+            mHudState.showExtraTime = true
+        } else {
+            offerAdMoves()
+        }
     }
 
     fun onExtraMoveWatchAd() {
-        if (!mHudState.showAdExtraMove) return
+        if (!mHudState.showAdExtraMove && !mHudState.showExtraTime) return
         mParent.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+        val isExtraTime = mHudState.showExtraTime
         mHudState.showAdExtraMove = false
+        mHudState.showExtraTime = false
+        if (isExtraTime) timedExtraOffer = true
         showRewardedAd()
     }
 
     fun onExtraMoveQuit() {
-        if (!mHudState.showAdExtraMove) return
+        if (!mHudState.showAdExtraMove && !mHudState.showExtraTime) return
         mParent.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
         mHudState.showAdExtraMove = false
+        val isExtraTime = mHudState.showExtraTime
+        mHudState.showExtraTime = false
+        if (isExtraTime) {
+            timedExtraOffer = false
+            showLossDialog()
+            return
+        }
+        timedMoveOffer = false
         gameEvent(MyGameEvent.GAME_OVER)
     }
 
@@ -441,6 +622,7 @@ class GameController(
     fun onErrorQuit() {
         mParent.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
         mHudState.showError = false
+        timedMoveOffer = false
         gameEvent(MyGameEvent.GAME_OVER)
     }
 
@@ -457,11 +639,25 @@ class GameController(
 
     override fun onEarnReward() {
         mGame.gameEngine.resumeGame()
+        if (timedExtraOffer) {
+            timedExtraOffer = false
+            awaitingMoves = false
+            timedRemainingMillis = EXTRA_TIME_SECONDS * 1000L
+            timedRunning = true
+            mBasicBubble.enable = true
+            boosterManager.setEnable(true)
+            publishTime(EXTRA_TIME_SECONDS)
+            return
+        }
         gameEvent(MyGameEvent.ADD_EXTRA_MOVE)
     }
 
     override fun onLossReward() {
         mGame.gameEngine.resumeGame()
         gameEvent(MyGameEvent.GAME_OVER)
+    }
+
+    private companion object {
+        const val EXTRA_TIME_SECONDS = 5
     }
 }

@@ -8,8 +8,8 @@ import com.ravlal.monkeypop.game.MyGame
 import com.ravlal.monkeypop.game.bubble.Bubble
 import com.ravlal.monkeypop.game.bubble.BubbleColor
 import com.ravlal.monkeypop.game.bubble.BubbleSystem
-import com.ravlal.monkeypop.game.player.dot.DotSystem
 import com.ravlal.monkeypop.game.level.LevelType
+import com.ravlal.monkeypop.game.player.dot.DotSystem
 import com.ravlal.monkeypop.game.level.MyLevel
 import com.ravlal.monkeypop.services.sound.MySoundEvent
 import com.ravlal.ravlal_gameengine.Game
@@ -22,7 +22,7 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
 
     val bubbleQueue: BubbleQueue = BubbleQueue((game.level as MyLevel).mPlayer.toCharArray())
     private val mNextBubble: NextBubble = NextBubble(game)
-    private val mCircleBg: CircleBg = CircleBg(game)
+    private val mCircleBg: CircleBg = CircleBg(game, bubbleSystem)
     private val mTrailParticleSystem: ParticleSystem =
         ParticleSystem(game, R.drawable.sparkle, 16)
             .setDurationPerParticle(300)
@@ -40,12 +40,18 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
     var mBubbleColor: BubbleColor = BubbleColor.BLANK
 
     private var mDetectedCollision: Boolean = false
+    private val doubleShooter = (game.level as MyLevel).mLevelType?.hasDoubleShooter == true
+    private var pendingPair = false
+    private var followUpFlying = false
+    private var aimX = 0f
+    private var aimY = 0f
+    override val hasFollowUp: Boolean get() = pendingPair
 
     init {
-        if ((game.level as MyLevel).mLevelType == LevelType.POP_BUBBLE) {
+        if ((game.level as MyLevel).mLevelType?.isCollect != true) {
             bubbleSystem.onBoardBubbleCountChanged = { remainingBubbles ->
                 (mGame as? MyGame)?.hudState?.let { state ->
-                    state.postOnMain { state.targetText = remainingBubbles.toString() }
+                    state.updateTarget(remainingBubbles.toString())
                 }
             }
             bubbleSystem.onBoardCleared = { gameEvent(MyGameEvent.BOARD_CLEARED) }
@@ -69,19 +75,37 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
 
     override fun onRemove() {
         super.onRemove()
+        mCircleBg.removeFromGame()
         mNextBubble.removeFromGame()
         mTrailParticleSystem.removeFromGame()
     }
 
     override fun onUpdate(elapsedMillis: Long) {
+        if (pendingPair && !isFlying && !mBubbleSystem.isShifting) {
+            pendingPair = false
+            if (!mBubbleSystem.isCleared && bubbleQueue.hasBubble()) {
+                followUpFlying = true
+                launchShot(aimX, aimY)
+            } else {
+                enable = false
+                gameEvent(MyGameEvent.BUBBLE_CONSUMED)
+            }
+        }
         super.onUpdate(elapsedMillis)
         mTrailParticleSystem.setEmissionPosition(mX + mWidth / 2f, mY + mHeight / 2f)
     }
 
     override fun onBubbleShoot() {
+        if (!followUpFlying) {
+            if (doubleShooter && bubbleQueue.getNextBubble() != null) {
+                pendingPair = true
+                aimX = mGame.touchController.mXUp
+                aimY = mGame.touchController.mYUp
+            }
+            gameEvent(MyGameEvent.BUBBLE_SHOT)
+        }
         bubbleQueue.popBubble()
         mTrailParticleSystem.emit()
-        gameEvent(MyGameEvent.BUBBLE_SHOT)
         mGame.soundManager.playSound(MySoundEvent.BUBBLE_SHOOT)
         mDetectedCollision = false
     }
@@ -124,8 +148,11 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
     }
 
     private fun returnUnattachedShot() {
-        bubbleQueue.returnBubble(mBubbleColor)
-        gameEvent(MyGameEvent.BUBBLE_RETURNED)
+        if (!followUpFlying) {
+            pendingPair = false
+            bubbleQueue.returnBubble(mBubbleColor)
+            gameEvent(MyGameEvent.BUBBLE_RETURNED)
+        }
         reset()
         gameEvent(MyGameEvent.BOARD_BLOCKED)
     }
@@ -140,8 +167,12 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
         updateBubbleColor()
         // The last queued shot can land just before the loss transition is
         // processed. Keep taps in that frame from launching an empty bubble.
-        enable = bubbleQueue.hasBubble()
-        gameEvent(MyGameEvent.BUBBLE_CONSUMED)
+        if (pendingPair && mBubbleSystem.isCleared) pendingPair = false
+        enable = bubbleQueue.hasBubble() && !pendingPair
+        if (!pendingPair) {
+            followUpFlying = false
+            gameEvent(MyGameEvent.BUBBLE_CONSUMED)
+        }
     }
 
     private fun updateBubbleColor() {
@@ -150,7 +181,7 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
         val finalColor = if (bubbleQueue.hasBubble() && bubbleQueue.getNextBubble() == null) {
             mBubbleSystem.getBestLastShotColor()
         } else null
-        bubbleQueue.refreshLauncher(mBubbleSystem.getAvailablePlayerColors(), finalColor)
+        if (!pendingPair) bubbleQueue.refreshLauncher(mBubbleSystem.getAvailablePlayerColors(), finalColor)
         val nextBubbleColor = bubbleQueue.getNextBubble()
         val bubbleColor = bubbleQueue.getBubble()
         if (bubbleColor != null) {
@@ -210,7 +241,9 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
     }
 
     private fun addExtraBubble() {
-        bubbleQueue.initExtraBubble(mBubbleSystem.getAvailablePlayerColors())
+        val colors = mBubbleSystem.getAvailablePlayerColors()
+        bubbleQueue.initExtraBubble(colors)
+        if (doubleShooter) bubbleQueue.initExtraBubble(colors)
         updateBubbleColor()
         show()
         mNextBubble.show()
@@ -218,6 +251,32 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
 
     private inner class NextBubble(game: Game) :
         Sprite(game, BubbleColor.BLANK.drawableId) {
+
+        private val blackout = (game.level as MyLevel).mLevelType == LevelType.BLACKOUT_SHOTS
+        private val maskPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+        override fun draw(canvas: android.graphics.Canvas) {
+            if (!blackout) {
+                super.draw(canvas)
+                return
+            }
+            if (!mIsVisible) return
+            val cx = mX + mWidth / 2f
+            val cy = mY + mHeight / 2f
+            val radius = minOf(mWidth, mHeight) * 0.4f
+            maskPaint.style = android.graphics.Paint.Style.FILL
+            maskPaint.color = 0xFF25334A.toInt()
+            canvas.drawCircle(cx, cy, radius, maskPaint)
+            maskPaint.style = android.graphics.Paint.Style.STROKE
+            maskPaint.strokeWidth = radius * 0.09f
+            maskPaint.color = android.graphics.Color.WHITE
+            canvas.drawCircle(cx, cy, radius * 0.95f, maskPaint)
+            maskPaint.style = android.graphics.Paint.Style.FILL
+            maskPaint.textAlign = android.graphics.Paint.Align.CENTER
+            maskPaint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+            maskPaint.textSize = radius * 1.5f
+            canvas.drawText("?", cx, cy - (maskPaint.ascent() + maskPaint.descent()) / 2f, maskPaint)
+        }
 
         init {
             mLayer = Layer.BUBBLE_LAYER
@@ -227,14 +286,26 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
             setSpriteBitmap(bubbleColor.drawableId)
         }
 
-        override fun onStart() {
-            val distance = mPixelFactor * 300f
-            mX = mStartX + distance - mWidth / 2f
-            mY = mStartY + distance - mHeight / 2f
-            mScale = 0.8f
+        private fun previewX(distance: Float): Float {
+            val right = mStartX + distance
+            return if (mBubbleSystem.isMovingLauncher && right + mWidth / 2f > mGame.screenWidth) mStartX - distance else right
         }
 
-        override fun onUpdate(elapsedMillis: Long) {}
+        override fun onStart() {
+            val distance = mPixelFactor * 300f
+            val paired = (mGame.level as MyLevel).mLevelType?.hasDoubleShooter == true
+            mX = previewX(distance) - mWidth / 2f
+            mY = mStartY + (if (paired) 0f else distance) - mHeight / 2f
+            mScale = if (paired) 1f else 0.8f
+        }
+
+        override fun onUpdate(elapsedMillis: Long) {
+            if (mBubbleSystem.isMovingLauncher) {
+                val distance = mPixelFactor * 300f
+                mX = previewX(distance) - mWidth / 2f
+                mY = mStartY + distance - mHeight / 2f
+            }
+        }
 
         fun show() {
             mIsVisible = true

@@ -7,6 +7,8 @@ plugins {
     id 'com.google.firebase.crashlytics'
 }
 
+apply from: 'level-index.gradle'
+
 android {
     namespace 'com.ravlal.monkeypop'
     compileSdk = 37
@@ -16,8 +18,8 @@ android {
         resValue "string", "game_services_project_id", (project.findProperty("playGamesProjectId") ?: "")
         minSdk 24
         targetSdk 36
-        versionCode 7
-        versionName "1.0.0.7"
+        versionCode 8
+        versionName "1.0.0.8"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }

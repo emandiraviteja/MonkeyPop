@@ -25,6 +25,11 @@
     <!-- Level type -->
     <string name="txt_level_type_pop">Pop bubbles</string>
     <string name="txt_level_type_collect">Rescue the monkeys</string>
+    <string name="txt_level_type_drop_rescue">Drop and rescue</string>
+    <string name="txt_level_type_locked">Unlock bubbles</string>
+    <string name="txt_level_type_obstacle">Clear obstacles</string>
+    <string name="txt_level_type_mixed">Mixed challenge</string>
+    <string name="txt_level_type_timed">Timed challenge</string>
 
     <!-- Text of tutorial -->
     <string name="txt_tutorial_shoot">Drag and shoot at\nsame color bubbles !</string>
@@ -38,4 +43,35 @@
     <string name="txt_tutorial_obstacle_bubble">Smash the wood by\nhitting it with a bubble !</string>
 
     <!-- Text of Ad code -->
+    <string name="txt_level_type_shifting_hex">Shifting Hex: pop to rotate a bubble ring!</string>
+    <string name="txt_level_type_blackout">Blackout: next color revealed in launcher!</string>
+    <string name="txt_level_type_magnet">Magnet Zone: shots curve right. Follow the guide!</string>
+    <string name="txt_level_type_gravity_flip">Gravity Flip: the board shifts up and down as you shoot!</string>
+    <string name="txt_level_type_color_chain">Color Chain: popping a group can trigger nearby matches!</string>
+    <string name="txt_level_type_portal_pair">Portal Pair: shots pass through the portal and reappear across the board!</string>
+    <string name="txt_level_type_moving_gate">Moving Gate: the opening moves after every shot!</string>
+    <string name="txt_level_type_bubble_shield">Bubble Shield: pop nearby bubbles to unlock the shielded ones!</string>
+    <string name="txt_level_type_echo_shot">Echo Shot: every third shot triggers another match!</string>
+    <string name="txt_level_type_decoy_bubbles">Decoy Bubbles: hit a bubble to reveal nearby colors!</string>
+    <string name="txt_level_type_decoy_gate_timed">Decoys, moving gate &amp; timer</string>
+    <string name="txt_level_type_collect_gate_timed">Collect bananas through moving gates before time runs out</string>
+    <string name="txt_level_type_rising_tide">Rising Tide: the board sinks closer after every two shots!</string>
+    <string name="txt_level_type_color_relay">Color Relay: bubble colors rotate as you play!</string>
+    <string name="txt_level_type_pulse_wave">Pulse Wave: every fourth shot clears a row!</string>
+    <string name="shortcut_play">Play level</string>
+    <string name="shortcut_profile">Profile</string>
+    <string name="txt_level_type_key_collection">Collect keys and clear bubbles</string>
+    <string name="txt_tutorial_keys">Pop bubbles beside a key to collect it. Collect every key to open the locks, then clear the board!</string>
+    <string name="txt_level_type_double_shooter">Double Shooter</string>
+    <string name="txt_tutorial_double_shooter">Two visible bubbles fire in each turn. Both follow your aim and together cost one move. Tap the next bubble to swap their order.</string>
+    <string name="txt_level_type_balance_scales">Balance the Scales</string>
+    <string name="txt_balance_description">Clear the board while keeping the difference between sides below the limit shown in the top bar.</string>
+    <string name="txt_level_type_double_balance">Double Balance</string>
+    <string name="txt_double_balance_description">Two bubbles fire per move. Clear the board while keeping the side difference below 8. Balance is checked after both shots.</string>
+    <string name="txt_level_type_moving_balance">Moving Balance</string>
+    <string name="txt_moving_balance_description">The launcher moves after each shot. Clear the board while keeping both sides below the balance limit.</string>
+    <string name="txt_level_type_moving_launcher">Moving Launcher</string>
+    <string name="txt_moving_launcher_description">The launcher glides to a new position after each shot. Aim when it stops.</string>
+    <string name="txt_level_type_triple_balance">Moving Double Balance</string>
+    <string name="txt_triple_balance_description">Two bubbles per move. The launcher moves after both shots. Keep the side difference below 8 to survive.</string>
 </resources>

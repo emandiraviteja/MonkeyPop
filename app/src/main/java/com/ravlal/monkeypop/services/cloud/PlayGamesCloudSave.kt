@@ -13,6 +13,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.google.android.gms.games.PlayGames
 import com.google.android.gms.games.snapshot.SnapshotMetadataChange
+import com.google.android.gms.games.snapshot.Snapshot
+import com.google.android.gms.games.SnapshotsClient
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 import com.google.android.gms.tasks.Tasks
 import com.ravlal.monkeypop.data.local.UserProfileEntity
 import com.ravlal.monkeypop.data.repository.UserProfileRepository
@@ -30,6 +36,18 @@ internal class PlayGamesCloudSave(
 ) {
     private val preferences = activity.getSharedPreferences("play_games_cloud_sync", Context.MODE_PRIVATE)
     private var conflictReported = false
+    private var cachedProfile: UserProfileEntity? = null
+    private var cachedData: String? = null
+
+    private fun localPayload(profile: UserProfileEntity): String {
+        if (cachedProfile === profile) cachedData?.let { return it }
+        val data = CloudProfileCodec.encode(repository.exportCloudProfile())
+        if (repository.snapshot === profile) {
+            cachedProfile = profile
+            cachedData = data
+        }
+        return data
+    }
 
     suspend fun sync(): Result = syncMutex.withLock { withContext(Dispatchers.IO) {
         if (!hasValidatedNetwork()) return@withContext Result.Offline
@@ -46,11 +64,11 @@ internal class PlayGamesCloudSave(
             val snapshot = opened.data ?: return@withContext Result.Unavailable
             var closed = false
             try {
-                val bytes = snapshot.snapshotContents.readFully()
+                val bytes = readPayload(snapshot, client)
                 require(bytes.size <= MAX_SAVE_BYTES) { "Cloud save is too large" }
                 val remote = bytes.toString(Charsets.UTF_8)
                 val local = repository.snapshot
-                val localData = CloudProfileCodec.encode(local)
+                val localData = localPayload(local)
                 val previousData = preferences.getString("last_cloud_fingerprint", null)
                 val remoteFingerprint = fingerprint(remote)
                 val localFingerprint = fingerprint(localData)
@@ -84,7 +102,7 @@ internal class PlayGamesCloudSave(
                 if (await(PlayGames.getPlayersClient(activity).currentPlayerId) != playerId) {
                     return@withContext conflict()
                 }
-                if (!snapshot.snapshotContents.writeBytes(localData.toByteArray(Charsets.UTF_8))) {
+                if (!writePayload(snapshot, client, localData)) {
                     return@withContext Result.Unavailable
                 }
                 await(client.commitAndClose(snapshot, SnapshotMetadataChange.EMPTY_CHANGE))
@@ -126,14 +144,14 @@ internal class PlayGamesCloudSave(
                 val snapshot = opened.data ?: return@withContext Result.Unavailable
                 var closed = false
                 try {
-                    val oldData = snapshot.snapshotContents.readFully()
+                    val oldData = readPayload(snapshot, client)
                     require(oldData.size <= MAX_SAVE_BYTES)
                     if (oldData.isNotEmpty()) CloudProfileCodec.decode(oldData.toString(Charsets.UTF_8))
                     if (repository.snapshot != expectedLocal ||
                         await(PlayGames.getPlayersClient(activity).currentPlayerId) != playerId) {
                         return@withContext Result.Conflict
                     }
-                    if (!snapshot.snapshotContents.writeBytes(data.toByteArray(Charsets.UTF_8))) {
+                    if (!writePayload(snapshot, client, data)) {
                         return@withContext Result.Unavailable
                     }
                     await(client.commitAndClose(snapshot, SnapshotMetadataChange.EMPTY_CHANGE))
@@ -169,7 +187,7 @@ internal class PlayGamesCloudSave(
                 if (opened.isConflict) return@withContext null
                 val snapshot = opened.data ?: return@withContext null
                 try {
-                    val bytes = snapshot.snapshotContents.readFully()
+                    val bytes = readPayload(snapshot, client)
                     require(bytes.isNotEmpty() && bytes.size <= MAX_SAVE_BYTES)
                     CloudProfileCodec.decode(bytes.toString(Charsets.UTF_8))
                 } finally {
@@ -199,7 +217,7 @@ internal class PlayGamesCloudSave(
                 if (opened.isConflict) return@withContext Result.Conflict
                 val snapshot = opened.data ?: return@withContext Result.Unavailable
                 try {
-                    val bytes = snapshot.snapshotContents.readFully()
+                    val bytes = readPayload(snapshot, client)
                     require(bytes.isNotEmpty() && bytes.size <= MAX_SAVE_BYTES)
                     val raw = bytes.toString(Charsets.UTF_8)
                     val cloud = CloudProfileCodec.decode(raw)
@@ -221,6 +239,77 @@ internal class PlayGamesCloudSave(
         }
     }
 
+    // Publish content-addressed chunks first and the root manifest last. Interrupted
+    // uploads leave the previous root intact. All calls run on the IO dispatcher.
+    private fun writePayload(root: Snapshot, client: SnapshotsClient, raw: String): Boolean {
+        val bytes = raw.toByteArray(Charsets.UTF_8)
+        require(bytes.size <= MAX_SAVE_BYTES)
+        if (bytes.size <= CHUNK_BYTES) return root.snapshotContents.writeBytes(bytes)
+        val compressed = ByteArrayOutputStream().use { buffer ->
+            GZIPOutputStream(buffer).use { it.write(bytes) }
+            buffer.toByteArray()
+        }
+        val count = (compressed.size + CHUNK_BYTES - 1) / CHUNK_BYTES
+        require(count in 1..MAX_CHUNKS)
+        val hash = payloadHash(compressed)
+        for (i in 0 until count) {
+            val name = "mp2_${hash}_$i"
+            val opened = await(client.open(name, true))
+            if (opened.isConflict) return false
+            val chunk = opened.data ?: return false
+            var committed = false
+            try {
+                val part = compressed.copyOfRange(i * CHUNK_BYTES, minOf((i + 1) * CHUNK_BYTES, compressed.size))
+                val existing = chunk.snapshotContents.readFully()
+                if (existing.contentEquals(part)) continue
+                if (existing.isNotEmpty() || !chunk.snapshotContents.writeBytes(part)) return false
+                await(client.commitAndClose(chunk, SnapshotMetadataChange.EMPTY_CHANGE))
+                committed = true
+            } finally {
+                if (!committed) await(client.discardAndClose(chunk))
+            }
+        }
+        return root.snapshotContents.writeBytes("MP2|$hash|$count".toByteArray(Charsets.UTF_8))
+    }
+
+    private fun readPayload(root: Snapshot, client: SnapshotsClient): ByteArray {
+        val bytes = root.snapshotContents.readFully()
+        if (bytes.size < 4 || !bytes.copyOfRange(0, 4).contentEquals("MP2|".toByteArray())) return bytes
+        val parts = bytes.toString(Charsets.UTF_8).split('|')
+        require(parts.size == 3 && parts[1].matches(Regex("[0-9a-f]{64}")))
+        val count = parts[2].toInt()
+        require(count in 1..MAX_CHUNKS)
+        val compressed = ByteArrayOutputStream()
+        for (i in 0 until count) {
+            val opened = await(client.open("mp2_${parts[1]}_$i", false))
+            require(!opened.isConflict)
+            val chunk = opened.data ?: error("Missing cloud chunk")
+            try {
+                val part = chunk.snapshotContents.readFully()
+                require(part.isNotEmpty() && part.size <= CHUNK_BYTES)
+                compressed.write(part)
+            } finally {
+                await(client.discardAndClose(chunk))
+            }
+        }
+        val packed = compressed.toByteArray()
+        require(payloadHash(packed) == parts[1]) { "Cloud chunk checksum mismatch" }
+        return GZIPInputStream(ByteArrayInputStream(packed)).use { input ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                require(output.size().toLong() + read <= MAX_SAVE_BYTES)
+                output.write(buffer, 0, read)
+            }
+            output.toByteArray()
+        }
+    }
+
+    private fun payloadHash(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
     private fun <T> await(task: Task<T>): T = Tasks.await(task, 20, TimeUnit.SECONDS)
 
     private fun fingerprint(value: String): String = Base64.encodeToString(
@@ -236,10 +325,13 @@ internal class PlayGamesCloudSave(
     }
 
     private fun isFresh(p: UserProfileEntity): Boolean =
-        !p.profileNameSet && p.currentLevel == 1 && p.coins == UserProfileEntity.INITIAL_COINS &&
+        // A newly installed device may collect the profile name before cloud sync starts.
+        // Name entry alone must not prevent restoring the signed-in player's progress.
+        p.currentLevel == UserProfileEntity.STARTING_LEVEL &&
+            p.coins == UserProfileEntity.INITIAL_COINS &&
             p.colorBalls == UserProfileEntity.STARTING_COLOR_BALLS &&
             p.fireballs == UserProfileEntity.STARTING_FIREBALLS &&
-            p.bombs == UserProfileEntity.STARTING_BOMBS && p.levelStarsJson == "{}" &&
+            p.bombs == UserProfileEntity.STARTING_BOMBS && p.completedLevels == 0 && p.levelStarsJson == "{}" &&
             p.highScoresJson == "{}" && p.seenTutorialsJson == "[]" && p.wheelLastSpinTime == 0L
 
     private fun conflict(): Result {
@@ -254,6 +346,8 @@ internal class PlayGamesCloudSave(
         private val syncMutex = Mutex()
         private const val TAG = "PlayGamesCloudSave"
         private const val SAVE_NAME = "monkeypop_profile_v1"
-        private const val MAX_SAVE_BYTES = 3 * 1024 * 1024
+        private const val MAX_SAVE_BYTES = 256 * 1024 * 1024
+        private const val CHUNK_BYTES = 1024 * 1024
+        private const val MAX_CHUNKS = 128
     }
 }

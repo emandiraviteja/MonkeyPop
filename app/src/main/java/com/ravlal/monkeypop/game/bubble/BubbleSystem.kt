@@ -6,9 +6,12 @@ import com.ravlal.monkeypop.game.bubble.type.LargeItemBubble
 import com.ravlal.monkeypop.game.bubble.type.LargeObstacleBubble
 import com.ravlal.monkeypop.game.bubble.type.LockedBubble
 import com.ravlal.monkeypop.game.bubble.type.ObstacleBubble
+import com.ravlal.monkeypop.game.bubble.type.KeyPieceBubble
+import com.ravlal.monkeypop.game.MyGame
 import com.ravlal.monkeypop.game.player.BasicBubble
 import com.ravlal.monkeypop.game.player.PlayerBubble
 import com.ravlal.monkeypop.game.level.MyLevel
+import com.ravlal.monkeypop.game.level.LevelType
 import com.ravlal.ravlal_gameengine.Game
 import java.util.ArrayDeque
 import java.util.LinkedList
@@ -19,12 +22,34 @@ class BubbleSystem(private val mGame: Game) {
     private val mBubbleList: MutableList<MutableList<Bubble>> = ArrayList()
     private val mBubblePool: MutableList<Bubble> = ArrayList()
     private val mRemovedList: MutableList<Bubble> = ArrayList()
+    private val gateCells: MutableList<ObstacleBubble> = ArrayList()
+    private val keyGates = ArrayList<KeyPieceBubble>()
+    private var keysRemaining = 0
+    private var keyGateOpened = false
 
     private val gridWidth: Float = GRID_WIDTH * mGame.pixelFactor
     private val gridHeight: Float = GRID_HEIGHT * mGame.pixelFactor
 
     private var mTotalRow: Int
     private var mRoot: Int = 0
+    private var rotateAfterPop = false
+    private val levelType = (mGame.level as MyLevel).mLevelType
+    private val launcherMotion = com.ravlal.monkeypop.game.player.LauncherMotion(mGame.screenWidth.toFloat())
+    val isMovingLauncher: Boolean get() = levelType?.hasMovingLauncher == true
+    val launcherX: Float get() = launcherMotion.x
+    val isLauncherMoving: Boolean get() = isMovingLauncher && launcherMotion.isMoving
+
+    fun advanceLauncherTurn() {
+        if (isMovingLauncher && !isCleared) launcherMotion.nextTurn()
+    }
+
+    fun animateLauncher(elapsedMillis: Long): Boolean =
+        isMovingLauncher && launcherMotion.advance(elapsedMillis)
+    private var mechanicShots = 0
+    private var gravityMovesDown = true
+    private var gravityOffset = 0f
+    private var gateOpenIndex = -1
+    private var relayOffset = 0
     @Volatile var isCleared = false
         private set
     // Keep one diameter between the lowest settled row and the loaded shot.
@@ -34,12 +59,44 @@ class BubbleSystem(private val mGame: Game) {
     private var mLastShotColorCache: BubbleColor? = null
     var onBoardBubbleCountChanged: ((Int) -> Unit)? = null
     var onBoardCleared: (() -> Unit)? = null
+    var onBalanceResolved: ((Int, Int) -> Unit)? = null
+
+    /** Fixed grid columns keep the score stable while the board scrolls. */
+    fun currentBalance(): Pair<Int, Int> {
+        var left = 0
+        var right = 0
+        for (row in mBubbleList) for (cell in row) {
+            if (cell.mBubbleColor == BubbleColor.BLANK || cell.mBubbleColor == BubbleColor.DUMMY) continue
+            if (cell.mCol < 5) left++ else if (cell.mCol > 5) right++
+        }
+        return left to right
+    }
 
     init {
         val level = mGame.level as MyLevel
         val bubbles = level.mBubble.replace(Regex("\\s+"), "") + "00000000000"
         mTotalRow = bubbles.length / TOTAL_COLUMN
         initBubble(get2DArray(bubbles.toCharArray(), mTotalRow, TOTAL_COLUMN))
+        if (levelType == LevelType.KEY_COLLECTION) {
+            val pieces = mBubbleList.asSequence().flatten().filterIsInstance<KeyPieceBubble>().toList()
+            keyGates.addAll(pieces.filter { it.gate })
+            keysRemaining = pieces.count { !it.gate }
+            pieces.filter { !it.gate }.forEach { key ->
+                key.onCollected = {
+                    keysRemaining = (keysRemaining - 1).coerceAtLeast(0)
+                    (mGame as? MyGame)?.hudState?.let { hud ->
+                        hud.postOnMain { hud.keysRemaining = keysRemaining }
+                    }
+                    if (keysRemaining == 0) {
+                        keyGates.forEach { it.unlock() }
+                        keyGateOpened = true
+                    }
+                }
+            }
+        }
+        if (levelType == LevelType.MOVING_GATE || levelType == LevelType.DECOY_GATE_TIMED || levelType == LevelType.COLLECT_GATE_TIMED) {
+            mBubbleList.asSequence().flatten().filterIsInstanceTo(gateCells)
+        }
         repeat(11) {
             mBubblePool.add(Bubble(mGame, BubbleColor.BLANK))
         }
@@ -93,6 +150,8 @@ class BubbleSystem(private val mGame: Game) {
     fun getBubbleType(type: Char): Bubble {
         return when (type) {
             'x' -> ItemBubble(mGame)
+            'z' -> KeyPieceBubble(mGame, gate = false)
+            'Z' -> KeyPieceBubble(mGame, gate = true)
             'X' -> LargeItemBubble(mGame)
             'o' -> ObstacleBubble(mGame)
             'O' -> LargeObstacleBubble(mGame)
@@ -100,6 +159,8 @@ class BubbleSystem(private val mGame: Game) {
             'R' -> LockedBubble(mGame, BubbleColor.RED)
             'Y' -> LockedBubble(mGame, BubbleColor.YELLOW)
             'G' -> LockedBubble(mGame, BubbleColor.GREEN)
+            'P' -> LockedBubble(mGame, BubbleColor.PURPLE)
+            'K' -> LockedBubble(mGame, BubbleColor.PINK)
             '+' -> DummyBubble(mGame)
             else -> Bubble(mGame, getBubbleColor(type))
         }
@@ -162,7 +223,7 @@ class BubbleSystem(private val mGame: Game) {
         for (i in 0 until TOTAL_COLUMN) {
             val b = getFromPool()
             val x = cellX(mTotalRow, i)
-            val y = (mTotalRow - mRoot) * gridHeight
+            val y = (mTotalRow - mRoot) * gridHeight + gravityOffset
             b.setPosition(x, y, mTotalRow, i)
             // Keep empty grid cells out of the renderer. They are activated by
             // Bubble.setBubbleColor when a shot actually occupies the cell.
@@ -325,6 +386,96 @@ class BubbleSystem(private val mGame: Game) {
         popBubble(newBubble)
         popFloater()
         shiftBubble()
+        revealDecoysNear(newBubble)
+        applyLevelMechanicShot()
+    }
+
+    private fun applyLevelMechanicShot() {
+        mechanicShots++
+        when (levelType) {
+            LevelType.GRAVITY_FLIP -> if (mechanicShots % 3 == 0) {
+                val distance = gridHeight * if (gravityMovesDown) 0.45f else -0.45f
+                gravityOffset += distance
+                shift(distance)
+                gravityMovesDown = !gravityMovesDown
+            }
+            LevelType.RISING_TIDE -> if (mechanicShots % 2 == 0) {
+                mRoot--
+                shift(gridHeight * 0.35f)
+            }
+            LevelType.MOVING_GATE -> moveGate()
+            LevelType.DECOY_GATE_TIMED -> moveGate()
+            LevelType.COLLECT_GATE_TIMED -> moveGate()
+            LevelType.ECHO_SHOT -> if (mechanicShots % 3 == 0) echoPop()
+            LevelType.COLOR_RELAY -> if (mechanicShots % 2 == 0) relayColors()
+            LevelType.PULSE_WAVE -> if (mechanicShots % 4 == 0) pulseRow()
+            else -> Unit
+        }
+    }
+
+    private fun moveGate() {
+        val gate = gateCells.sortedWith(compareBy<Bubble> { it.mRow }.thenBy { it.mCol })
+        if (gate.isEmpty()) return
+        val next = (1..gate.size).map { (gateOpenIndex + it) % gate.size }.firstOrNull {
+            gate[it].mBubbleColor == BubbleColor.BLANK || gate[it].mBubbleColor == BubbleColor.OBSTACLE
+        } ?: return
+        gateOpenIndex = next
+        gate.forEachIndexed { index, cell -> cell.setGateOpen(index == gateOpenIndex) }
+    }
+
+    private fun echoPop() {
+        val visited = HashSet<Bubble>()
+        var bestGroup: List<Bubble>? = null
+        for (row in mBubbleList) for (root in row) {
+            if (!isPlayerBubbleColor(root.mBubbleColor) || !visited.add(root)) continue
+            val group = ArrayList<Bubble>()
+            val pending = ArrayDeque<Bubble>()
+            pending.add(root)
+            while (pending.isNotEmpty()) {
+                val current = pending.removeFirst()
+                group.add(current)
+                current.mEdges.filterNotNull().forEach { neighbor ->
+                    if (neighbor.mBubbleColor == root.mBubbleColor && visited.add(neighbor)) pending.addLast(neighbor)
+                }
+            }
+            if (group.size >= 3 && (bestGroup == null || group.size < bestGroup.size)) bestGroup = group
+        }
+        val candidate = bestGroup?.firstOrNull() ?: return
+        popBubble(candidate)
+        popFloater()
+    }
+
+    private fun relayColors() {
+        val colors = listOf(
+            BubbleColor.RED, BubbleColor.BLUE, BubbleColor.YELLOW,
+            BubbleColor.GREEN, BubbleColor.PURPLE, BubbleColor.PINK
+        )
+        relayOffset = (relayOffset + 1) % colors.size
+        for (row in mBubbleList) for (bubble in row) {
+            val index = colors.indexOf(bubble.mBubbleColor)
+            if (index >= 0) bubble.setBubbleColor(colors[(index + 1) % colors.size])
+        }
+        (mGame as? com.ravlal.monkeypop.game.MyGame)?.hudState?.let { state ->
+            state.postOnMain { state.targetDrawableRes = colors[relayOffset].drawableId }
+        }
+        mLastShotColorCacheCalculated = false
+    }
+
+    private fun pulseRow() {
+        val candidates = mBubbleList.withIndex()
+            .filter { (_, row) -> row.any { it.mBubbleColor != BubbleColor.BLANK } }
+        val row = candidates.getOrNull((mechanicShots / 4 - 1) % candidates.size)?.value ?: return
+        row.filter { it.mBubbleColor != BubbleColor.BLANK }.forEach { it.popBubble() }
+        popFloater()
+    }
+
+    private fun revealDecoysNear(center: Bubble) {
+        if (levelType != LevelType.DECOY_BUBBLES && levelType != LevelType.DECOY_GATE_TIMED) return
+        center.revealDecoy()
+        center.mEdges.filterNotNull().forEach { neighbor ->
+            neighbor.revealDecoy()
+            neighbor.mEdges.filterNotNull().forEach(Bubble::revealDecoy)
+        }
     }
 
     internal fun isShooterBlocked(x: Float, y: Float, radius: Float): Boolean =
@@ -388,7 +539,33 @@ class BubbleSystem(private val mGame: Game) {
     private fun popBubble(bubble: Bubble) {
         bfs(bubble, bubble.mBubbleColor)
 
+        if (levelType == LevelType.COLOR_CHAIN) {
+            val frontier = ArrayDeque<Bubble>()
+            mRemovedList.forEach { matched -> matched.mEdges.filterNotNull().forEach(frontier::addLast) }
+            val inspected = HashSet<Bubble>()
+            while (frontier.isNotEmpty()) {
+                val candidate = frontier.removeFirst()
+                val color = candidate.mBubbleColor
+                if (!isPlayerBubbleColor(color) || candidate.mDepth != -1 || !inspected.add(candidate)) continue
+                val start = mRemovedList.size
+                bfs(candidate, color)
+                if (mRemovedList.size - start >= 3) {
+                    for (i in start until mRemovedList.size) {
+                        mRemovedList[i].mEdges.filterNotNull().forEach(frontier::addLast)
+                    }
+                } else {
+                    for (i in start until mRemovedList.size) mRemovedList[i].mDepth = -1
+                    while (mRemovedList.size > start) mRemovedList.removeAt(mRemovedList.lastIndex)
+                }
+            }
+        }
+
         val size = mRemovedList.size
+        if (size >= 3) rotateAfterPop = true
+        val adjacentKeys = if (size >= 3) mRemovedList.asSequence()
+            .flatMap { it.mEdges.asSequence().filterNotNull() }
+            .filterIsInstance<KeyPieceBubble>().filter { it.isActiveKey }.distinct().toList()
+        else emptyList()
         for (b in mRemovedList) {
             if (size >= 3) {
                 b.popBubble()
@@ -397,6 +574,7 @@ class BubbleSystem(private val mGame: Game) {
             }
         }
         mRemovedList.clear()
+        adjacentKeys.forEach { it.popBubble() }
 
         bubble.checkLockedBubble()
         bubble.checkObstacleBubble()
@@ -420,6 +598,24 @@ class BubbleSystem(private val mGame: Game) {
     }
 
     fun popFloater() {
+        if (rotateAfterPop && (mGame.level as MyLevel).mLevelType == com.ravlal.monkeypop.game.level.LevelType.SHIFTING_HEX) {
+            // A fully occupied ring preserves connectivity and cannot create overlaps.
+            val center = mBubbleList.asSequence().flatten().firstOrNull { cell ->
+                cell.mBubbleColor != BubbleColor.BLANK &&
+                    cell.mEdges.all { it != null && it.mBubbleColor != BubbleColor.BLANK }
+            }
+            if (center != null) {
+                val ring = listOf(0, 1, 3, 5, 4, 2).map { center.mEdges[it]!! }
+                val colors = ring.map { it.mBubbleColor }
+                val positions = ring.map { it.mX to it.mY }
+                ring.forEachIndexed { index, cell ->
+                    cell.setBubbleColor(colors[(index + 5) % 6])
+                    val from = positions[(index + 5) % 6]
+                    cell.animateRingMove(from.first, from.second)
+                }
+            }
+        }
+        rotateAfterPop = false
         // Mark the complete ceiling-connected component before dropping anything.
         val connected = ArrayDeque<Bubble>()
         for (row in mBubbleList) for (cell in row) cell.mDiscover = false
@@ -441,6 +637,11 @@ class BubbleSystem(private val mGame: Game) {
                 cell.mDiscover = false
             }
         }
+        if (keyGateOpened) {
+            keyGateOpened = false
+            popFloater()
+            return
+        }
         mLastShotColorCacheCalculated = false
         // Reconcile the HUD with the actual board after every shot/booster.
         val remainingBubbles = mBubbleList.sumOf { row ->
@@ -450,6 +651,18 @@ class BubbleSystem(private val mGame: Game) {
         if (!isCleared && remainingBubbles == 0) {
             isCleared = true
             onBoardCleared?.invoke()
+        }
+        if (levelType?.isBalance == true && levelType?.hasDoubleShooter != true) {
+            val (left, right) = currentBalance()
+            onBalanceResolved?.invoke(left, right)
+        }
+    }
+
+    /** Double Shooter resolves balance after the complete pair. */
+    fun finishBalanceTurn() {
+        if (levelType?.isBalance == true && levelType.hasDoubleShooter) {
+            val (left, right) = currentBalance()
+            onBalanceResolved?.invoke(left, right)
         }
     }
 

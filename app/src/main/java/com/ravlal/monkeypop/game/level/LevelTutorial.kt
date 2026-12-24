@@ -3,6 +3,7 @@ package com.ravlal.monkeypop.game.level
 import com.ravlal.monkeypop.R
 
 enum class LevelTutorial {
+    DOUBLE_SHOOTER, KEY_COLLECTION,
     SHOOT_BUBBLE,
     BOUNCE_BUBBLE,
     SWITCH_BUBBLE,
@@ -15,6 +16,8 @@ enum class LevelTutorial {
 
     val stringId: Int
         get() = when (this) {
+            DOUBLE_SHOOTER -> R.string.txt_tutorial_double_shooter
+            KEY_COLLECTION -> R.string.txt_tutorial_keys
             SHOOT_BUBBLE -> R.string.txt_tutorial_shoot
             BOUNCE_BUBBLE -> R.string.txt_tutorial_bounce
             SWITCH_BUBBLE -> R.string.txt_tutorial_switch
@@ -28,6 +31,8 @@ enum class LevelTutorial {
 
     val drawableId: Int
         get() = when (this) {
+            DOUBLE_SHOOTER -> R.drawable.tutorial_switch
+            KEY_COLLECTION -> R.drawable.key_icon
             SHOOT_BUBBLE -> R.drawable.tutorial_shoot
             BOUNCE_BUBBLE -> R.drawable.tutorial_bounce
             SWITCH_BUBBLE -> R.drawable.tutorial_switch

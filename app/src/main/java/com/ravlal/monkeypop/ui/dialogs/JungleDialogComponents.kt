@@ -123,10 +123,9 @@ internal enum class MonkeyMood {
     SURPRISED
 }
 
-/** Keep dialogs compact on phones while preserving the existing tablet layout. */
+/** Keep every dialog proportional to the current device, including large phones/tablets. */
 internal fun compactDialogWidth(preferred: Dp, screenWidth: Dp, screenHeight: Dp): Dp {
-    if (screenWidth >= 420.dp && screenHeight >= 700.dp) return preferred
-    return minOf(preferred, screenWidth * 0.82f, screenHeight * 0.48f)
+    return minOf(preferred, screenWidth * 0.80f, screenHeight * 0.44f)
 }
 
 internal enum class JungleButtonStyle(
@@ -268,11 +267,11 @@ internal fun JungleDialogCard(
     val plaqueHeight = cardWidth * 0.21f
     val plaqueTopOffset = if (monkeyMood != MonkeyMood.NONE) monkeyHeight * 0.62f else 0.dp
     val frameTopOffset = plaqueTopOffset + plaqueHeight * 0.42f
-    val closeSize = cardWidth * 0.165f
+    val closeSize = cardWidth * 0.145f
     val bodyMaxHeight = (MonkeyPopTheme.dimens.screenHeight * 0.76f - frameTopOffset)
         .coerceAtLeast(100.dp)
-    val titleFontSize = (cardWidth.value * (if (title.length > 11) 0.088f else 0.105f))
-        .coerceIn(20f, 32f).sp
+    val titleFontSize = (cardWidth.value * (if (title.length > 11) 0.078f else 0.091f))
+        .coerceIn(17f, 27f).sp
 
     Box(
         modifier = modifier.width(cardWidth),
@@ -344,7 +343,7 @@ internal fun JungleDialogCard(
                 fontSize = titleFontSize,
                 fillColor = JunglePalette.TitleCream,
                 outlineColor = JunglePalette.TitleOutline,
-                outlineWidthDp = 4.dp,
+                outlineWidthDp = 3.dp,
                 maxLines = 1,
                 modifier = Modifier
                     .padding(horizontal = plaqueWidth * 0.08f)

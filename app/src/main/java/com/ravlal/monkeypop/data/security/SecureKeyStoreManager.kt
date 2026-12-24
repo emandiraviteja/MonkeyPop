@@ -72,6 +72,7 @@ object SecureKeyStoreManager {
             append(profile.currentLevel).append('|')
             append(profile.levelStarsJson).append('|')
             append(profile.highScoresJson).append('|')
+            append(profile.completedLevels).append('|')
             append(profile.totalStars).append('|')
             append(profile.totalScore).append('|')
             append(profile.seenTutorialsJson)

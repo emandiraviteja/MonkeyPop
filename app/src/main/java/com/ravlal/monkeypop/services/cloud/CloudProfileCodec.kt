@@ -1,5 +1,6 @@
 package com.ravlal.monkeypop.services.cloud
 
+import com.ravlal.monkeypop.data.local.PackedProgress
 import com.ravlal.monkeypop.data.local.UserProfileEntity
 import org.json.JSONArray
 import org.json.JSONObject
@@ -7,7 +8,7 @@ import org.json.JSONObject
 /** Portable profile data. The device-specific integrity hash is never exported. */
 internal object CloudProfileCodec {
     fun encode(p: UserProfileEntity): String = JSONObject()
-        .put("version", 1)
+        .put("version", if (p.levelStarsJson.startsWith(PackedProgress.PREFIX)) 2 else 1)
         .put("playerName", p.playerName)
         .put("profileNameSet", p.profileNameSet)
         .put("createdAt", p.createdAt)
@@ -21,8 +22,10 @@ internal object CloudProfileCodec {
         .put("livesEndTime", p.livesEndTime)
         .put("wheelLastSpinTime", p.wheelLastSpinTime)
         .put("currentLevel", p.currentLevel)
-        .put("levelStars", JSONObject(p.levelStarsJson))
+        .put("levelStars", if (p.levelStarsJson.startsWith(PackedProgress.PREFIX)) null else JSONObject(p.levelStarsJson))
+        .put("progress", if (p.levelStarsJson.startsWith(PackedProgress.PREFIX)) p.levelStarsJson.removePrefix(PackedProgress.PREFIX) else null)
         .put("highScores", JSONObject(p.highScoresJson))
+        .put("completedLevels", p.completedLevels)
         .put("totalStars", p.totalStars)
         .put("totalScore", p.totalScore)
         .put("seenTutorials", JSONArray(p.seenTutorialsJson))
@@ -33,7 +36,8 @@ internal object CloudProfileCodec {
 
     fun decode(raw: String): UserProfileEntity {
         val json = JSONObject(raw)
-        require(json.getInt("version") == 1) { "Unsupported cloud save version" }
+        val version = json.getInt("version")
+        require(version in 1..2) { "Unsupported cloud save version" }
         val profile = UserProfileEntity(
             playerName = json.getString("playerName"),
             profileNameSet = json.getBoolean("profileNameSet"),
@@ -48,8 +52,10 @@ internal object CloudProfileCodec {
             livesEndTime = json.getLong("livesEndTime"),
             wheelLastSpinTime = json.getLong("wheelLastSpinTime"),
             currentLevel = json.getInt("currentLevel"),
-            levelStarsJson = json.getJSONObject("levelStars").toString(),
+            levelStarsJson = if (version == 2) PackedProgress.PREFIX + json.getString("progress")
+                else json.getJSONObject("levelStars").toString(),
             highScoresJson = json.getJSONObject("highScores").toString(),
+            completedLevels = json.optInt("completedLevels", json.optJSONObject("levelStars")?.length() ?: 0),
             totalStars = json.getInt("totalStars"),
             totalScore = json.getLong("totalScore"),
             seenTutorialsJson = json.getJSONArray("seenTutorials").toString(),

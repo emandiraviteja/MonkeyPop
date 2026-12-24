@@ -8,13 +8,14 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import com.ravlal.monkeypop.data.security.SecureKeyStoreManager
 
 @Database(
-    entities = [UserProfileEntity::class],
+    entities = [UserProfileEntity::class, LevelProgress::class],
     version = UserProfileEntity.CURRENT_SCHEMA_VERSION,
     exportSchema = false
 )
 abstract class MonkeyPopDatabase : RoomDatabase() {
 
     abstract fun userProfileDao(): UserProfileDao
+    abstract fun levelProgressDao(): LevelProgressDao
 
     companion object {
         const val DB_NAME = "monkeypop_secure.db"
@@ -47,6 +48,7 @@ abstract class MonkeyPopDatabase : RoomDatabase() {
                 DB_NAME
             )
                 .openHelperFactory(factory)
+                .fallbackToDestructiveMigrationFrom(true, 1)
                 .build()
         }
     }

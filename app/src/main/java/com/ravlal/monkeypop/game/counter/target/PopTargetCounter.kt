@@ -12,11 +12,11 @@ class PopTargetCounter(game: Game) : TargetCounter(game) {
 
     override fun onStart() {
         points = target
-        hudState.postOnMain { hudState.targetText = target.toString() }
+        hudState.updateTarget(target.toString())
     }
 
     override fun onDrawUI() {
-        hudState.targetText = points.toString()
+        hudState.updateTarget(points.toString())
     }
 
     override fun onGameEvent(gameEvents: GameEvent) {

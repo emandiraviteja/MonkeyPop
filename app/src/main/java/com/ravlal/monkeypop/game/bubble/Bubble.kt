@@ -3,6 +3,8 @@ package com.ravlal.monkeypop.game.bubble
 import android.graphics.Canvas
 import com.ravlal.monkeypop.R
 import com.ravlal.monkeypop.game.Layer
+import com.ravlal.monkeypop.game.level.LevelType
+import com.ravlal.monkeypop.game.level.MyLevel
 import com.ravlal.monkeypop.game.MyGameEvent
 import com.ravlal.monkeypop.game.bubble.type.DummyBubble
 import com.ravlal.monkeypop.game.bubble.type.LargeObstacleBubble
@@ -39,11 +41,33 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
     @JvmField
     val mEdges: Array<Bubble?> = arrayOfNulls(6)
 
-    private val mExplosionParticleSystem: ParticleSystem
-    private val mLightParticleSystem: ParticleSystem
-    private val mScoreEffect: ScoreEffect
-    private val mFloaterEffect: FloaterEffect
+    private val mExplosionParticleSystem by lazy {
+        ParticleSystem(game, R.drawable.sparkle, EXPLOSION_PARTICLES)
+            .setDurationPerParticle(800)
+            .setSpeedX(-600f, 600f)
+            .setSpeedY(-600f, 600f)
+            .setAccelerationY(1f)
+            .setInitialRotation(0, 360)
+            .setRotationSpeed(-720f, 720f)
+            .setAlpha(255f, 0f, 400)
+            .setScale(1f, 0f, 400)
+            .setLayer(Layer.EFFECT_LAYER)
+    }
+    private val mLightParticleSystem by lazy {
+        ParticleSystem(game, R.drawable.circle_light, 1)
+            .setDurationPerParticle(180)
+            .setAlpha(150f, 0f, 140)
+            .setScale(0f, 1.05f)
+            .setLayer(Layer.EFFECT_LAYER)
+    }
+    private var lastBubbleColor = bubbleColor
+    private val mScoreEffect by lazy { ScoreEffect(game, lastBubbleColor.scoreDrawableId) }
+    private val mFloaterEffect by lazy { FloaterEffect(game, mBubbleColor.drawableId) }
     @Volatile private var hinted = false
+    @Volatile private var decoyRevealed = false
+    private val decoyBubble = (game.level as? MyLevel)?.mLevelType in
+        setOf(LevelType.DECOY_BUBBLES, LevelType.DECOY_GATE_TIMED)
+    private val decoyPaint by lazy { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
 
     private val mSpeedY: Float = mPixelFactor * 3000f / 1000f
     private var mScaleSpeed: Float = 0f
@@ -55,37 +79,35 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
     private var mShiftDown: Boolean = false
     private var mShiftUp: Boolean = false
     private var mPop: Boolean = false
+    private var ringMillis = 0L
+    private var ringFromX = 0f
+    private var ringFromY = 0f
+    private var ringToX = 0f
+    private var ringToY = 0f
+
+    fun animateRingMove(fromX: Float, fromY: Float) {
+        ringToX = mX
+        ringToY = mY
+        ringFromX = fromX
+        ringFromY = fromY
+        ringMillis = 300L
+        mX = fromX
+        mY = fromY
+    }
 
     init {
         setCollisionShape(CircleCollisionShape(mWidth, mHeight))
         setCollisionTypeForColor(bubbleColor)
-        mExplosionParticleSystem = ParticleSystem(game, R.drawable.sparkle, EXPLOSION_PARTICLES)
-            .setDurationPerParticle(800)
-            .setSpeedX(-600f, 600f)
-            .setSpeedY(-600f, 600f)
-            .setAccelerationY(1f)
-            .setInitialRotation(0, 360)
-            .setRotationSpeed(-720f, 720f)
-            .setAlpha(255f, 0f, 400)
-            .setScale(1f, 0f, 400)
-            .setLayer(Layer.EFFECT_LAYER)
-        mLightParticleSystem = ParticleSystem(game, R.drawable.circle_light, 1)
-            // Keep the pop flash small and brief so rapid chains don't look
-            // like white placeholder bubbles covering the remaining board.
-            .setDurationPerParticle(180)
-            .setAlpha(150f, 0f, 140)
-            .setScale(0f, 1.05f)
-            .setLayer(Layer.EFFECT_LAYER)
-        mScoreEffect = ScoreEffect(game, bubbleColor.scoreDrawableId)
-        mFloaterEffect = FloaterEffect(game, bubbleColor.drawableId)
-        mLayer = Layer.BUBBLE_LAYER
+
     }
 
     fun setBubbleColor(bubbleColor: BubbleColor) {
+        if (bubbleColor != BubbleColor.BLANK) lastBubbleColor = bubbleColor
         hinted = false
         val wasBlank = mBubbleColor == BubbleColor.BLANK
         // A rapid shot can occupy a cell while the old pop is still shrinking.
         if (wasBlank) {
+            decoyRevealed = false
             mPop = false
             mDepth = -1
             mScaleSpeed = 0f
@@ -108,9 +130,6 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
         } else if (wasBlank && !isActive) {
             addToGame()
         }
-        if (bubbleColor != BubbleColor.BLANK) {
-            mScoreEffect.setSpriteBitmap(bubbleColor.scoreDrawableId)
-        }
     }
 
     private fun setCollisionTypeForColor(bubbleColor: BubbleColor) {
@@ -130,6 +149,18 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
 
     override fun draw(canvas: Canvas) {
         super.draw(canvas)
+        if (decoyBubble && !decoyRevealed && mBubbleColor != BubbleColor.BLANK) {
+            val radius = minOf(mWidth, mHeight) * 0.48f
+            val cx = mX + mWidth / 2f
+            val cy = mY + mHeight / 2f
+            decoyPaint.color = 0xFF263B55.toInt()
+            canvas.drawCircle(cx, cy, radius, decoyPaint)
+            decoyPaint.color = android.graphics.Color.WHITE
+            decoyPaint.textAlign = android.graphics.Paint.Align.CENTER
+            decoyPaint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+            decoyPaint.textSize = radius * 1.25f
+            canvas.drawText("?", cx, cy - (decoyPaint.ascent() + decoyPaint.descent()) / 2f, decoyPaint)
+        }
         if (hinted && mBubbleColor != BubbleColor.BLANK) {
             HintEffect.draw(canvas, mX, mY, mWidth.toFloat())
         }
@@ -140,6 +171,13 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
     }
 
     override fun onUpdate(elapsedMillis: Long) {
+        if (ringMillis > 0L) {
+            ringMillis = (ringMillis - elapsedMillis).coerceAtLeast(0L)
+            val t = 1f - ringMillis / 300f
+            mX = ringFromX + (ringToX - ringFromX) * t
+            mY = ringFromY + (ringToY - ringFromY) * t
+            return
+        }
         checkPopBubble(elapsedMillis)
         updatePosition(elapsedMillis)
         updateShape(elapsedMillis)
@@ -155,6 +193,7 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
                     EXPLOSION_PARTICLES
                 )
                 mLightParticleSystem.oneShot(mX + mWidth / 2f, mY + mHeight / 2f, 1)
+                mScoreEffect.setSpriteBitmap(lastBubbleColor.scoreDrawableId)
                 mScoreEffect.activate(mX + mWidth / 2f, mY + mHeight / 2f)
                 checkLockedBubble()
                 mScaleSpeed = -2f / 1000f
@@ -205,6 +244,7 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
             return
         }
         hinted = false
+        lastBubbleColor = mBubbleColor
         mBubbleColor = BubbleColor.BLANK
         setCollisionTypeForColor(BubbleColor.BLANK)
         gameEvent(MyGameEvent.BUBBLE_POP)
@@ -287,10 +327,14 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
     }
 
     val isShifting: Boolean
-        get() = mShiftUp || mShiftDown
+        get() = mShiftUp || mShiftDown || ringMillis > 0L
 
     fun addHint() {
         hinted = mBubbleColor != BubbleColor.BLANK
+    }
+
+    fun revealDecoy() {
+        decoyRevealed = true
     }
 
     fun removeHint() {

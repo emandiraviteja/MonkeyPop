@@ -20,12 +20,14 @@
         <activity
             android:name="com.ravlal.monkeypop.MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:screenOrientation="portrait">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/launcher_shortcuts" />
         </activity>
 
         <provider

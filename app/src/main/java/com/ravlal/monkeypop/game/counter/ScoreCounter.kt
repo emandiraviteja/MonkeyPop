@@ -22,7 +22,7 @@ class ScoreCounter(game: Game) : UIGameObject(game) {
     override fun onUpdate(elapsedMillis: Long) = Unit
 
     override fun onDrawUI() {
-        hudState.score = points
+        hudState.updateScore(points)
     }
 
     override fun onGameEvent(gameEvents: GameEvent) {

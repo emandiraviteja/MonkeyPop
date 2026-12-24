@@ -16,7 +16,7 @@ class CollectTargetCounter(game: Game) : TargetCounter(game) {
     }
 
     override fun onDrawUI() {
-        hudState.targetText = "$points$targetText"
+        hudState.updateTarget("$points$targetText")
     }
 
     override fun onGameEvent(gameEvents: GameEvent) {

@@ -11,7 +11,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ravlal.monkeypop.R
+import com.ravlal.monkeypop.data.local.UserProfileEntity
 import com.ravlal.monkeypop.game.level.LevelTutorial
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 enum class ActiveBooster {
     NONE,
@@ -25,7 +29,11 @@ data class StartDialogData(
     @param:StringRes val titleRes: Int,
     @param:DrawableRes val targetDrawableRes: Int,
     val targetCount: Int,
-    @param:DrawableRes val monkeyDrawableRes: Int
+    @param:DrawableRes val monkeyDrawableRes: Int,
+    val isTimed: Boolean = false,
+    val timeSeconds: Int = 0,
+    val showTimedObjective: Boolean = false,
+    @param:StringRes val mechanicDescriptionRes: Int? = null
 )
 
 data class TutorialDialogData(
@@ -38,12 +46,8 @@ data class WinDialogData(
     val level: Int,
     val score: Int,
     val stars: Int,
-    val coinReward: Int = coinRewardForLevel(level)
-) {
-    companion object {
-        fun coinRewardForLevel(level: Int): Int = 2 + ((level.coerceAtLeast(1) - 1) / 15).coerceAtMost(3)
-    }
-}
+    val coinReward: Int = UserProfileEntity.LEVEL_WIN_REWARD
+)
 
 /**
  * Thread-safe Compose state bridge between RavLal-GameEngine background loops and GameScreen.
@@ -54,6 +58,32 @@ class GameHudState(
     initialLevel: Int = 1
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val hudScheduled = AtomicBoolean(false)
+    private val pendingScore = AtomicInteger(-1)
+    private val pendingMoves = AtomicInteger(-1)
+    private val pendingProgress = AtomicInteger(-1)
+    private val pendingTime = AtomicInteger(-1)
+    private val pendingTarget = AtomicReference<String?>(null)
+
+    // Pop chains can emit hundreds of events in one frame. Publish only their latest values.
+    private fun scheduleHudUpdate() {
+        if (!hudScheduled.compareAndSet(false, true)) return
+        mainHandler.postDelayed({
+            hudScheduled.set(false)
+            pendingScore.getAndSet(-1).takeIf { it >= 0 }?.let { score = it }
+            pendingMoves.getAndSet(-1).takeIf { it >= 0 }?.let { moves = it }
+            pendingTime.getAndSet(-1).takeIf { it >= 0 }?.let { timeSeconds = it }
+            pendingProgress.getAndSet(-1).takeIf { it >= 0 }?.let {
+                progress = (it / 10000f).coerceIn(0f, 1f)
+            }
+            pendingTarget.getAndSet(null)?.let { targetText = it }
+        }, 16L)
+    }
+
+    fun updateScore(value: Int) { pendingScore.set(value.coerceAtLeast(0)); scheduleHudUpdate() }
+    fun updateMoves(value: Int) { pendingMoves.set(value.coerceAtLeast(0)); scheduleHudUpdate() }
+    fun updateTime(value: Int) { pendingTime.set(value.coerceAtLeast(0)); scheduleHudUpdate() }
+    fun updateTarget(value: String) { pendingTarget.set(value); scheduleHudUpdate() }
 
     var level by mutableIntStateOf(initialLevel)
     var score by mutableIntStateOf(0)
@@ -68,6 +98,14 @@ class GameHudState(
 
     var moves by mutableIntStateOf(0)
     var showMoves by mutableStateOf(false)
+    var isTimedLevel by mutableStateOf(false)
+    var hasMagnetZone by mutableStateOf(false)
+    var hasPortalPair by mutableStateOf(false)
+    var keysRemaining by mutableIntStateOf(-1)
+    var balanceLimit by mutableIntStateOf(4)
+    var balanceLeft by mutableIntStateOf(-1)
+    var balanceRight by mutableIntStateOf(-1)
+    var timeSeconds by mutableIntStateOf(0)
     var showStateBar by mutableStateOf(true)
     var showBoosterBar by mutableStateOf(true)
 
@@ -85,10 +123,12 @@ class GameHudState(
     var showQuitConfirm by mutableStateOf(false)
     var moveOfferBalance by mutableStateOf<Int?>(null)
     var showAdExtraMove by mutableStateOf(false)
+    var showExtraTime by mutableStateOf(false)
     var showError by mutableStateOf(false)
     var winDialog by mutableStateOf<WinDialogData?>(null)
     var showLoss by mutableStateOf(false)
     var lossBoardBlocked by mutableStateOf(false)
+    var lossBalance by mutableStateOf(false)
 
     var musicEnabled by mutableStateOf(true)
     var soundEnabled by mutableStateOf(true)
@@ -102,8 +142,8 @@ class GameHudState(
     }
 
     fun updateProgress(rawPoints: Int) {
-        val clamped = (rawPoints / 10000f).coerceIn(0f, 1f)
-        postOnMain { progress = clamped }
+        pendingProgress.set(rawPoints.coerceAtLeast(0))
+        scheduleHudUpdate()
     }
 
     fun markStarAchieved(starIndex: Int) {

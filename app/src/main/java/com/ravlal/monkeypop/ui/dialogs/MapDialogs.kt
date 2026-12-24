@@ -173,7 +173,8 @@ fun PlayerNameDialogOverlay(
                     verticalArrangement = Arrangement.spacedBy(cardWidth * 0.012f)
                 ) {
                     Text(
-                        text = "Levels completed: ${completedLevels.coerceIn(0, totalLevels)} / $totalLevels",
+                        text = if (totalLevels >= 1_000_000) "Levels completed: $completedLevels"
+                            else "Levels completed: ${completedLevels.coerceIn(0, totalLevels)} / $totalLevels",
                         fontFamily = BalooFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = progressTextSize,

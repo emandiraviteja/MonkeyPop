@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -117,6 +119,7 @@ fun GameScreen(
             state.tutorialDialog != null -> actions.onTutorialPlayClick()
             state.moveOfferBalance != null -> actions.onCoinMoveChoice(false)
             state.showAdExtraMove -> actions.onExtraMoveQuit()
+            state.showExtraTime -> actions.onExtraMoveQuit()
             state.showError -> actions.onErrorQuit()
             state.showPause -> if (!state.requiresResumeTap) actions.onResumeGame()
             state.showLoss -> actions.onLossDialogDismissed()
@@ -201,10 +204,45 @@ fun GameScreen(
                 } else {
                     GameBoardPreviewOverlay(
                         level = state.level,
+                        keyCollection = state.keysRemaining >= 0,
                         modifier = boardModifier
                     )
                 }
 
+                if (state.hasMagnetZone) {
+                    BoxWithConstraints(modifier = boardModifier) {
+                        Box(
+                            Modifier.fillMaxWidth()
+                                .offset(y = maxHeight * 0.28f)
+                                .height(maxHeight * 0.25f)
+                                .background(Color(0x1833CCFF))
+                        ) {
+                            Text(
+                                text = "Magnet →",
+                                color = Color.White,
+                                fontSize = dimens.text.state * 0.8f,
+                                modifier = Modifier.align(Alignment.CenterEnd).padding(8.dp)
+                            )
+                        }
+                    }
+                }
+                if (state.hasPortalPair) {
+                    BoxWithConstraints(modifier = boardModifier) {
+                        val portalSize = dimens.button.switchBubble * 0.78f
+                        Box(
+                            Modifier
+                                .offset(x = maxWidth * 0.12f, y = maxHeight * 0.49f)
+                                .size(portalSize)
+                                .border(3.dp, Color(0xFF66E6FF), CircleShape)
+                        )
+                        Box(
+                            Modifier
+                                .offset(x = maxWidth * 0.78f, y = maxHeight * 0.49f)
+                                .size(portalSize)
+                                .border(3.dp, Color(0xFFFFD45C), CircleShape)
+                        )
+                    }
+                }
                 // Moves / switch-bubble tap target at ~80% board height below the HUD bar
                 if (state.showMoves) {
                     BoxWithConstraints(modifier = boardModifier) {
@@ -245,12 +283,32 @@ fun GameScreen(
                         star3 = state.star3Achieved,
                         targetDrawableRes = state.targetDrawableRes,
                         targetText = state.targetText,
+                        isTimedLevel = state.isTimedLevel,
+                        timeSeconds = state.timeSeconds,
+                        balanceLeft = state.balanceLeft,
+                        balanceRight = state.balanceRight,
+                        balanceLimit = state.balanceLimit,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
                             .windowInsetsPadding(WindowInsets.statusBars)
                             .graphicsLayer()
                     )
+                }
+
+                if (state.keysRemaining >= 0 && state.showStateBar) {
+                    Row(
+                        modifier = Modifier.align(Alignment.TopCenter)
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                            .padding(top = dimens.image.stateBarHeight + 2.dp)
+                            .clip(CircleShape).background(Color(0xFFFFDF86))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Image(painterResource(R.drawable.key_icon), "Keys remaining", Modifier.size(22.dp))
+                        Text("${state.keysRemaining}", color = Brown, fontWeight = FontWeight.Bold,
+                            fontSize = dimens.text.state)
+                    }
                 }
 
                 // Bottom pause + boosters bar
@@ -318,12 +376,19 @@ fun GameScreen(
             ExtraMoveDialogOverlay(
                 visible = true,
                 coinBalance = balance,
+                extraTime = state.isTimedLevel && state.timeSeconds == 0,
                 onAccept = { actions.onCoinMoveChoice(true) },
                 onDecline = { actions.onCoinMoveChoice(false) }
             )
         }
         ExtraMoveDialogOverlay(
             visible = state.showAdExtraMove,
+            onAccept = actions::onExtraMoveWatchAd,
+            onDecline = actions::onExtraMoveQuit
+        )
+        ExtraMoveDialogOverlay(
+            visible = state.showExtraTime,
+            extraTime = true,
             onAccept = actions::onExtraMoveWatchAd,
             onDecline = actions::onExtraMoveQuit
         )
@@ -342,6 +407,7 @@ fun GameScreen(
         LossDialogOverlay(
             visible = state.showLoss,
             boardBlocked = state.lossBoardBlocked,
+            balanceLost = state.lossBalance,
             onShow = actions::onLossDialogShown,
             onDismissed = actions::onLossDialogDismissed,
             onRetry = actions::onRestartGame
@@ -358,9 +424,17 @@ private fun GameStateBar(
     star3: Boolean,
     @DrawableRes targetDrawableRes: Int,
     targetText: String,
+    isTimedLevel: Boolean,
+    timeSeconds: Int,
+    balanceLeft: Int = -1,
+    balanceRight: Int = -1,
+    balanceLimit: Int = 4,
     modifier: Modifier = Modifier
 ) {
     val dimens = MonkeyPopTheme.dimens
+    val showBalance = balanceLeft >= 0
+    val boardHeight = if (showBalance) dimens.image.stateBoardHeight * 0.72f else dimens.image.stateBoardHeight
+    val hudTextSize = if (showBalance) dimens.text.state * 0.76f else dimens.text.state
     val animatedProgress by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
         animationSpec = tween(durationMillis = 180),
@@ -379,15 +453,73 @@ private fun GameStateBar(
         )
         Row(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .height(if (showBalance) dimens.image.stateBarHeight * 0.61f else dimens.image.stateBarHeight)
                 .padding(horizontal = dimens.spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            if (isTimedLevel) {
+                // Timed levels move the objective to the left and reserve the right board for time.
+                Box(
+                    modifier = Modifier
+                        .height(boardHeight)
+                        .aspectRatio(5f / 2f)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.board_target),
+                        contentDescription = "Timed objective",
+                        contentScale = ContentScale.FillBounds,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = dimens.spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Image(
+                            painter = painterResource(id = targetDrawableRes),
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(boardHeight * 0.72f)
+                        )
+                        Text(
+                            text = targetText,
+                            fontFamily = BalooFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = hudTextSize,
+                            color = Brown,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .height(boardHeight)
+                        .aspectRatio(1f)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.board_timer_target),
+                        contentDescription = "Time remaining",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Text(
+                        text = "${timeSeconds}s",
+                        fontFamily = BalooFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = hudTextSize * 0.9f,
+                        color = Brown,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
+            } else {
             // Score & star progress board
             Box(
                 modifier = Modifier
-                    .height(dimens.image.stateBoardHeight)
+                    .height(boardHeight)
                     .aspectRatio(4f / 1f)
             ) {
                 Image(
@@ -406,7 +538,7 @@ private fun GameStateBar(
                         text = score.toString(),
                         fontFamily = BalooFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = dimens.text.state,
+                        fontSize = hudTextSize,
                         color = Brown,
                         textAlign = TextAlign.End,
                         maxLines = 1,
@@ -466,7 +598,7 @@ private fun GameStateBar(
             // Target icon & remaining count board
             Box(
                 modifier = Modifier
-                    .height(dimens.image.stateBoardHeight)
+                    .height(boardHeight)
                     .aspectRatio(5f / 2f)
             ) {
                 Image(
@@ -487,20 +619,79 @@ private fun GameStateBar(
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
-                            .size(dimens.image.stateBoardHeight * 0.72f)
+                            .size(boardHeight * 0.72f)
                             .padding(end = dimens.spacing.xs)
                     )
                     Text(
                         text = targetText,
                         fontFamily = BalooFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = dimens.text.state,
+                        fontSize = hudTextSize,
                         color = Brown,
                         maxLines = 1
                     )
                 }
             }
+            }
         }
+        if (showBalance) {
+            BalanceHud(
+                left = balanceLeft,
+                right = balanceRight,
+                limit = balanceLimit,
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .height(dimens.image.stateBarHeight * 0.36f)
+                    .padding(bottom = 2.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun BalanceHud(left: Int, right: Int, limit: Int, modifier: Modifier = Modifier) {
+    val dimens = MonkeyPopTheme.dimens
+    val warning = com.ravlal.monkeypop.game.level.BalanceRules.isWarning(left, right, limit)
+    val tilt by animateFloatAsState(
+        targetValue = ((right - left) / limit.toFloat()).coerceIn(-1f, 1f),
+        animationSpec = tween(220),
+        label = "balanceBeam"
+    )
+    val accent = if (warning) Color(0xFFFFA64D) else Color(0xFF9DCD78)
+    Row(
+        modifier = modifier.clip(CircleShape)
+            .background(Color(0xFF694021))
+            .border(1.dp, Color(0xFFDBA65F), CircleShape)
+            .padding(horizontal = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Text("L $left", color = Color(0xFFFFE9B9), fontFamily = BalooFontFamily,
+            fontWeight = FontWeight.Bold, fontSize = dimens.text.state * 0.72f, maxLines = 1)
+        Canvas(Modifier.size(24.dp, 18.dp)) {
+            val w = size.width
+            val h = size.height
+            val center = androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.32f)
+            val slope = tilt * h * 0.16f
+            val a = androidx.compose.ui.geometry.Offset(w * 0.14f, center.y - slope)
+            val b = androidx.compose.ui.geometry.Offset(w * 0.86f, center.y + slope)
+            val gold = Color(0xFFFFD77D)
+            val stroke = h * 0.09f
+            drawLine(gold, a, b, stroke)
+            drawLine(gold, center, androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.92f), stroke)
+            drawLine(gold, androidx.compose.ui.geometry.Offset(w * 0.32f, h * 0.92f),
+                androidx.compose.ui.geometry.Offset(w * 0.68f, h * 0.92f), stroke)
+            for (end in listOf(a, b)) {
+                val panY = end.y + h * 0.39f
+                drawLine(gold, end, androidx.compose.ui.geometry.Offset(end.x, panY), stroke * 0.65f)
+                drawLine(accent, androidx.compose.ui.geometry.Offset(end.x - w * 0.12f, panY),
+                    androidx.compose.ui.geometry.Offset(end.x + w * 0.12f, panY), stroke * 1.4f)
+            }
+            drawCircle(accent, h * 0.09f, center)
+        }
+        Text("R $right", color = Color(0xFFFFE9B9), fontFamily = BalooFontFamily,
+            fontWeight = FontWeight.Bold, fontSize = dimens.text.state * 0.72f, maxLines = 1)
+        Text("Diff < $limit", color = accent, fontFamily = BalooFontFamily,
+            fontWeight = FontWeight.Bold, fontSize = dimens.text.state * 0.60f, maxLines = 1)
     }
 }
 
@@ -686,9 +877,13 @@ private val PREVIEW_LEVEL_GRIDS = mapOf(
 @Composable
 private fun GameBoardPreviewOverlay(
     level: Int,
+    keyCollection: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val rows = PREVIEW_LEVEL_GRIDS[level] ?: PREVIEW_LEVEL_GRIDS.getValue(1)
+    val rows = if (keyCollection) listOf(
+        "rrryyyrrr00", "rrryyyrrr00", "ZZZZZZZZZZZ",
+        "bbbrrrbbb00", "bbbzrrrbb00", "000rrr00000"
+    ) else PREVIEW_LEVEL_GRIDS[level] ?: PREVIEW_LEVEL_GRIDS.getValue(1)
     BoxWithConstraints(modifier = modifier) {
         val gridWidth = maxWidth * (BubbleSystem.GRID_WIDTH / BubbleSystem.DESIGN_WIDTH)
         val gridLeft = (maxWidth - gridWidth * 11.5f) / 2f
@@ -706,6 +901,18 @@ private fun GameBoardPreviewOverlay(
         rows.forEachIndexed { rowIndex, rowChars ->
             val xRowOffset = if (rowIndex % 2 != 0) gridWidth / 2f else 0.dp
             rowChars.forEachIndexed { colIndex, ch ->
+                if (ch == 'z' || ch == 'Z') {
+                    KeyPiecePreview(
+                        gate = ch == 'Z',
+                        modifier = Modifier
+                            .offset(
+                                x = gridLeft + gridWidth * colIndex + xRowOffset,
+                                y = gridHeight * rowIndex
+                            )
+                            .size(gridWidth)
+                    )
+                    return@forEachIndexed
+                }
                 val drawableRes = when (ch) {
                     'b' -> R.drawable.bubble_blue
                     'r' -> R.drawable.bubble_red
@@ -729,6 +936,31 @@ private fun GameBoardPreviewOverlay(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun KeyPiecePreview(gate: Boolean, modifier: Modifier = Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Image(painterResource(R.drawable.bubble_wood), null, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize(0.75f).clip(CircleShape).background(Color(0xFFFFD76B)))
+        Image(
+            painterResource(if (gate) R.drawable.key_lock_icon else R.drawable.key_icon),
+            contentDescription = if (gate) "Locked gate" else "Key",
+            modifier = Modifier.fillMaxSize(0.79f)
+        )
+    }
+}
+
+@Preview(name = "Key pieces")
+@Composable
+private fun KeyPiecesPreview() {
+    Row(
+        modifier = Modifier.background(Color(0xFF64C8DF)).padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        KeyPiecePreview(gate = false, modifier = Modifier.size(56.dp))
+        KeyPiecePreview(gate = true, modifier = Modifier.size(56.dp))
     }
 }
 
@@ -797,6 +1029,47 @@ private fun GameLevel1PhonePreview() {
     }
 }
 
+@Preview(name = "Timed Level - Countdown UI", device = "spec:width=360dp,height=800dp,dpi=420")
+@Composable
+private fun TimedGameScreenPreview() {
+    MonkeyPopTheme {
+        GameScreen(
+            state = remember {
+                createPreviewGameState(
+                    level = 1,
+                    score = 0,
+                    progress = 0f,
+                    targetText = "32",
+                    moves = 12
+                ).apply {
+                    isTimedLevel = true
+                    timeSeconds = 45
+                }
+            },
+            actions = PreviewGameActions
+        )
+    }
+}
+
+@Preview(name = "Key Collection - Game UI", device = "spec:width=360dp,height=800dp,dpi=420")
+@Composable
+private fun KeyCollectionGameScreenPreview() {
+    MonkeyPopTheme {
+        GameScreen(
+            state = remember {
+                createPreviewGameState(
+                    level = 1,
+                    score = 0,
+                    progress = 0f,
+                    targetText = "50",
+                    moves = 25
+                ).apply { keysRemaining = 1 }
+            },
+            actions = PreviewGameActions
+        )
+    }
+}
+
 @Preview(name = "Level 2 - Small Phone", device = "spec:width=320dp,height=568dp,dpi=320")
 @Composable
 private fun GameLevel2SmallPhonePreview() {
@@ -846,5 +1119,26 @@ private fun GameLevel5LandscapePreview() {
             },
             actions = PreviewGameActions
         )
+    }
+}
+
+@Preview(name = "Balance HUD - Small", device = "spec:width=320dp,height=568dp,dpi=320")
+@Composable
+private fun BalanceHudSmallPreview() {
+    MonkeyPopTheme {
+        Column {
+            GameStateBar(
+                score = 520, progress = 0.55f, star1 = true, star2 = false, star3 = false,
+                targetDrawableRes = R.drawable.target_pop, targetText = "46",
+                isTimedLevel = false, timeSeconds = 0, balanceLeft = 23, balanceRight = 23,
+                modifier = Modifier.fillMaxWidth()
+            )
+            GameStateBar(
+                score = 760, progress = 0.75f, star1 = true, star2 = true, star3 = false,
+                targetDrawableRes = R.drawable.target_pop, targetText = "39",
+                isTimedLevel = false, timeSeconds = 0, balanceLeft = 16, balanceRight = 23,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }

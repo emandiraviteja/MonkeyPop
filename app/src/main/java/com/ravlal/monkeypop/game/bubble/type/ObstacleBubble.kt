@@ -24,6 +24,13 @@ class ObstacleBubble(game: Game) : Bubble(game, BubbleColor.OBSTACLE) {
     @JvmField
     var mIsObstacle: Boolean = true
 
+    fun setGateOpen(open: Boolean) {
+        // Preserve a shot attached while this gate was open.
+        if (mBubbleColor != BubbleColor.BLANK && mBubbleColor != BubbleColor.OBSTACLE) return
+        mIsObstacle = !open
+        setBubbleColor(if (open) BubbleColor.BLANK else BubbleColor.OBSTACLE)
+    }
+
     override fun popBubble() {
         if (mIsObstacle) {
             popObstacle()

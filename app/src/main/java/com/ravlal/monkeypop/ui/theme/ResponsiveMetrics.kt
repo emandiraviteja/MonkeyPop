@@ -207,8 +207,8 @@ fun calculateMonkeyPopDimens(
     val gameBoardHeightDp = availableBoardHeight
 
     val maxDialogWidth = (widthDp * 0.90f).coerceAtMost(560f)
-    val dialogWidth = (300f * uiScale).coerceAtMost(maxDialogWidth).dp
-    val dialogWideWidth = (330f * uiScale).coerceAtMost(maxDialogWidth).dp
+    val dialogWidth = (280f * uiScale).coerceAtMost(maxDialogWidth).dp
+    val dialogWideWidth = (310f * uiScale).coerceAtMost(maxDialogWidth).dp
     val maxDialogHeight = (heightDp * 0.88f).dp
 
     return MonkeyPopDimens(
@@ -224,9 +224,9 @@ fun calculateMonkeyPopDimens(
         gameBoardWidth = gameBoardWidthDp.dp,
         gameBoardHeight = gameBoardHeightDp.dp,
         text = MonkeyPopTextSizes(
-            dialogTitle = spScaled(35f),
-            dialogSmall = spScaled(30f),
-            dialogScore = spScaled(40f),
+            dialogTitle = spScaled(29f),
+            dialogSmall = spScaled(24f),
+            dialogScore = spScaled(33f),
             state = spScaled(17f),
             booster = spScaled(17f),
             switchMove = spScaled(30f),

@@ -50,6 +50,7 @@ import com.ravlal.monkeypop.game.level.LevelTutorial
 import com.ravlal.monkeypop.ui.state.StartDialogData
 import com.ravlal.monkeypop.ui.state.TutorialDialogData
 import com.ravlal.monkeypop.ui.state.WinDialogData
+import com.ravlal.monkeypop.ui.compactCount
 import com.ravlal.monkeypop.ui.components.BounceImageButton
 import com.ravlal.monkeypop.ui.components.GameDialogOverlay
 import com.ravlal.monkeypop.ui.components.popInEntrance
@@ -111,9 +112,9 @@ fun StartDialogOverlay(
                 .coerceIn(240.dp.coerceAtMost(maxWidth), 356.dp),
                 dimens.screenWidth, dimens.screenHeight
             )
-            val targetIconSize = cardWidth * 0.27f
-            val countSize = (cardWidth.value * 0.14f).coerceIn(30f, 46f).sp
-            val objectiveSize = (cardWidth.value * 0.067f).coerceIn(17f, 22f).sp
+            val targetIconSize = cardWidth * 0.22f
+            val countSize = (cardWidth.value * 0.115f).coerceIn(24f, 36f).sp
+            val objectiveSize = (cardWidth.value * 0.058f).coerceIn(14f, 19f).sp
 
             JungleDialogCard(
                 title = "Level ${data.level}",
@@ -138,8 +139,18 @@ fun StartDialogOverlay(
                         fontSize = objectiveSize,
                         color = JunglePalette.TextDark,
                         textAlign = TextAlign.Center,
-                        maxLines = 2
+                        maxLines = 4
                     )
+                    data.mechanicDescriptionRes?.let { description ->
+                        Text(
+                            text = stringResource(description),
+                            modifier = Modifier.fillMaxWidth(),
+                            fontFamily = BalooFontFamily,
+                            fontSize = countSize * 0.72f,
+                            color = JunglePalette.TextDark,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -152,22 +163,51 @@ fun StartDialogOverlay(
                             .border(2.dp, JunglePalette.CreamInnerShadow, RoundedCornerShape(percent = 50))
                             .padding(horizontal = cardWidth * 0.08f, vertical = cardWidth * 0.025f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(dimens.spacing.md, Alignment.CenterHorizontally)
+                        horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.045f, Alignment.CenterHorizontally)
                     ) {
-                        ObjectiveImage(
-                            imageRes = data.targetDrawableRes,
-                            modifier = Modifier.size(targetIconSize)
-                        )
-                        Text(
-                            text = data.targetCount.toString(),
-                            fontFamily = BalooFontFamily,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = countSize,
-                            color = JunglePalette.TextDark,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                        if (data.showTimedObjective) {
+                            ObjectiveImage(
+                                imageRes = data.targetDrawableRes,
+                                modifier = Modifier.size(targetIconSize)
+                            )
+                            Text(
+                                text = data.targetCount.toString(),
+                                fontFamily = BalooFontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = countSize,
+                                color = JunglePalette.TextDark,
+                                maxLines = 1
+                            )
+                        }
+                        if (data.isTimed) {
+                            Text(
+                                text = "${data.timeSeconds}s",
+                                fontFamily = BalooFontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = countSize,
+                                color = JunglePalette.TextDark,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        } else {
+                            ObjectiveImage(
+                                imageRes = data.targetDrawableRes,
+                                modifier = Modifier.size(targetIconSize)
+                            )
+                        }
+                        if (!data.isTimed) {
+                            Text(
+                                text = data.targetCount.toString(),
+                                fontFamily = BalooFontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = countSize,
+                                color = JunglePalette.TextDark,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }
@@ -395,7 +435,8 @@ fun ExtraMoveDialogOverlay(
     visible: Boolean,
     onAccept: () -> Unit,
     onDecline: () -> Unit,
-    coinBalance: Int? = null
+    coinBalance: Int? = null,
+    extraTime: Boolean = false
 ) {
     GameDialogOverlay(visible = visible, onDismissRequest = onDecline) {
         val dimens = MonkeyPopTheme.dimens
@@ -415,7 +456,7 @@ fun ExtraMoveDialogOverlay(
             val actionTextSize = (cardWidth.value * 0.064f).coerceIn(16f, 21f).sp
 
             JungleDialogCard(
-                title = "Extra Moves!",
+                title = if (extraTime) "Extra Time!" else "Extra Moves!",
                 cardWidth = cardWidth,
                 contentTopPadding = cardWidth * 0.17f,
                 contentBottomPadding = cardWidth * 0.10f,
@@ -436,8 +477,12 @@ fun ExtraMoveDialogOverlay(
                             .popInEntrance(delayIndex = 0)
                     )
                     Text(
-                        text = if (coinBalance != null) {
-                            "Get ${UserProfileEntity.EXTRA_MOVES_COUNT} more moves?\nBalance: $coinBalance coins"
+                        text = if (extraTime && coinBalance != null) {
+                            "Get 5 more seconds?\nBalance: ${compactCount(coinBalance)} coins"
+                        } else if (extraTime) {
+                            "Get 5 more seconds?"
+                        } else if (coinBalance != null) {
+                            "Get ${UserProfileEntity.EXTRA_MOVES_COUNT} more moves?\nBalance: ${compactCount(coinBalance)} coins"
                         } else stringResource(id = R.string.txt_ad_extra_moves),
                         modifier = Modifier.fillMaxWidth(),
                         fontFamily = BalooFontFamily,
@@ -803,7 +848,8 @@ fun LossDialogOverlay(
     onShow: () -> Unit,
     onDismissed: () -> Unit,
     onRetry: () -> Unit = onDismissed,
-    boardBlocked: Boolean = false
+    boardBlocked: Boolean = false,
+    balanceLost: Boolean = false
 ) {
     LaunchedEffect(visible) {
         if (visible) {
@@ -828,7 +874,7 @@ fun LossDialogOverlay(
             val roundBtnSize = cardWidth * 0.205f
 
             JungleDialogCard(
-                title = if (boardBlocked) "Board Blocked!" else "Out of Moves!",
+                title = if (balanceLost) "Balance Lost!" else if (boardBlocked) "Board Blocked!" else "Out of Moves!",
                 cardWidth = cardWidth,
                 contentTopPadding = cardWidth * 0.17f,
                 contentBottomPadding = cardWidth * 0.10f,
@@ -836,7 +882,7 @@ fun LossDialogOverlay(
                 modifier = Modifier.popInEntrance(delayIndex = 0)
             ) {
                 Text(
-                    text = if (boardBlocked) "The bubbles reached the shooter!\nTry again?" else "No more moves!\nKeep playing?",
+                    text = if (balanceLost) "The sides exceeded the balance limit.\nTry again?" else if (boardBlocked) "The bubbles reached the shooter!\nTry again?" else "No more moves!\nKeep playing?",
                     fontFamily = BalooFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = bodySize,

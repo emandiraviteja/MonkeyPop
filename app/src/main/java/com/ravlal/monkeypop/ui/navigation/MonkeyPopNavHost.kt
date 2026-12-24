@@ -51,6 +51,8 @@ import com.ravlal.monkeypop.ui.screens.MenuScreen
 import com.ravlal.monkeypop.ui.screens.MenuScreenActions
 import com.ravlal.ravlal_gameengine.GameView
 import kotlin.random.Random
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import com.ravlal.monkeypop.services.cloud.PlayGamesCloudSave
 
@@ -65,6 +67,24 @@ private object Routes {
 fun MonkeyPopNavHost(mainActivity: MainActivity) {
     val navController = rememberNavController()
     var pendingTransition by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var openProfile by remember { mutableStateOf(false) }
+
+    LaunchedEffect(mainActivity, navController) {
+        mainActivity.launcherAction.collect { action ->
+            if (action == null || !mainActivity.consumeLauncherAction(action)) return@collect
+            if (action == MainActivity.LauncherAction.PLAY_LEVEL &&
+                navController.currentBackStackEntry?.destination?.route == Routes.GAME) return@collect
+            openProfile = action == MainActivity.LauncherAction.PROFILE
+            navController.navigate(Routes.MAP) {
+                popUpTo(Routes.MENU) { inclusive = false }
+                launchSingleTop = true
+            }
+            if (action == MainActivity.LauncherAction.PLAY_LEVEL) {
+                mainActivity.soundManager.unloadMusic()
+                navController.navigate(Routes.game(mainActivity.userProfileRepository.currentLevel))
+            }
+        }
+    }
 
     val navigateWithCurtain: (() -> Unit) -> Unit = { action ->
         if (pendingTransition == null) {
@@ -98,6 +118,8 @@ fun MonkeyPopNavHost(mainActivity: MainActivity) {
             composable(Routes.MAP) {
                 MapRoute(
                     mainActivity = mainActivity,
+                    openProfile = openProfile,
+                    onProfileOpened = { openProfile = false },
                     onStartGame = { level ->
                         navigateWithCurtain {
                             mainActivity.soundManager.unloadMusic()
@@ -203,6 +225,8 @@ private fun MenuRoute(
 @Composable
 private fun MapRoute(
     mainActivity: MainActivity,
+    openProfile: Boolean,
+    onProfileOpened: () -> Unit,
     onStartGame: (Int) -> Unit,
     onNavigateBackToMenu: () -> Unit,
     onResetComplete: () -> Unit
@@ -227,7 +251,7 @@ private fun MapRoute(
 
     val state = remember(mainActivity) {
         MapScreenState(
-            initialLevelStars = repo.getAllLevelStars(),
+            initialLevelStars = emptyMap(),
             initialCurrentLevel = repo.currentLevel,
             initialCoin = repo.getItemNum(Item.COIN),
             initialLives = livesTimer.livesNum,
@@ -239,9 +263,16 @@ private fun MapRoute(
         )
     }
 
+    LaunchedEffect(openProfile) {
+        if (openProfile) {
+            state.showPlayerName = true
+            onProfileOpened()
+        }
+    }
+
     LaunchedEffect(repo, state) {
         repo.profileFlow.collect { profile ->
-            state.levelStars = repo.getAllLevelStars()
+            state.completedLevels = profile.completedLevels
             state.currentLevel = repo.currentLevel
             state.coin = profile.coins
             state.playerName = profile.playerName
@@ -260,7 +291,7 @@ private fun MapRoute(
                 Lifecycle.Event.ON_RESUME -> {
                     livesTimer.setListener(listener)
                     livesTimer.start()
-                    state.levelStars = repo.getAllLevelStars()
+                    state.completedLevels = repo.snapshot.completedLevels
                     state.currentLevel = repo.currentLevel
                     state.coin = repo.getItemNum(Item.COIN)
                     state.wheelReady = wheelTimer.isWheelReady
@@ -293,6 +324,7 @@ private fun MapRoute(
 
     val actions = remember(mainActivity, state) {
         object : MapScreenActions {
+            override suspend fun getLevelStars(first: Int, last: Int) = repo.getLevelStars(first, last)
             override fun canResetTestProgress(): Boolean = mainActivity.isDebugBuild
             override fun onResetTestProgress() {
                 mainActivity.lifecycleScope.launch {
@@ -340,23 +372,18 @@ private fun MapRoute(
             override fun onWheelSpinSound() = soundManager.playSound(MySoundEvent.WHEEL_SPIN)
             override fun onPlayWinSound() = soundManager.playSound(MySoundEvent.PLAYER_WIN)
 
-            override fun getLevelDialogData(level: Int): LevelDialogData? {
-                return try {
-                    val myLevel = mainActivity.levelManager.getLevel(level) as? MyLevel ?: return null
-                    val levelType = myLevel.mLevelType ?: return null
-                    val star = repo.getLevelStar(level).coerceAtLeast(0)
+            override suspend fun getLevelDialogData(level: Int): LevelDialogData? = withContext(Dispatchers.IO) {
+                try {
+                    val myLevel = mainActivity.levelManager.getLevel(level) as? MyLevel ?: return@withContext null
+                    val levelType = myLevel.mLevelType ?: return@withContext null
                     LevelDialogData(
                         level = myLevel.mLevel,
-                        stars = star,
+                        stars = repo.getLevelStar(level).coerceAtLeast(0),
                         targetTextRes = levelType.targetStringId,
                         monkeyRes = levelType.animalDrawableId
                     )
-                } catch (_: RuntimeException) {
-                    Toast.makeText(
-                        mainActivity,
-                        "This level is unavailable. Please try another level.",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                } catch (error: RuntimeException) {
+                    android.util.Log.w("MapScreen", "Level unavailable: $level", error)
                     null
                 }
             }
@@ -423,6 +450,19 @@ private fun GameRoute(
     level: Int,
     onExitToMap: () -> Unit
 ) {
+    var ready by remember(level) { mutableStateOf(false) }
+    LaunchedEffect(level) {
+        try {
+            withContext(Dispatchers.IO) { mainActivity.levelManager.getLevel(level) }
+            ready = true
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: RuntimeException) {
+            Toast.makeText(mainActivity, "This level could not be loaded.", Toast.LENGTH_LONG).show()
+            onExitToMap()
+        }
+    }
+    if (!ready) return
     var sessionKey by remember(level) { mutableIntStateOf(0) }
     androidx.compose.runtime.key(sessionKey) {
         GameRouteContent(

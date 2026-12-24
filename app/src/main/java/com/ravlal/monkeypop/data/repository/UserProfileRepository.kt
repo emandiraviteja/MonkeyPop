@@ -11,6 +11,10 @@ import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
+import com.ravlal.monkeypop.data.local.PackedProgress
+import com.ravlal.monkeypop.data.local.LevelProgress
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.ravlal.monkeypop.data.local.LegacyDataMigrator
 import com.ravlal.monkeypop.data.local.MonkeyPopDatabase
 import com.ravlal.monkeypop.data.local.UserProfileDao
@@ -104,9 +108,11 @@ class UserProfileRepository private constructor(context: Context) {
             }
             return existing
         }
-        val migrated = LegacyDataMigrator.buildInitialProfileAndCleanup(appContext)
-        dao.upsertProfile(migrated)
-        return migrated
+        val fresh = UserProfileEntity().let {
+            it.copy(integrityHash = SecureKeyStoreManager.computeIntegrityHash(it))
+        }
+        dao.upsertProfile(fresh)
+        return fresh
     }
 
     /** Clamp persisted values before they reach timers, progress UI, or economy operations. */
@@ -116,9 +122,7 @@ class UserProfileRepository private constructor(context: Context) {
         val profileNameSet = profile.profileNameSet && safeName.isNotEmpty()
         val safeLives = profile.lives.coerceIn(0, UserProfileEntity.MAX_LIVES)
         // A previous final level stays selected until more levels are added.
-        val completed = parseJsonObject(profile.levelStarsJson)
-        var next = profile.currentLevel.coerceIn(UserProfileEntity.STARTING_LEVEL, UserProfileEntity.TOTAL_LEVELS)
-        while (next < UserProfileEntity.TOTAL_LEVELS && completed.has(next.toString())) next++
+        val next = profile.currentLevel.coerceIn(UserProfileEntity.STARTING_LEVEL, UserProfileEntity.TOTAL_LEVELS)
         return profile.copy(
             playerName = safeName.ifEmpty { UserProfileEntity.DEFAULT_PLAYER_NAME },
             profileNameSet = profileNameSet,
@@ -131,6 +135,7 @@ class UserProfileRepository private constructor(context: Context) {
             livesEndTime = profile.livesEndTime.coerceAtLeast(0L),
             wheelLastSpinTime = profile.wheelLastSpinTime.coerceAtLeast(0L),
             currentLevel = next,
+            completedLevels = profile.completedLevels.coerceAtLeast(0),
             totalStars = profile.totalStars.coerceAtLeast(0),
             totalScore = profile.totalScore.coerceAtLeast(0L)
         )
@@ -140,14 +145,16 @@ class UserProfileRepository private constructor(context: Context) {
         val signed: UserProfileEntity
         synchronized(lock) {
             val updated = transform(_profileFlow.value).copy(updatedAt = System.currentTimeMillis())
-            signed = updated.copy(integrityHash = SecureKeyStoreManager.computeIntegrityHash(updated))
+            signed = updated.copy(integrityHash = "")
             _profileFlow.value = signed
             // Enqueue while holding the same lock that assigns the snapshot. Otherwise two
             // callers can publish snapshots in order A,B but enqueue persistence as B,A,
             // leaving an older profile on disk after process death.
             ioExecutor.execute {
                 try {
-                    if (::dao.isInitialized) dao.upsertProfile(signed)
+                    if (::dao.isInitialized) dao.upsertProfile(
+                        signed.copy(integrityHash = SecureKeyStoreManager.computeIntegrityHash(signed))
+                    )
                     else Log.e(TAG, "Profile storage is unavailable; queued update was not persisted")
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to persist encrypted user profile", e)
@@ -157,37 +164,48 @@ class UserProfileRepository private constructor(context: Context) {
         return signed
     }
 
-    /** Restore only if gameplay has not changed the local profile while the cloud was loading. */
-    fun restoreCloudProfile(expected: UserProfileEntity, restored: UserProfileEntity): Boolean {
-        synchronized(lock) {
-            if (_profileFlow.value != expected) return false
-            val normalized = sanitizeLoadedProfile(restored.copy(integrityHash = ""))
-            val signed = normalized.copy(integrityHash = SecureKeyStoreManager.computeIntegrityHash(normalized))
-            _profileFlow.value = signed
-            ioExecutor.execute {
-                try {
-                    if (::dao.isInitialized) dao.upsertProfile(signed)
-                    else Log.e(TAG, "Profile storage is unavailable; restored profile was not persisted")
-                } catch (error: Exception) {
-                    Log.e(TAG, "Failed to persist restored profile", error)
-                }
-            }
-            return true
-        }
-    }
-
-    /** Persist a reset before recording its cloud fingerprint, so a crash cannot resurrect old data. */
+    /** Replace local progress and profile atomically. Called from the cloud IO dispatcher. */
     fun restoreCloudProfileDurably(expected: UserProfileEntity, restored: UserProfileEntity): Boolean {
         synchronized(lock) {
-            if (_profileFlow.value != expected || !::dao.isInitialized) return false
-            val normalized = sanitizeLoadedProfile(restored.copy(integrityHash = ""))
-            val signed = normalized.copy(integrityHash = SecureKeyStoreManager.computeIntegrityHash(normalized))
+            if (snapshot != expected || !::dao.isInitialized) return false
             return try {
-                ioExecutor.submit { dao.upsertProfile(signed) }.get()
+                val signed = ioExecutor.submit<UserProfileEntity> {
+                    var count = 0
+                    val normalized = sanitizeLoadedProfile(restored.copy(
+                        levelStarsJson = "{}", highScoresJson = "{}"
+                    ))
+                    db.runInTransaction {
+                        val progress = db.levelProgressDao()
+                        progress.clear()
+                        if (restored.levelStarsJson.startsWith(PackedProgress.PREFIX)) {
+                            val bytes = android.util.Base64.decode(
+                                restored.levelStarsJson.removePrefix(PackedProgress.PREFIX), android.util.Base64.NO_WRAP)
+                            count = PackedProgress.read(bytes.inputStream()) { progress.putAll(it) }
+                        } else {
+                            val stars = JSONObject(restored.levelStarsJson)
+                            val scores = JSONObject(restored.highScoresJson)
+                            val batch = ArrayList<LevelProgress>(1000)
+                            for (key in stars.keys()) {
+                                val level = key.toIntOrNull() ?: continue
+                                if (level !in 1..UserProfileEntity.TOTAL_LEVELS) continue
+                                batch.add(LevelProgress(level, stars.optInt(key).coerceIn(0, 3), scores.optInt(key).coerceAtLeast(0)))
+                                count++
+                                if (batch.size == 1000) { progress.putAll(batch); batch.clear() }
+                            }
+                            if (batch.isNotEmpty()) progress.putAll(batch)
+                        }
+                        val complete = normalized.copy(completedLevels = count)
+                        val signedComplete = complete.copy(integrityHash = SecureKeyStoreManager.computeIntegrityHash(complete))
+                        dao.upsertProfile(signedComplete)
+                    }
+                    normalized.copy(completedLevels = count).let {
+                        it.copy(integrityHash = SecureKeyStoreManager.computeIntegrityHash(it))
+                    }
+                }.get()
                 _profileFlow.value = signed
                 true
             } catch (error: Exception) {
-                Log.e(TAG, "Failed to persist reset profile", error)
+                Log.e(TAG, "Failed to restore profile", error)
                 false
             }
         }
@@ -278,78 +296,76 @@ class UserProfileRepository private constructor(context: Context) {
     // -------------------------------------------------------------------------
     // Levels, Stars & High Scores
     // -------------------------------------------------------------------------
-    fun getLevelStar(level: Int): Int {
-        val starsObj = parseJsonObject(snapshot.levelStarsJson)
-        val key = level.toString()
-        return if (starsObj.has(key)) starsObj.optInt(key, 0).coerceIn(0, 3) else -1
+    /** Bounded queries for the visible map page. Call from an IO coroutine. */
+    suspend fun getLevelStars(first: Int, last: Int): Map<Int, Int> = withContext(Dispatchers.IO) {
+        if (!::db.isInitialized || first > last) emptyMap()
+        else db.levelProgressDao().page(first, last).associate { it.level to it.stars }
     }
 
-    fun getAllLevelStars(): ArrayList<Int> {
-        val starsObj = parseJsonObject(snapshot.levelStarsJson)
-        val maxLevel = starsObj.keys().asSequence()
-            .mapNotNull { it.toIntOrNull() }
-            .maxOrNull()
-            ?.coerceIn(0, UserProfileEntity.TOTAL_LEVELS) ?: 0
-        val list = ArrayList<Int>(maxLevel)
-        for (lvl in 1..maxLevel) {
-            list.add(starsObj.optInt(lvl.toString(), 0).coerceIn(0, 3))
-        }
-        return list
+    suspend fun getLevelStar(level: Int): Int = withContext(Dispatchers.IO) {
+        db.levelProgressDao().get(level)?.stars ?: -1
     }
 
-    fun getLevelHighScore(level: Int): Int {
-        return parseJsonObject(snapshot.highScoresJson).optInt(level.toString(), 0).coerceAtLeast(0)
+    suspend fun getLevelHighScore(level: Int): Int = withContext(Dispatchers.IO) {
+        db.levelProgressDao().get(level)?.score ?: 0
     }
 
-    /** Records a win and grants its coin reward only on the level's first win. */
-    fun recordLevelResult(level: Int, stars: Int, score: Int, firstWinCoinReward: Int): Int {
-        if (level !in UserProfileEntity.STARTING_LEVEL..UserProfileEntity.TOTAL_LEVELS) return 0
-        val safeStars = stars.coerceIn(0, 3)
-        val safeScore = score.coerceAtLeast(0)
-        val safeReward = firstWinCoinReward.coerceAtLeast(0)
-        var grantedReward = 0
-        update { p ->
-            val starsObj = parseJsonObject(p.levelStarsJson)
-            val key = level.toString()
-            val prevStars = starsObj.optInt(key, -1)
-            val isFirstWin = !starsObj.has(key)
-            val newStars = if (isFirstWin) safeStars else maxOf(prevStars, safeStars)
-            starsObj.put(key, newStars)
-            grantedReward = if (isFirstWin) safeReward else 0
-
-            val scoresObj = parseJsonObject(p.highScoresJson)
-            val prevScore = scoresObj.optInt(key, 0)
-            val newScore = maxOf(prevScore, safeScore)
-            scoresObj.put(key, newScore)
-
-            var totalStars = 0L
-            starsObj.keys().forEach { k -> totalStars += starsObj.optInt(k, 0).coerceIn(0, 3) }
-            var totalScore = 0L
-            scoresObj.keys().forEach { k ->
-                val score = scoresObj.optLong(k, 0L).coerceAtLeast(0L)
-                totalScore = if (totalScore > Long.MAX_VALUE - score) {
-                    Long.MAX_VALUE
-                } else {
-                    totalScore + score
+    /** Serialize the result and wallet change in one database transaction. */
+    suspend fun recordLevelResult(level: Int, stars: Int, score: Int): Int =
+        withContext(Dispatchers.IO) {
+            if (level !in 1..UserProfileEntity.TOTAL_LEVELS) return@withContext 0
+            // Debug map access must not advance or overwrite the real profile.
+            if (appContext.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 &&
+                level > currentLevel) return@withContext 0
+            synchronized(lock) {
+                val before = snapshot
+                val result = try {
+                    ioExecutor.submit<Pair<UserProfileEntity, Int>> {
+                        var signed = before
+                        var reward = 0
+                        db.runInTransaction {
+                            val progress = db.levelProgressDao()
+                            val previous = progress.get(level)
+                            val newStars = maxOf(previous?.stars ?: 0, stars.coerceIn(0, 3))
+                            val newScore = maxOf(previous?.score ?: 0, score.coerceAtLeast(0))
+                            reward = if (previous == null) com.ravlal.monkeypop.data.local.UserProfileEntity.LEVEL_WIN_REWARD else 0
+                            progress.put(LevelProgress(level, newStars, newScore))
+                            val increase = (newScore - (previous?.score ?: 0)).toLong()
+                            val updated = before.copy(
+                                updatedAt = System.currentTimeMillis(),
+                                coins = (before.coins.toLong() + reward).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                                currentLevel = maxOf(before.currentLevel, (level.toLong() + 1).coerceAtMost(UserProfileEntity.TOTAL_LEVELS.toLong()).toInt()),
+                                completedLevels = if (previous == null) (before.completedLevels.toLong() + 1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() else before.completedLevels,
+                                totalStars = (before.totalStars.toLong() + newStars - (previous?.stars ?: 0)).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+                                totalScore = if (before.totalScore > Long.MAX_VALUE - increase) Long.MAX_VALUE else before.totalScore + increase
+                            )
+                            signed = updated.copy(integrityHash = SecureKeyStoreManager.computeIntegrityHash(updated))
+                            dao.upsertProfile(signed)
+                        }
+                        signed to reward
+                    }.get()
+                } catch (error: Exception) {
+                    Log.e(TAG, "Unable to save level result", error)
+                    return@synchronized -1
                 }
+                _profileFlow.value = result.first
+                result.second
             }
-
-            val nextLevel = if (level >= UserProfileEntity.TOTAL_LEVELS) {
-                UserProfileEntity.TOTAL_LEVELS
-            } else {
-                maxOf(p.currentLevel, level + 1).coerceAtMost(UserProfileEntity.TOTAL_LEVELS)
-            }
-            p.copy(
-                coins = (p.coins.toLong() + grantedReward)
-                    .coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
-                currentLevel = nextLevel,
-                levelStarsJson = starsObj.toString(),
-                highScoresJson = scoresObj.toString(),
-                totalStars = totalStars.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-                totalScore = totalScore
-            )
         }
-        return grantedReward
+
+    /** Cloud export is performed on IO and reads bounded batches. */
+    fun exportCloudProfile(): UserProfileEntity {
+        val future = synchronized(lock) {
+            val profile = snapshot
+            ioExecutor.submit<UserProfileEntity> {
+                if (profile.completedLevels == 0) return@submit profile
+                val packed = java.io.ByteArrayOutputStream()
+                PackedProgress.write(packed) { after -> db.levelProgressDao().after(after, 1000) }
+                profile.copy(levelStarsJson = PackedProgress.PREFIX +
+                    android.util.Base64.encodeToString(packed.toByteArray(), android.util.Base64.NO_WRAP))
+            }
+        }
+        return future.get()
     }
 
     // -------------------------------------------------------------------------
@@ -387,7 +403,7 @@ class UserProfileRepository private constructor(context: Context) {
     }
 
     fun markTutorialSeen(level: Int) {
-        if (level !in UserProfileEntity.STARTING_LEVEL..UserProfileEntity.TOTAL_LEVELS) return
+        if (level != -1 && level !in UserProfileEntity.STARTING_LEVEL..UserProfileEntity.TOTAL_LEVELS) return
         update { p ->
             val arr = parseJsonArray(p.seenTutorialsJson)
             var found = false

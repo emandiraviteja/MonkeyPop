@@ -22,7 +22,7 @@ class MoveCounter(game: Game) : UIGameObject(game) {
     override fun onUpdate(elapsedMillis: Long) = Unit
 
     override fun onDrawUI() {
-        hudState.moves = moves
+        hudState.updateMoves(moves)
     }
 
     override fun onGameEvent(gameEvents: GameEvent) {

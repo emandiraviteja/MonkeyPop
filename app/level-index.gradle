@@ -1,0 +1,97 @@
+import javax.xml.stream.XMLInputFactory
+import javax.xml.stream.XMLStreamConstants
+import java.nio.file.Files
+
+// The editable XML remains the source of truth. Package a seekable index at build time.
+def levelAssets = layout.buildDirectory.dir('generated/levelAssets')
+def levelSources = layout.buildDirectory.dir('generated/levelSources')
+def sourceLevels = file('src/main/assets/data.xml')
+def sourceAssets = file('src/main/assets')
+
+def generateLevelIndex = tasks.register('generateLevelIndex') {
+    inputs.dir(sourceAssets)
+    outputs.dir(levelAssets)
+    outputs.dir(levelSources)
+    doLast {
+        def outputDir = levelAssets.get().asFile
+        delete(outputDir)
+        outputDir.mkdirs()
+        copy {
+            from sourceAssets
+            exclude 'data.xml'
+            into outputDir
+        }
+        def directory = new File(temporaryDir, 'directory.bin')
+        def payload = new File(temporaryDir, 'payload.bin')
+        def factory = XMLInputFactory.newFactory()
+        factory.setProperty(XMLInputFactory.SUPPORT_DTD, false)
+        factory.setProperty('javax.xml.stream.isSupportingExternalEntities', false)
+        int count = 0
+        long offset = 0
+        directory.withDataOutputStream { index ->
+            payload.withDataOutputStream { records ->
+                sourceLevels.withInputStream { input ->
+                    def reader = factory.createXMLStreamReader(input, 'UTF-8')
+                    try {
+                        while (reader.hasNext()) {
+                            if (reader.next() != XMLStreamConstants.START_ELEMENT) continue
+                            def match = reader.localName =~ /^level(\d+)$/
+                            if (!match.matches()) continue
+                            int number = Integer.parseInt(match.group(1))
+                            if (number != count + 1) throw new GradleException("Expected level ${count + 1}, found ${number}")
+                            def fields = [:]
+                            while (reader.hasNext()) {
+                                int event = reader.next()
+                                if (event == XMLStreamConstants.END_ELEMENT) break
+                                if (event == XMLStreamConstants.START_ELEMENT) {
+                                    def name = reader.localName
+                                    if (fields.containsKey(name)) throw new GradleException("Duplicate ${name} in level ${number}")
+                                    fields[name] = reader.elementText
+                                }
+                            }
+                            ['level_type', 'target', 'player', 'bubble'].each {
+                                if (!fields.containsKey(it)) throw new GradleException("Missing ${it} in level ${number}")
+                            }
+                            def bytes = new ByteArrayOutputStream()
+                            new DataOutputStream(bytes).withCloseable { record ->
+                                record.writeUTF(fields.level_type.trim())
+                                record.writeUTF((fields.level_tutorial ?: '').trim())
+                                record.writeInt(Integer.parseInt(fields.target.trim()))
+                                record.writeInt(Integer.parseInt((fields.time_limit ?: '0').trim()))
+                                record.writeInt(Integer.parseInt((fields.aim_percent ?: '100').trim()))
+                                record.writeUTF(fields.player.trim())
+                                record.writeUTF(fields.bubble.replaceAll(/\s+/, ''))
+                            }
+                            def data = bytes.toByteArray()
+                            index.writeLong(offset)
+                            index.writeInt(data.length)
+                            records.write(data)
+                            offset += data.length
+                            count++
+                        }
+                    } finally {
+                        reader.close()
+                    }
+                }
+            }
+        }
+        if (count == 0) throw new GradleException('No levels found')
+        def catalog = new File(levelSources.get().asFile, 'com/ravlal/monkeypop/generated/GeneratedLevelCatalog.kt')
+        catalog.parentFile.mkdirs()
+        catalog.text = "package com.ravlal.monkeypop.generated\n\nobject GeneratedLevelCatalog { const val COUNT = ${count} }\n"
+        new File(outputDir, 'levels.mpidx').withDataOutputStream { out ->
+            out.writeInt(0x4D504C56)
+            out.writeInt(1)
+            out.writeInt(count)
+            directory.withInputStream { it.transferTo(out) }
+            payload.withInputStream { it.transferTo(out) }
+        }
+        directory.delete()
+        payload.delete()
+    }
+}
+
+android.sourceSets.main.assets.srcDirs = [levelAssets.get().asFile]
+android.sourceSets.main.java.srcDir(levelSources)
+android.androidResources.noCompress += 'mpidx'
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn(generateLevelIndex) }

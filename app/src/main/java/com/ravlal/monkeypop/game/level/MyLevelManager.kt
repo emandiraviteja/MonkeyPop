@@ -1,48 +1,105 @@
 package com.ravlal.monkeypop.game.level
 
 import android.content.Context
-import android.util.Xml
 import com.ravlal.monkeypop.game.bubble.type.LargeItemBubble
 import com.ravlal.monkeypop.data.local.UserProfileEntity
 import com.ravlal.ravlal_gameengine.level.Level
 import com.ravlal.ravlal_gameengine.level.LevelManager
-import org.xmlpull.v1.XmlPullParser
-import org.xmlpull.v1.XmlPullParserException
+import java.io.ByteArrayInputStream
+import java.io.DataInputStream
 import java.io.IOException
-import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import com.ravlal.monkeypop.generated.GeneratedLevelCatalog
 
 class MyLevelManager(private val context: Context) : LevelManager() {
 
-    private var levelTagName: String = ""
-    private var currentLevel: MyLevel? = null
-    private var levelFound: Boolean = false
+    private val cache = object : LinkedHashMap<Int, MyLevel>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, MyLevel>?): Boolean = size > 4
+    }
 
     @Synchronized
     override fun getLevel(level: Int): Level {
+        cache[level]?.let { return it.freshCopy() }
         require(level in UserProfileEntity.STARTING_LEVEL..UserProfileEntity.TOTAL_LEVELS) {
             "Level $level is outside the available range"
         }
-        levelTagName = "level$level"
-        levelFound = false
-        val myLevel = MyLevel(level)
-        currentLevel = myLevel
-        try {
-            context.assets.open(FILE_NAME).use { input ->
-                parse(input)
+        val loaded = if (level > GeneratedLevelCatalog.COUNT) {
+            val seed = level.toLong() * 6364136223846793005L + 1442695040888963407L
+            val random = java.util.Random(seed)
+            var template: MyLevel
+            do {
+                template = loadAuthored(1 + random.nextInt(GeneratedLevelCatalog.COUNT))
+            } while (template.mLevelType?.isBalance == true)
+            GeneratedLevels.create(level, template, random).also(::validateLevel)
+        } else loadAuthored(level)
+        cache[level] = loaded
+        return loaded.freshCopy()
+    }
+
+    private fun loadAuthored(level: Int): MyLevel {
+        val myLevel = try {
+            context.assets.openFd(INDEX_FILE).use { asset ->
+                asset.createInputStream().channel.use { channel ->
+                    val header = readAt(channel, asset.startOffset, HEADER_BYTES)
+                    require(header.int == MAGIC && header.int == VERSION) { "Invalid level index" }
+                    val count = header.int
+                    require(level <= count) { "Level $level is missing" }
+                    val entryOffset = HEADER_BYTES + (level - 1L) * ENTRY_BYTES
+                    val entry = readAt(channel, asset.startOffset + entryOffset, ENTRY_BYTES)
+                    val offset = entry.long
+                    val length = entry.int
+                    val dataOffset = HEADER_BYTES + count * ENTRY_BYTES.toLong()
+                    require(offset >= 0 && length in 1..MAX_RECORD_BYTES &&
+                        offset <= asset.length - dataOffset - length) { "Invalid level entry $level" }
+                    val bytes = readAt(channel, asset.startOffset + dataOffset + offset, length).array()
+                    DataInputStream(ByteArrayInputStream(bytes)).use { record ->
+                        MyLevel(level).apply {
+                            setLevelType(record.readUTF())
+                            record.readUTF().takeIf { it.isNotEmpty() }?.let(::setLevelTutorial)
+                            mTarget = record.readInt()
+                            mTimeLimitSeconds = record.readInt()
+                            mAimPercent = record.readInt()
+                            mPlayer = record.readUTF()
+                            mMove = if (mLevelType?.hasDoubleShooter == true) mPlayer.length / 2 else mPlayer.length
+                            mBubble = record.readUTF()
+                        }
+                    }
+                }
             }
         } catch (e: IOException) {
-            throw IllegalStateException("Could not load $FILE_NAME for level $level", e)
-        } catch (e: XmlPullParserException) {
-            throw IllegalStateException("Invalid $FILE_NAME data for level $level", e)
+            throw IllegalStateException("Could not load level $level", e)
         }
-        require(levelFound) { "Level $level is missing from $FILE_NAME" }
         validateLevel(myLevel)
         return myLevel
+    }
+
+    private fun readAt(channel: FileChannel, position: Long, size: Int): ByteBuffer {
+        val buffer = ByteBuffer.allocate(size)
+        while (buffer.hasRemaining()) {
+            val read = channel.read(buffer, position + buffer.position())
+            if (read <= 0) throw IOException("Truncated level index")
+        }
+        buffer.flip()
+        return buffer
     }
 
     private fun validateLevel(level: MyLevel) {
         require(level.mLevelType != null) { "Level ${level.mLevel} has no supported level_type" }
         require(level.mTarget > 0) { "Level ${level.mLevel} has an invalid target" }
+        require(level.mAimPercent in setOf(10, 20, 40, 60, 100)) { "Level ${level.mLevel} has an invalid aim_percent" }
+        require(level.mTimeLimitSeconds >= 0) { "Level ${level.mLevel} has an invalid time_limit" }
+        if (level.mLevelType == LevelType.TIMED) {
+            require(level.mTimeLimitSeconds > 0) { "Timed level ${level.mLevel} has no time_limit" }
+        }
+        if (level.mLevelType == LevelType.DECOY_GATE_TIMED || level.mLevelType == LevelType.COLLECT_GATE_TIMED) {
+            require(level.mTimeLimitSeconds > 0) { "Mixed timed level ${level.mLevel} has no time_limit" }
+        }
+        if (level.mLevelType?.hasDoubleShooter == true) {
+            require(level.mPlayer.length >= 2 && level.mPlayer.length % 2 == 0) {
+                "Double Shooter level ${level.mLevel} requires complete pairs"
+            }
+        }
         require(level.mPlayer.isNotBlank()) { "Level ${level.mLevel} has an empty player queue" }
         require(level.mPlayer.all { it in "rybgpk" }) { "Level ${level.mLevel} has an invalid player queue" }
         require(level.mBubble.isNotBlank()) { "Level ${level.mLevel} has an empty bubble board" }
@@ -54,7 +111,7 @@ class MyLevelManager(private val context: Context) : LevelManager() {
         require(rows.all { it in BOARD_SYMBOLS }) {
             "Level ${level.mLevel} bubble board contains an unsupported symbol"
         }
-        if (level.mLevelType == LevelType.COLLECT_ITEM) {
+        if (level.mLevelType?.isCollect == true) {
             val target = rows.count { it == 'x' } +
                 rows.count { it == 'X' } * LargeItemBubble.ITEMS_PER_BUBBLE
             require(target == level.mTarget) { "Incorrect collection target in level ${level.mLevel}" }
@@ -71,108 +128,49 @@ class MyLevelManager(private val context: Context) : LevelManager() {
             }
             require(frame.size == rows.count { it == '+' }) { "Orphan frame in level ${level.mLevel}" }
             require(level.mPlayer.all { it in rows }) { "Shooter color missing from level ${level.mLevel}" }
+            if (level.mLevelType == LevelType.COLLECT_GATE_TIMED) {
+                require('o' in rows) { "Collect/gate level ${level.mLevel} has no moving gate" }
+            }
         }
-        if (level.mLevelType == LevelType.POP_BUBBLE) {
-            require(rows.all { it in POP_LEVEL_SYMBOLS }) {
-                "Level ${level.mLevel} pop board contains an unsupported obstacle or item"
+        if (level.mLevelType == LevelType.KEY_COLLECTION) {
+            require(rows.all { it in "0rybgpkzZ" } && rows.count { it == 'z' } > 0 &&
+                rows.count { it == 'Z' } > 0) { "Invalid key board ${level.mLevel}" }
+            require(rows.count { it != '0' } == level.mTarget &&
+                level.mPlayer.all { it in rows }) { "Invalid key objective ${level.mLevel}" }
+        } else if (level.mLevelType?.isCollect != true) {
+            require(rows.all { it in SPECIAL_LEVEL_SYMBOLS }) {
+                "Level ${level.mLevel} board contains an unsupported obstacle or item"
             }
             val poppableBubbleCount = rows.count { it in NORMAL_BUBBLE_SYMBOLS }
             require(poppableBubbleCount > 0 && poppableBubbleCount == level.mTarget) {
-                "Level ${level.mLevel} target does not match its poppable bubbles"
+                "Level ${level.mLevel} target does not match its normal bubbles"
+            }
+            if (level.mLevelType?.isBalance == true) {
+                require(rows.all { it in "0" + NORMAL_BUBBLE_SYMBOLS }) { "Invalid balance board ${level.mLevel}" }
+                val left = rows.chunked(BOARD_COLUMNS).sumOf { row -> row.take(5).count { it != '0' } }
+                val right = rows.chunked(BOARD_COLUMNS).sumOf { row -> row.drop(6).count { it != '0' } }
+                require(left == right) { "Unbalanced starting board ${level.mLevel}" }
             }
             val boardColors = rows.filter { it in NORMAL_BUBBLE_SYMBOLS }.toSet()
             require(level.mPlayer.all { it in boardColors }) {
                 "Level ${level.mLevel} shooter queue contains a color absent from its board"
             }
-        }
-    }
-
-    @Throws(XmlPullParserException::class, IOException::class)
-    private fun parse(input: InputStream) {
-        val parser = Xml.newPullParser()
-        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-        parser.setInput(input, null)
-        parser.nextTag()
-        read(parser)
-    }
-
-    @Throws(IOException::class, XmlPullParserException::class)
-    private fun read(parser: XmlPullParser) {
-        parser.require(XmlPullParser.START_TAG, null, FILE_TAG)
-        while (true) {
-            val event = parser.next()
-            if (event == XmlPullParser.END_TAG) break
-            if (event == XmlPullParser.END_DOCUMENT) {
-                throw XmlPullParserException("Unexpected end of $FILE_NAME")
+            if (level.mLevelType == LevelType.DECOY_GATE_TIMED) {
+                require('o' in rows) { "Mixed decoy/gate level ${level.mLevel} has no moving gate" }
             }
-            if (parser.eventType != XmlPullParser.START_TAG) continue
-            if (parser.name == levelTagName) {
-                require(!levelFound) { "Duplicate $levelTagName entry in $FILE_NAME" }
-                levelFound = true
-                readLevel(parser)
-            } else {
-                skip(parser)
-            }
-        }
-    }
-
-    @Throws(XmlPullParserException::class, IOException::class)
-    private fun readLevel(parser: XmlPullParser) {
-        parser.require(XmlPullParser.START_TAG, null, levelTagName)
-        val seenFields = HashSet<String>()
-        while (true) {
-            val event = parser.next()
-            if (event == XmlPullParser.END_TAG) break
-            if (event == XmlPullParser.END_DOCUMENT) {
-                throw XmlPullParserException("Unexpected end inside $levelTagName")
-            }
-            if (parser.eventType != XmlPullParser.START_TAG) continue
-            val field = parser.name
-            require(field in LEVEL_FIELDS) { "Unknown $field field in $levelTagName" }
-            require(seenFields.add(field)) { "Duplicate $field field in $levelTagName" }
-            setLevelInfo(field, parser.nextText())
-        }
-        require("level_type" in seenFields && "target" in seenFields &&
-            "player" in seenFields && "bubble" in seenFields) {
-            "$levelTagName is missing required level data"
-        }
-    }
-
-    @Throws(XmlPullParserException::class, IOException::class)
-    private fun skip(parser: XmlPullParser) {
-        check(parser.eventType == XmlPullParser.START_TAG)
-        var depth = 1
-        while (depth != 0) {
-            when (parser.next()) {
-                XmlPullParser.END_TAG -> depth--
-                XmlPullParser.START_TAG -> depth++
-                XmlPullParser.END_DOCUMENT -> throw XmlPullParserException("Unexpected end while skipping level data")
-            }
-        }
-    }
-
-    protected fun setLevelInfo(name: String, text: String) {
-        val lvl = currentLevel ?: return
-        val value = if (name == "bubble") text else text.trim()
-        when (name) {
-            "level_type" -> lvl.setLevelType(value)
-            "level_tutorial" -> lvl.setLevelTutorial(value)
-            "target" -> lvl.mTarget = value.toInt()
-            "player" -> {
-                lvl.mPlayer = value
-                lvl.mMove = value.length
-            }
-            "bubble" -> lvl.mBubble = value
         }
     }
 
     companion object {
-        private const val FILE_NAME = "data.xml"
-        private const val FILE_TAG = "level"
+        private const val INDEX_FILE = "levels.mpidx"
+        private const val MAGIC = 0x4D504C56
+        private const val VERSION = 1
+        private const val HEADER_BYTES = 12
+        private const val ENTRY_BYTES = 12
+        private const val MAX_RECORD_BYTES = 65536
         private const val BOARD_COLUMNS = 11
-        private const val BOARD_SYMBOLS = "0rybgpkxXoOBRYG+"
+        private const val BOARD_SYMBOLS = "0rybgpkxXoOBRYGPK+zZ"
         private const val NORMAL_BUBBLE_SYMBOLS = "rybgpk"
-        private const val POP_LEVEL_SYMBOLS = "0rybgpk"
-        private val LEVEL_FIELDS = setOf("level_type", "level_tutorial", "target", "player", "bubble")
+        private const val SPECIAL_LEVEL_SYMBOLS = "0rybgpkRYBGPKoOx"
     }
 }

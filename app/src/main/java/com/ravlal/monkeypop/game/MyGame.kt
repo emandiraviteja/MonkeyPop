@@ -43,10 +43,18 @@ class MyGame(
         val myLevel = getLevel() as MyLevel
         val levelType = requireNotNull(myLevel.mLevelType) { "LevelType missing for level ${myLevel.mLevel}" }
         hudState.level = myLevel.mLevel
+        hudState.isTimedLevel = myLevel.isTimed
+        hudState.hasMagnetZone = levelType == LevelType.MAGNET_ZONES
+        hudState.hasPortalPair = levelType == LevelType.PORTAL_PAIR
+        hudState.timeSeconds = myLevel.mTimeLimitSeconds
         hudState.targetDrawableRes = when (levelType) {
-            LevelType.COLLECT_ITEM -> R.drawable.banana
-            LevelType.POP_BUBBLE -> levelType.targetDrawableId
+            LevelType.KEY_COLLECTION -> R.drawable.target_pop
+            LevelType.COLLECT_ITEM, LevelType.COLLECT_GATE_TIMED -> R.drawable.banana
+            LevelType.TRIPLE_BALANCE, LevelType.DOUBLE_BALANCE, LevelType.MOVING_BALANCE, LevelType.MOVING_LAUNCHER, LevelType.BALANCE_SCALES, LevelType.BALANCE_SCALES_TIGHT, LevelType.DOUBLE_SHOOTER, LevelType.POP_BUBBLE, LevelType.DROP_RESCUE, LevelType.LOCKED, LevelType.OBSTACLE, LevelType.MIXED, LevelType.TIMED, LevelType.SHIFTING_HEX, LevelType.BLACKOUT_SHOTS, LevelType.MAGNET_ZONES,
+            LevelType.GRAVITY_FLIP, LevelType.COLOR_CHAIN, LevelType.PORTAL_PAIR, LevelType.MOVING_GATE, LevelType.BUBBLE_SHIELD, LevelType.ECHO_SHOT, LevelType.DECOY_BUBBLES, LevelType.RISING_TIDE, LevelType.COLOR_RELAY, LevelType.PULSE_WAVE, LevelType.DECOY_GATE_TIMED -> levelType.targetDrawableId
         }
+
+        hudState.keysRemaining = if (levelType == LevelType.KEY_COLLECTION) myLevel.mBubble.count { it == 'z' } else -1
 
         gameController = GameController(this, hudState, mOnExitToMap)
         gameController.addToGame()
@@ -59,8 +67,9 @@ class MyGame(
 
     private fun setTargetCounter(levelType: LevelType) {
         when (levelType) {
-            LevelType.POP_BUBBLE -> PopTargetCounter(this).addToGame()
-            LevelType.COLLECT_ITEM -> CollectTargetCounter(this).addToGame()
+            LevelType.TRIPLE_BALANCE, LevelType.DOUBLE_BALANCE, LevelType.MOVING_BALANCE, LevelType.MOVING_LAUNCHER, LevelType.BALANCE_SCALES, LevelType.BALANCE_SCALES_TIGHT, LevelType.DOUBLE_SHOOTER, LevelType.KEY_COLLECTION, LevelType.POP_BUBBLE, LevelType.DROP_RESCUE, LevelType.LOCKED, LevelType.OBSTACLE, LevelType.MIXED, LevelType.TIMED, LevelType.SHIFTING_HEX, LevelType.BLACKOUT_SHOTS, LevelType.MAGNET_ZONES,
+            LevelType.GRAVITY_FLIP, LevelType.COLOR_CHAIN, LevelType.PORTAL_PAIR, LevelType.MOVING_GATE, LevelType.BUBBLE_SHIELD, LevelType.ECHO_SHOT, LevelType.DECOY_BUBBLES, LevelType.RISING_TIDE, LevelType.COLOR_RELAY, LevelType.PULSE_WAVE, LevelType.DECOY_GATE_TIMED -> PopTargetCounter(this).addToGame()
+            LevelType.COLLECT_ITEM, LevelType.COLLECT_GATE_TIMED -> CollectTargetCounter(this).addToGame()
         }
     }
 

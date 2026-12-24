@@ -24,10 +24,12 @@ abstract class PlayerBubble protected constructor(
 
     protected val mDotSystem: DotSystem
     protected val mPlayerBubbleBg: PlayerBubbleBg
-    protected val mStartX: Float
+    protected val mStartX: Float get() = mBubbleSystem.launcherX
     protected val mStartY: Float
     private val mSpeed: Float
 
+    protected open val hasFollowUp: Boolean get() = false
+    protected val isFlying: Boolean get() = flight != null
     private var flight: ShotPath? = null
     private var traveled = 0f
     protected open val piercing = false
@@ -41,20 +43,19 @@ abstract class PlayerBubble protected constructor(
         setCollisionType(CollisionType.NONE)
         mDotSystem = createDotSystem()
         mPlayerBubbleBg = PlayerBubbleBg(game, R.drawable.bubble_bg)
-        mStartX = game.screenWidth / 2f
         mStartY = game.screenHeight * 4f / 5f - mPixelFactor * 300f
         mSpeed = mPixelFactor * 8000f / 1000f
         mLayer = Layer.BUBBLE_LAYER
     }
 
     var enable: Boolean
-        get() = mEnable && !mBubbleSystem.isShifting && !mBubbleSystem.isCleared
+        get() = mEnable && !mBubbleSystem.isShifting && !mBubbleSystem.isCleared && !mBubbleSystem.isLauncherMoving
         set(value) {
             mEnable = value
         }
 
     val isShotPendingOrInFlight: Boolean
-        get() = mShoot || flight != null
+        get() = mShoot || flight != null || hasFollowUp
 
     override fun onStart() {
         mX = mStartX - mWidth / 2f
@@ -72,6 +73,10 @@ abstract class PlayerBubble protected constructor(
         checkShooting(mGame.touchController)
         checkSwitching()
         updatePosition(elapsedMillis)
+        if (!isFlying && mBubbleSystem.isMovingLauncher) {
+            mX = mStartX - mWidth / 2f
+            mY = mStartY - mHeight / 2f
+        }
         mRotation += mRotationSpeed * elapsedMillis
         mPlayerBubbleBg.setPosition(mX + mWidth / 2f, mY + mHeight / 2f)
     }
@@ -79,14 +84,17 @@ abstract class PlayerBubble protected constructor(
     private fun checkShooting(touchController: TouchController) {
         if (mShoot && !enable) mShoot = false
         if (mShoot) {
-            flight = trace(touchController.mXUp, touchController.mYUp)
-            traveled = 0f
-            mRotationSpeed = 360f / 1000f
-
-            enable = false
-            onBubbleShoot()
+            launchShot(touchController.mXUp, touchController.mYUp)
             mShoot = false
         }
+    }
+
+    protected fun launchShot(x: Float, y: Float) {
+        flight = trace(x, y)
+        traveled = 0f
+        mRotationSpeed = 360f / 1000f
+        enable = false
+        onBubbleShoot()
     }
 
     private fun checkSwitching() {
@@ -98,45 +106,99 @@ abstract class PlayerBubble protected constructor(
 
     internal class ShotPath(
         val startX: Float, val startY: Float, val dx: Float, val dy: Float,
-        val halfSpan: Float, val length: Float, val hit: Bubble?
+        val halfSpan: Float, val length: Float, val hit: Bubble?,
+        val samples: List<Pair<Float, Float>>? = null,
+        val step: Float = 1f,
+        val wallLeft: Float = startX - halfSpan
     ) {
         fun xAt(distance: Float): Float {
-            val phase = (abs(dx) * distance + halfSpan) % (4f * halfSpan)
-            val offset = halfSpan - abs(phase - 2f * halfSpan)
-            return startX + if (dx < 0f) -offset else offset
+            if (samples != null) return sample(distance).first
+            val period = 4f * halfSpan
+            val phase = ((startX - wallLeft + dx * distance) % period + period) % period
+            return wallLeft + if (phase <= 2f * halfSpan) phase else period - phase
         }
 
-        fun yAt(distance: Float) = startY + dy * distance
+        fun yAt(distance: Float) = if (samples != null) sample(distance).second else startY + dy * distance
+
+        private fun sample(distance: Float): Pair<Float, Float> {
+            val points = samples!!
+            val position = (distance / step).coerceIn(0f, (points.size - 1).toFloat())
+            val index = position.toInt()
+            val a = points[index]
+            val b = points[minOf(index + 1, points.lastIndex)]
+            val fraction = position - index
+            return (a.first + (b.first - a.first) * fraction) to (a.second + (b.second - a.second) * fraction)
+        }
     }
 
     // Both aiming and firing use the loaded ball's radius and the same wall folds.
     internal fun trace(x: Float, y: Float): ShotPath {
         val radius = mWidth / 2f
-        val span = (mStartX - radius).coerceAtLeast(1f)
+        val span = (mGame.screenWidth / 2f - radius).coerceAtLeast(1f)
         val rise = (mStartY - y).coerceAtLeast(mPixelFactor * 200f)
         val run = x - mStartX
         val distance = hypot(run, rise)
         val dx = run / distance
         val dy = -rise / distance
+        val levelType = (mGame.level as? com.ravlal.monkeypop.game.level.MyLevel)?.mLevelType
+        if (!piercing && levelType in setOf(
+                com.ravlal.monkeypop.game.level.LevelType.MAGNET_ZONES,
+                com.ravlal.monkeypop.game.level.LevelType.PORTAL_PAIR
+            )
+        ) {
+            val step = radius * 0.2f
+            val points = mutableListOf(mStartX to mStartY)
+            var px = mStartX
+            var py = mStartY
+            var vx = dx
+            var vy = dy
+            var portalUsed = false
+            repeat(4096) {
+                if (levelType == com.ravlal.monkeypop.game.level.LevelType.PORTAL_PAIR &&
+                    !portalUsed && py <= mStartY * 0.68f && py >= mStartY * 0.62f
+                ) {
+                    px = (mGame.screenWidth - px).coerceIn(radius, mGame.screenWidth - radius)
+                    vx = -vx
+                    portalUsed = true
+                    points.add(px to py)
+                } else if (levelType == com.ravlal.monkeypop.game.level.LevelType.MAGNET_ZONES &&
+                    py in mStartY * 0.35f..mStartY * 0.7f
+                ) {
+                    vx += (mStartX * 1.5f - px) / mStartX * 0.012f
+                    val norm = hypot(vx, vy)
+                    vx /= norm
+                    vy /= norm
+                }
+                if (px + vx * step < radius || px + vx * step > mGame.screenWidth - radius) vx = -vx
+                val contact = mBubbleSystem.firstContact(px, py, vx, vy, step, radius)
+                val travel = minOf(contact?.distance ?: step, ((py - radius) / -vy).coerceAtLeast(0f))
+                px += vx * travel
+                py += vy * travel
+                points.add(px to py)
+                if (contact != null || py <= radius) {
+                    return ShotPath(mStartX, mStartY, dx, dy, span, (points.size - 1) * step, contact?.bubble, points, step, radius)
+                }
+            }
+        }
         val ceiling = ((mStartY - mHeight / 2f) / -dy).coerceAtLeast(0f)
         var wallX = mStartX
         var vx = dx
         var done = 0f
         while (done < ceiling) {
-            val edge = mStartX + if (vx < 0f) -span else span
+            val edge = if (vx < 0f) radius else mGame.screenWidth - radius
             val wall = if (vx == 0f) Float.POSITIVE_INFINITY else (edge - wallX) / vx
             val leg = minOf(wall, ceiling - done)
-            if (piercing) return ShotPath(mStartX, mStartY, dx, dy, span, leg, null)
+            if (piercing) return ShotPath(mStartX, mStartY, dx, dy, span, leg, null, wallLeft = radius)
             val contact = mBubbleSystem.firstContact(wallX, mStartY + done * dy, vx, dy, leg, radius)
             if (contact != null) {
-                return ShotPath(mStartX, mStartY, dx, dy, span, done + contact.distance, contact.bubble)
+                return ShotPath(mStartX, mStartY, dx, dy, span, done + contact.distance, contact.bubble, wallLeft = radius)
             }
             if (wall >= ceiling - done || leg <= 0f) break
             done += leg
             wallX = edge
             vx = -vx
         }
-        return ShotPath(mStartX, mStartY, dx, dy, span, ceiling, null)
+        return ShotPath(mStartX, mStartY, dx, dy, span, ceiling, null, wallLeft = radius)
     }
 
     internal fun previewSlot(path: ShotPath): Bubble? = path.hit?.let {

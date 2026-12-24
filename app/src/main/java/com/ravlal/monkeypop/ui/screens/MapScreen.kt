@@ -39,6 +39,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,13 +50,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -67,6 +74,7 @@ import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
 import com.ravlal.monkeypop.R
+import com.ravlal.monkeypop.ui.compactCount
 import com.ravlal.monkeypop.ui.components.rememberIsNight
 import com.ravlal.monkeypop.ui.components.BannerAd
 import com.ravlal.monkeypop.data.local.UserProfileEntity
@@ -77,6 +85,7 @@ import com.ravlal.monkeypop.ui.dialogs.AdLivesDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.ConfirmDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.ErrorDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.JungleButtonStyle
+import com.ravlal.monkeypop.ui.dialogs.JunglePalette
 import com.ravlal.monkeypop.ui.dialogs.JunglePillFace
 import com.ravlal.monkeypop.ui.dialogs.OutlinedBalooText
 import com.ravlal.monkeypop.ui.dialogs.LevelDialogOverlay
@@ -89,6 +98,8 @@ import com.ravlal.monkeypop.ui.dialogs.WheelDialogOverlay
 import com.ravlal.monkeypop.ui.theme.Brown
 import com.ravlal.monkeypop.ui.theme.MonkeyPopTheme
 import com.ravlal.monkeypop.ui.theme.White
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -104,8 +115,8 @@ data class LevelDialogData(
 
 /** Observable state pushed from MapFragment into Compose. */
 class MapScreenState(
-    initialLevelStars: List<Int>,
-    initialCurrentLevel: Int = initialLevelStars.size + 1,
+    initialLevelStars: Map<Int, Int>,
+    initialCurrentLevel: Int = (initialLevelStars.keys.maxOrNull() ?: 0) + 1,
     initialCoin: Int,
     initialLives: Int,
     initialLivesTime: String,
@@ -116,6 +127,7 @@ class MapScreenState(
 ) {
     var playerName by mutableStateOf(initialPlayerName)
     var levelStars by mutableStateOf(initialLevelStars)
+    var completedLevels by mutableIntStateOf(0)
     var currentLevel by mutableIntStateOf(initialCurrentLevel)
     var coin by mutableIntStateOf(initialCoin)
     var lives by mutableIntStateOf(initialLives)
@@ -143,6 +155,7 @@ class MapScreenState(
 }
 
 interface MapScreenActions {
+    suspend fun getLevelStars(first: Int, last: Int): Map<Int, Int> = emptyMap()
     fun canResetTestProgress(): Boolean = false
     fun onResetTestProgress() {}
     fun getMusicEnabled(): Boolean
@@ -156,7 +169,7 @@ interface MapScreenActions {
     fun onDialogDismiss()
     fun onWheelSpinSound()
     fun onPlayWinSound()
-    fun getLevelDialogData(level: Int): LevelDialogData?
+    suspend fun getLevelDialogData(level: Int): LevelDialogData?
     fun isWheelReady(): Boolean
     fun onMarkWheelUsed()
     fun onWheelSpinReward(degreeMod360: Int): Int // returns drawableResId of prize
@@ -209,21 +222,31 @@ fun MapScreen(
     onBackActionReady: ((() -> Unit) -> Unit)? = null
 ) {
     val dimens = MonkeyPopTheme.dimens
+    val context = LocalContext.current
+    val debugLevels = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+    var showLevelJump by remember { mutableStateOf(false) }
+    var jumpText by remember { mutableStateOf("") }
     var musicEnabled by remember { mutableStateOf(actions.getMusicEnabled()) }
     var soundEnabled by remember { mutableStateOf(actions.getSoundEnabled()) }
     var hintEnabled by remember { mutableStateOf(actions.getHintEnabled()) }
 
+    val scope = rememberCoroutineScope()
+    var dialogRequest by remember { mutableStateOf<Job?>(null) }
     val openLevelDialog: (Int) -> Unit = { level ->
         if (level in 1..MAP_TOTAL_LEVELS) {
-            actions.getLevelDialogData(level)?.let {
-                state.levelDialog = it
-                actions.onDialogShow()
+            dialogRequest?.cancel()
+            dialogRequest = scope.launch {
+                actions.getLevelDialogData(level)?.let {
+                    state.levelDialog = it
+                    actions.onDialogShow()
+                }
             }
         }
     }
 
     val handleBack: () -> Unit = {
         when {
+            showLevelJump -> showLevelJump = false
             state.resettingTestProgress -> Unit
             state.showError -> { state.showError = false; actions.onDialogDismiss() }
             state.newBoosterRes != null -> { state.newBoosterRes = null; actions.onDialogDismiss() }
@@ -247,8 +270,12 @@ fun MapScreen(
     }
 
     val unlockedPage = (state.currentLevel.coerceIn(1, MAP_TOTAL_LEVELS) - 1) / levelsPerPage
+    val maxPage = if (debugLevels) (MAP_TOTAL_LEVELS - 1) / levelsPerPage else unlockedPage
     var page by remember(unlockedPage) { mutableIntStateOf(unlockedPage) }
     val firstLevel = page * levelsPerPage + 1
+    LaunchedEffect(firstLevel, state.currentLevel, state.completedLevels) {
+        state.levelStars = actions.getLevelStars(firstLevel, firstLevel + levelsPerPage - 1)
+    }
 
     // Match original 1200ms auto-prompt: Daily Wheel if ready, else current level dialog
     LaunchedEffect(Unit) {
@@ -257,10 +284,10 @@ fun MapScreen(
         if (!anyOpen && page == unlockedPage) {
             if (actions.isWheelReady()) {
                 state.wheelReady = true
-                state.wheelOpenLevelAfterPrize = state.levelStars.size < MAP_TOTAL_LEVELS
+                state.wheelOpenLevelAfterPrize = state.currentLevel < MAP_TOTAL_LEVELS
                 state.showWheel = true
                 actions.onDialogShow()
-            } else if (state.levelStars.size < MAP_TOTAL_LEVELS) {
+            } else if (state.currentLevel < MAP_TOTAL_LEVELS) {
                 openLevelDialog(state.currentLevel)
             }
         }
@@ -296,28 +323,28 @@ fun MapScreen(
                     centers.forEachIndexed { index, (x, y) ->
                         val level = firstLevel + index
                         if (level > MAP_TOTAL_LEVELS) return@forEachIndexed
-                        val stars = state.levelStars.getOrElse(level - 1) { 0 }
+                        val stars = state.levelStars[level] ?: 0
                         val current = level == state.currentLevel
                         val selectLevel = {
                             actions.onButtonClick()
                             openLevelDialog(level)
                         }
                         if (current) {
-                            val marker = button * 0.68f
+                            val marker = button * 0.92f
                             CurrentLevelMonkey(
                                 level = level,
                                 onClick = selectLevel,
                                 modifier = Modifier.absoluteOffset {
                                     IntOffset(
-                                        (widthPx * (x / 941f) - marker.toPx() / 2).roundToInt(),
-                                        (heightPx * (y / 1672f) - button.toPx() * 0.42f - marker.toPx() * 0.88f).roundToInt()
+                                        (widthPx * (x / 941f) - anchorX + (target.toPx() - marker.toPx()) / 2).roundToInt(),
+                                        (heightPx * (y / 1672f) - anchorY - marker.toPx() * 0.78f).roundToInt()
                                     )
                                 }.size(marker)
                             )
                         }
                         MapLevelButton(
                             level = level,
-                            unlocked = level <= state.currentLevel,
+                            unlocked = debugLevels || level <= state.currentLevel,
                             stars = stars,
                             btnSize = button,
                             touchBoxSize = target,
@@ -336,10 +363,11 @@ fun MapScreen(
                 MapPageSelector(
                     firstLevel = firstLevel,
                     canGoBack = page > 0,
-                    canGoForward = page < unlockedPage,
+                    canGoForward = page < maxPage,
+                    onJump = if (debugLevels) ({ showLevelJump = true }) else null,
                     onStep = { step ->
                         actions.onButtonClick()
-                        page = (page + step).coerceIn(0, unlockedPage)
+                        page = (page + step).coerceIn(0, maxPage)
                     },
                     modifier = Modifier.align(Alignment.BottomCenter)
                         .padding(horizontal = dimens.button.wheel + dimens.spacing.sm * 2,
@@ -442,6 +470,35 @@ fun MapScreen(
             }
         }
 
+        if (debugLevels && showLevelJump) {
+            val levelNumber = jumpText.toIntOrNull()?.takeIf { it in 1..MAP_TOTAL_LEVELS }
+            AlertDialog(
+                onDismissRequest = { showLevelJump = false },
+                title = { Text("Go to level") },
+                text = {
+                    OutlinedTextField(
+                        value = jumpText,
+                        onValueChange = { jumpText = it.filter(Char::isDigit).take(10) },
+                        label = { Text("Level number") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = levelNumber != null,
+                        onClick = {
+                            levelNumber?.let { page = (it - 1) / levelsPerPage }
+                            showLevelJump = false
+                        }
+                    ) { Text("Go") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showLevelJump = false }) { Text("Cancel") }
+                }
+            )
+        }
+
         // Dialog overlays
         LevelDialogOverlay(
             visible = state.levelDialog != null,
@@ -514,7 +571,7 @@ fun MapScreen(
                 state.newBoosterRes = null
                 state.showLevelAfterNewBooster = false
                 actions.onDialogDismiss()
-                if (showLvl && state.levelStars.size < MAP_TOTAL_LEVELS) {
+                if (showLvl && state.currentLevel < MAP_TOTAL_LEVELS) {
                     openLevelDialog(state.currentLevel)
                 }
             }
@@ -604,7 +661,7 @@ fun MapScreen(
         PlayerNameDialogOverlay(
             visible = state.showPlayerName,
             playerName = state.playerName,
-            completedLevels = state.levelStars.count { it > 0 },
+            completedLevels = state.completedLevels,
             currentLevel = state.currentLevel,
             totalLevels = MAP_TOTAL_LEVELS,
             allowTestReset = actions.canResetTestProgress(),
@@ -678,18 +735,25 @@ private fun MapStateBar(
                     painter = painterResource(id = R.drawable.coin),
                     contentDescription = "Banana balance",
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(fieldHeight)
-                )
-                Text(
-                    text = coin.toString(),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = White,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
                     modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(end = dimens.spacing.sm)
+                        .align(Alignment.CenterStart)
+                        .offset(x = -fieldHeight * 0.18f)
+                        .size(fieldHeight * 0.92f)
                 )
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(start = fieldHeight * 0.34f, end = dimens.spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = compactCount(coin),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = JunglePalette.TextDark,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -700,6 +764,7 @@ private fun MapPageSelector(
     firstLevel: Int,
     canGoBack: Boolean,
     canGoForward: Boolean,
+    onJump: (() -> Unit)?,
     onStep: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -716,7 +781,7 @@ private fun MapPageSelector(
             fillColor = style.textColor,
             outlineColor = style.textOutline,
             outlineWidthDp = 1.5.dp,
-            modifier = Modifier.padding(bottom = 3.dp)
+            modifier = Modifier.padding(bottom = 3.dp).then(if (onJump != null) Modifier.clickable(onClick = onJump) else Modifier)
         )
         if (canGoBack) {
             MapPageArrow(false, Modifier.align(androidx.compose.ui.AbsoluteAlignment.CenterLeft)) { onStep(-1) }
@@ -813,11 +878,29 @@ private fun MapLevelButton(
                 modifier = Modifier.fillMaxSize()
             )
             if (level > 0) {
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val number = level.toString()
+                val splitAt = (number.length + 1) / 2
+                val twoLines = number.length >= 6
+                val label = if (twoLines) number.substring(0, splitAt) + "\n" + number.substring(splitAt) else number
+                val digitScale = when (if (twoLines) splitAt else number.length) {
+                    1, 2 -> 0.44f
+                    3 -> 0.32f
+                    4 -> 0.25f
+                    else -> 0.20f
+                }
+                val faceFontSize = with(density) { (btnSize * digitScale).toSp() }
+                val fontSize = minOf(MaterialTheme.typography.titleLarge.fontSize.value, faceFontSize.value).sp
                 Text(
-                    text = level.toString(),
+                    text = label,
                     style = MaterialTheme.typography.titleLarge,
+                    fontSize = fontSize,
+                    lineHeight = fontSize * 0.95f,
                     color = if (unlocked) Brown else White,
                     fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    maxLines = if (twoLines) 2 else 1,
+                    softWrap = false,
                     modifier = Modifier.offset(y = btnSize * LEVEL_FACE_CENTER_Y_OFFSET)
                 )
             }
@@ -843,8 +926,35 @@ private fun MapLevelButton(
     }
 }
 
+@Preview(name = "Level tile numbers", widthDp = 320, heightDp = 210)
+@Composable
+private fun LevelTileNumbersPreview() {
+    MonkeyPopTheme {
+        Column(
+            modifier = Modifier.background(Color(0xFF70A83D)).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(listOf(1, 2, 3, 99), listOf(999, 1999, 9999, 99999), listOf(999999, 1000000)).forEach { levels ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    levels.forEach { level ->
+                        MapLevelButton(
+                            level = level,
+                            unlocked = true,
+                            stars = 0,
+                            btnSize = 60.dp,
+                            touchBoxSize = 64.dp,
+                            starWidth = 48.dp,
+                            onClick = {}
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 private fun createPreviewMapState() = MapScreenState(
-    initialLevelStars = listOf(3, 2, 3, 1, 2),
+    initialLevelStars = mapOf(1 to 3, 2 to 2, 3 to 3, 4 to 1, 5 to 2),
     initialCurrentLevel = 6,
     initialCoin = 1250,
     initialLives = 4,
@@ -867,7 +977,7 @@ private val PreviewMapActions = object : MapScreenActions {
     override fun onDialogDismiss() {}
     override fun onWheelSpinSound() {}
     override fun onPlayWinSound() {}
-    override fun getLevelDialogData(level: Int): LevelDialogData? = null
+    override suspend fun getLevelDialogData(level: Int): LevelDialogData? = null
     override fun isWheelReady() = true
     override fun onMarkWheelUsed() {}
     override fun onWheelSpinReward(degreeMod360: Int) = 0

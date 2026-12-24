@@ -37,6 +37,7 @@ data class UserProfileEntity(
     val currentLevel: Int = STARTING_LEVEL,
     val levelStarsJson: String = "{}",
     val highScoresJson: String = "{}",
+    val completedLevels: Int = 0,
     val totalStars: Int = 0,
     val totalScore: Long = 0L,
 
@@ -53,12 +54,12 @@ data class UserProfileEntity(
 ) {
     companion object {
         const val SINGLETON_ID = 1
-        const val CURRENT_SCHEMA_VERSION = 1
+        const val CURRENT_SCHEMA_VERSION = 2
         const val DEFAULT_PLAYER_NAME = "Player"
         const val MAX_PLAYER_NAME_LENGTH = 8
         const val INITIAL_COINS = 50
         const val STARTING_LEVEL = 1
-        const val TOTAL_LEVELS = 150
+        const val TOTAL_LEVELS = Int.MAX_VALUE - 10
         const val STARTING_COLOR_BALLS = 0
         const val STARTING_FIREBALLS = 0
         const val STARTING_BOMBS = 0
@@ -75,6 +76,7 @@ data class UserProfileEntity(
         const val WHEEL_SMALL_COIN_REWARD = 50
         const val WHEEL_LARGE_COIN_REWARD = 150
 
+        const val LEVEL_WIN_REWARD = 2
         const val EXTRA_MOVES_PRICE = 50
         const val EXTRA_MOVES_COUNT = 5
         const val COLOR_BALL_PRICE = 50
