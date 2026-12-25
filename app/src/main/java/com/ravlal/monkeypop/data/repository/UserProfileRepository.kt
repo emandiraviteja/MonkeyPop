@@ -14,12 +14,30 @@ import java.util.concurrent.TimeUnit
 import com.ravlal.monkeypop.data.local.PackedProgress
 import com.ravlal.monkeypop.data.local.LevelProgress
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.ravlal.monkeypop.data.local.LegacyDataMigrator
 import com.ravlal.monkeypop.data.local.MonkeyPopDatabase
+import com.ravlal.monkeypop.data.local.OfflineAnalytics
+import com.ravlal.monkeypop.data.local.ActiveGameCheckpoint
 import com.ravlal.monkeypop.data.local.UserProfileDao
 import com.ravlal.monkeypop.data.local.UserProfileEntity
 import com.ravlal.monkeypop.data.security.SecureKeyStoreManager
+import com.ravlal.monkeypop.data.local.EconomyTransaction
+import com.ravlal.monkeypop.data.local.STATUS_PENDING
+import java.util.UUID
+
+data class LevelResultReceipt(
+    val saved: Boolean,
+    val coinReward: Int = 0,
+    val firstClear: Boolean = false,
+    val milestoneReached: Boolean = false
+)
+
+enum class RecoveryPurchaseOutcome { PURCHASED, INSUFFICIENT_COINS, RETRYABLE_FAILURE }
 
 /**
  * Single source of truth for all player data backed by the encrypted Room `user_profile` table.
@@ -34,6 +52,7 @@ class UserProfileRepository private constructor(context: Context) {
         Thread(runnable, "MonkeyPop-SecureDB")
     }
     private val lock = Any()
+    private val economyWorkScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var db: MonkeyPopDatabase
     private lateinit var dao: UserProfileDao
 
@@ -51,6 +70,75 @@ class UserProfileRepository private constructor(context: Context) {
     val snapshot: UserProfileEntity
         get() = _profileFlow.value
 
+    /** Enqueue on the repository-owned worker so Activity recreation cannot cancel the write. */
+    fun recordOfflineAttemptStarted() {
+        ioExecutor.submit {
+            try { db.offlineAnalyticsDao().incrementStarted() }
+            catch (error: Exception) { Log.e(TAG, "Unable to save local attempt counter", error) }
+        }
+    }
+
+    /** One atomic aggregate write per completed attempt; never sent to a service. */
+    fun recordOfflineAttemptFinished(
+        won: Boolean,
+        shots: Long,
+        successfulShots: Long,
+        bubblesPopped: Long
+    ) {
+        val safeShots = shots.coerceAtLeast(0)
+        ioExecutor.submit {
+            try {
+                db.offlineAnalyticsDao().addFinished(
+                    wins = if (won) 1 else 0,
+                    losses = if (won) 0 else 1,
+                    shots = safeShots,
+                    successfulShots = successfulShots.coerceIn(0, safeShots),
+                    bubblesPopped = bubblesPopped.coerceAtLeast(0)
+                )
+            } catch (error: Exception) {
+                Log.e(TAG, "Unable to save local attempt result", error)
+            }
+        }
+    }
+
+    suspend fun getOfflineAnalytics(): OfflineAnalytics? = withContext(Dispatchers.IO) {
+        ioExecutor.submit<OfflineAnalytics?> { db.offlineAnalyticsDao().get() }.get()
+    }
+
+    suspend fun saveActiveGameCheckpoint(level: Int, payload: String): Boolean = withContext(Dispatchers.IO) {
+        if (level !in 1..UserProfileEntity.TOTAL_LEVELS || payload.isBlank() || payload.length > 256_000) {
+            return@withContext false
+        }
+        try {
+            ioExecutor.submit {
+                db.activeGameCheckpointDao().put(
+                    ActiveGameCheckpoint(level = level, formatVersion = ActiveGameCheckpoint.CURRENT_FORMAT,
+                        payload = payload, savedAtMillis = System.currentTimeMillis())
+                )
+            }.get()
+            true
+        } catch (error: Exception) {
+            Log.e(TAG, "Unable to persist active-game checkpoint", error)
+            false
+        }
+    }
+
+    suspend fun getActiveGameCheckpoint(): ActiveGameCheckpoint? = withContext(Dispatchers.IO) {
+        try {
+            ioExecutor.submit<ActiveGameCheckpoint?> { db.activeGameCheckpointDao().get() }.get()
+                ?.takeIf { it.formatVersion == ActiveGameCheckpoint.CURRENT_FORMAT &&
+                    it.level in 1..UserProfileEntity.TOTAL_LEVELS && it.payload.length <= 256_000 }
+        } catch (error: Exception) {
+            Log.e(TAG, "Unable to read active-game checkpoint", error)
+            null
+        }
+    }
+
+    suspend fun clearActiveGameCheckpoint() = withContext(Dispatchers.IO) {
+        runCatching { ioExecutor.submit { db.activeGameCheckpointDao().clear() }.get() }
+            .onFailure { Log.e(TAG, "Unable to clear active-game checkpoint", it) }
+    }
+
     val currentLevel: Int
         get() = snapshot.currentLevel.coerceIn(
             UserProfileEntity.STARTING_LEVEL,
@@ -66,7 +154,8 @@ class UserProfileRepository private constructor(context: Context) {
             dao = db.userProfileDao()
             // Blocking initial load on the IO thread ensures migration finishes cleanly before first frame.
             val loaded: Future<UserProfileEntity> = ioExecutor.submit<UserProfileEntity> {
-                loadOrMigrateProfile()
+                val profile = loadOrMigrateProfile()
+                EconomyTransactionRoomWriter(db).refundInterruptedRecoveryPurchases() ?: profile
             }
             loaded.get()
         } catch (e: Exception) {
@@ -134,6 +223,11 @@ class UserProfileRepository private constructor(context: Context) {
             livesMillisLeft = profile.livesMillisLeft.coerceIn(0L, UserProfileEntity.LIVES_RECHARGE_INTERVAL_MS),
             livesEndTime = profile.livesEndTime.coerceAtLeast(0L),
             wheelLastSpinTime = profile.wheelLastSpinTime.coerceAtLeast(0L),
+            dailyCycle = profile.dailyCycle.coerceAtLeast(1),
+            dailyStartDay = profile.dailyStartDay.coerceAtLeast(0L),
+            dailyClaimedMask = profile.dailyClaimedMask and DailyLoginPolicy.FULL_MASK,
+            dailyRecoveriesUsed = profile.dailyRecoveriesUsed.coerceIn(0, DailyLoginPolicy.MAX_RECOVERIES_PER_CYCLE),
+            dailyLastSeenDay = profile.dailyLastSeenDay.coerceAtLeast(0L),
             currentLevel = next,
             completedLevels = profile.completedLevels.coerceAtLeast(0),
             totalStars = profile.totalStars.coerceAtLeast(0),
@@ -197,6 +291,18 @@ class UserProfileRepository private constructor(context: Context) {
                         val complete = normalized.copy(completedLevels = count)
                         val signedComplete = complete.copy(integrityHash = SecureKeyStoreManager.computeIntegrityHash(complete))
                         dao.upsertProfile(signedComplete)
+                        val coinDelta = complete.coins.toLong() - snapshot.coins.toLong()
+                        db.economyTransactionDao().insertIfAbsent(
+                            EconomyTransaction(
+                                transactionId = "cloud-restore:${UUID.randomUUID()}",
+                                operation = "cloud-restore",
+                                item = Item.COIN,
+                                coinsDelta = coinDelta.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt(),
+                                itemDelta = coinDelta.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt(),
+                                coinsAfter = complete.coins,
+                                itemAfter = complete.coins
+                            )
+                        )
                     }
                     normalized.copy(completedLevels = count).let {
                         it.copy(integrityHash = SecureKeyStoreManager.computeIntegrityHash(it))
@@ -237,8 +343,9 @@ class UserProfileRepository private constructor(context: Context) {
     }
 
     fun updateItemNum(name: String, num: Int) {
+        if (name !in setOf(Item.COIN, Item.COLOR_BALL, Item.FIREBALL, Item.BOMB)) return
         val safe = num.coerceAtLeast(0)
-        update { p ->
+        updateEconomy(name, "set", UUID.randomUUID().toString()) { p ->
             when (name) {
                 Item.COIN -> p.copy(coins = safe)
                 Item.COLOR_BALL -> p.copy(colorBalls = safe)
@@ -250,47 +357,253 @@ class UserProfileRepository private constructor(context: Context) {
     }
 
     fun addItem(name: String, delta: Int) {
-        update { p ->
-            fun addSafely(current: Int): Int =
-                (current.toLong() + delta).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
-            when (name) {
-                Item.COIN -> p.copy(coins = addSafely(p.coins))
-                Item.COLOR_BALL -> p.copy(colorBalls = addSafely(p.colorBalls))
-                Item.FIREBALL -> p.copy(fireballs = addSafely(p.fireballs))
-                Item.BOMB -> p.copy(bombs = addSafely(p.bombs))
-                else -> p
-            }
+        if (name !in setOf(Item.COIN, Item.COLOR_BALL, Item.FIREBALL, Item.BOMB)) return
+        updateEconomy(name, if (delta >= 0) "grant" else "consume", UUID.randomUUID().toString()) {
+            EconomyPolicy.add(it, name, delta)
         }
     }
 
     fun spendCoins(amount: Int): Boolean {
         if (amount < 0) return false
         synchronized(lock) {
-            if (_profileFlow.value.coins < amount) return false
-            update { p -> p.copy(coins = p.coins - amount) }
+            val next = EconomyPolicy.spend(_profileFlow.value, amount) ?: return false
+            updateEconomy(Item.COIN, "spend", UUID.randomUUID().toString()) { next }
             return true
         }
     }
 
     /** Atomically charges a shop price and grants one item in the same profile write. */
     fun purchaseItem(name: String, price: Int): Boolean {
-        if (price < 0 || name !in setOf(Item.COLOR_BALL, Item.FIREBALL, Item.BOMB)) return false
         synchronized(lock) {
-            val current = _profileFlow.value
-            if (current.coins < price) return false
-            update { p ->
-                val nextCount = { count: Int ->
-                    (count.toLong() + 1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                }
-                when (name) {
-                    Item.COLOR_BALL -> p.copy(coins = p.coins - price, colorBalls = nextCount(p.colorBalls))
-                    Item.FIREBALL -> p.copy(coins = p.coins - price, fireballs = nextCount(p.fireballs))
-                    Item.BOMB -> p.copy(coins = p.coins - price, bombs = nextCount(p.bombs))
-                    else -> p
-                }
-            }
+            val next = EconomyPolicy.purchase(_profileFlow.value, name, price) ?: return false
+            updateEconomy(name, "purchase", UUID.randomUUID().toString()) { next }
             return true
         }
+    }
+
+    /** Apply a shop purchase only after the wallet and receipt are committed to Room. */
+    suspend fun purchaseItemDurably(name: String, price: Int, transactionId: String): Boolean =
+        commitItemTransaction(name, "purchase", transactionId, duplicateMatches = {
+            it.status == com.ravlal.monkeypop.data.local.STATUS_COMMITTED &&
+                it.coinsDelta == -price && it.itemDelta == 1
+        }) { profile ->
+            EconomyPolicy.purchase(profile, name, price)
+        }
+
+    /** Persist ad, wheel, or booster grants before the UI reports them as received. */
+    suspend fun addItemDurably(
+        name: String,
+        delta: Int,
+        transactionId: String,
+        operation: String = if (delta >= 0) "grant" else "consume",
+        wheelTimeMillis: Long? = null
+    ): Boolean = commitItemTransaction(
+        name,
+        operation,
+        transactionId,
+        duplicateMatches = { receipt ->
+            receipt.status == com.ravlal.monkeypop.data.local.STATUS_COMMITTED &&
+                receipt.itemDelta == delta &&
+                receipt.coinsDelta == if (name == Item.COIN) delta else 0
+        }
+    ) { profile ->
+        if (name !in setOf(Item.COIN, Item.COLOR_BALL, Item.FIREBALL, Item.BOMB)) return@commitItemTransaction null
+        EconomyPolicy.add(profile, name, delta).let { updated ->
+            if (wheelTimeMillis == null) updated
+            else updated.copy(wheelLastSpinTime = wheelTimeMillis.coerceAtLeast(0L))
+        }
+    }
+
+    /** Runs verified reward persistence independently of Activity recreation. */
+    fun enqueueDurableItemTransaction(
+        name: String,
+        delta: Int,
+        transactionId: String,
+        operation: String,
+        wheelTimeMillis: Long? = null,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        economyWorkScope.launch {
+            var committed = false
+            repeat(3) { attempt ->
+                if (!committed) {
+                    committed = addItemDurably(name, delta, transactionId, operation, wheelTimeMillis)
+                    if (!committed && attempt < 2) delay(250L * (attempt + 1))
+                }
+            }
+            withContext(Dispatchers.Main.immediate) { onComplete(committed) }
+        }
+    }
+
+    /** Persist coin recovery before granting extra moves or time in the active attempt. */
+    suspend fun beginRecoveryPurchase(amount: Int, transactionId: String): RecoveryPurchaseOutcome =
+        withContext(Dispatchers.IO) {
+            if (amount <= 0 || transactionId.isBlank()) return@withContext RecoveryPurchaseOutcome.RETRYABLE_FAILURE
+            synchronized(lock) {
+                try {
+                    val existing = ioExecutor.submit<Pair<EconomyTransaction?, UserProfileEntity?>> {
+                        db.economyTransactionDao().get(transactionId) to dao.getProfile()
+                    }.get()
+                    existing.first?.let { prior ->
+                        val samePendingPurchase = prior.operation == "recovery-spend" && prior.item == Item.COIN &&
+                            prior.status == STATUS_PENDING && prior.coinsDelta == -amount && prior.itemDelta == -amount
+                        if (samePendingPurchase) existing.second?.let { _profileFlow.value = it }
+                        return@synchronized if (samePendingPurchase) RecoveryPurchaseOutcome.PURCHASED
+                        else RecoveryPurchaseOutcome.RETRYABLE_FAILURE
+                    }
+                    val before = snapshot
+                    val after = EconomyPolicy.spend(before, amount)
+                        ?: return@synchronized RecoveryPurchaseOutcome.INSUFFICIENT_COINS
+                    val receipt = EconomyTransaction(
+                        transactionId = transactionId,
+                        operation = "recovery-spend",
+                        item = Item.COIN,
+                        coinsDelta = after.coins - before.coins,
+                        itemDelta = after.coins - before.coins,
+                        coinsAfter = after.coins,
+                        itemAfter = after.coins,
+                        status = STATUS_PENDING
+                    )
+                    val result = ioExecutor.submit<EconomyTransactionRoomWriter.Result> {
+                        EconomyTransactionRoomWriter(db).apply(after, receipt)
+                    }.get()
+                    if (result.status == EconomyTransactionRoomWriter.Status.APPLIED ||
+                        result.status == EconomyTransactionRoomWriter.Status.DUPLICATE) {
+                        result.persistedProfile?.let { _profileFlow.value = it }
+                        RecoveryPurchaseOutcome.PURCHASED
+                    } else RecoveryPurchaseOutcome.RETRYABLE_FAILURE
+                } catch (error: Exception) {
+                    Log.e(TAG, "Unable to commit recovery purchase", error)
+                    try {
+                        ioExecutor.submit<UserProfileEntity?> { dao.getProfile() }.get()?.let { _profileFlow.value = it }
+                    } catch (refreshError: Exception) {
+                        Log.e(TAG, "Unable to refresh profile after recovery transaction", refreshError)
+                    }
+                    RecoveryPurchaseOutcome.RETRYABLE_FAILURE
+                }
+            }
+        }
+
+    /** Keep the recovery receipt refundable until the player actually uses the granted shot/time. */
+    suspend fun settleRecoveryPurchase(transactionId: String): Boolean = withContext(Dispatchers.IO) {
+        if (transactionId.isBlank()) return@withContext false
+        synchronized(lock) {
+            try {
+                val result = ioExecutor.submit<EconomyTransactionRoomWriter.Result> {
+                    EconomyTransactionRoomWriter(db).settleRecoveryPurchase(transactionId)
+                }.get()
+                result.status == EconomyTransactionRoomWriter.Status.SETTLED
+            } catch (error: Exception) {
+                Log.e(TAG, "Unable to settle recovery purchase", error)
+                false
+            }
+        }
+    }
+
+    /** Refunds unconsumed recovery offers after a new activity/process starts. */
+    suspend fun recoverInterruptedRecoveryPurchases() = withContext(Dispatchers.IO) {
+        synchronized(lock) {
+            try {
+                val profile = ioExecutor.submit<UserProfileEntity?> {
+                    EconomyTransactionRoomWriter(db).refundInterruptedRecoveryPurchases()
+                }.get()
+                profile?.let { _profileFlow.value = it }
+            } catch (error: Exception) {
+                Log.e(TAG, "Unable to recover interrupted coin offer", error)
+            }
+        }
+    }
+
+    private suspend fun commitItemTransaction(
+        item: String,
+        operation: String,
+        transactionId: String,
+        receiptStatus: String = com.ravlal.monkeypop.data.local.STATUS_COMMITTED,
+        duplicateMatches: (EconomyTransaction) -> Boolean = { it.status == receiptStatus },
+        transform: (UserProfileEntity) -> UserProfileEntity?
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (transactionId.isBlank()) return@withContext false
+        synchronized(lock) {
+            try {
+                val existing = ioExecutor.submit<Pair<EconomyTransaction?, UserProfileEntity?>> {
+                    db.economyTransactionDao().get(transactionId) to dao.getProfile()
+                }.get()
+                val prior = existing.first
+                if (prior != null) {
+                    val sameIntent = prior.operation == operation && prior.item == item && duplicateMatches(prior)
+                    if (sameIntent) existing.second?.let { _profileFlow.value = it }
+                    return@synchronized sameIntent
+                }
+            } catch (error: Exception) {
+                Log.e(TAG, "Unable to check economy transaction receipt", error)
+                return@synchronized false
+            }
+            val before = snapshot
+            val after = transform(before) ?: return@synchronized false
+            val receipt = EconomyTransaction(
+                transactionId = transactionId,
+                operation = operation,
+                item = item,
+                coinsDelta = after.coins - before.coins,
+                itemDelta = itemCount(after, item) - itemCount(before, item),
+                coinsAfter = after.coins,
+                itemAfter = itemCount(after, item),
+                status = receiptStatus
+            )
+            try {
+                val result = ioExecutor.submit<EconomyTransactionRoomWriter.Result> {
+                    EconomyTransactionRoomWriter(db).apply(after, receipt)
+                }.get()
+                if (result.status == EconomyTransactionRoomWriter.Status.APPLIED ||
+                    result.status == EconomyTransactionRoomWriter.Status.DUPLICATE) {
+                    result.persistedProfile?.let { _profileFlow.value = it }
+                    true
+                } else false
+            } catch (error: Exception) {
+                Log.e(TAG, "Durable economy transaction failed", error)
+                false
+            }
+        }
+    }
+
+    /** Publish optimistically, then persist wallet and receipt atomically on the serial DB queue. */
+    private fun updateEconomy(
+        item: String,
+        operation: String,
+        transactionId: String,
+        transform: (UserProfileEntity) -> UserProfileEntity
+    ): UserProfileEntity {
+        synchronized(lock) {
+            val before = _profileFlow.value
+            val after = transform(before).copy(updatedAt = System.currentTimeMillis(), integrityHash = "")
+            _profileFlow.value = after
+            val receipt = EconomyTransaction(
+                transactionId = transactionId,
+                operation = operation,
+                item = item,
+                coinsDelta = after.coins - before.coins,
+                itemDelta = itemCount(after, item) - itemCount(before, item),
+                coinsAfter = after.coins,
+                itemAfter = itemCount(after, item)
+            )
+            ioExecutor.execute {
+                try {
+                    if (::db.isInitialized) EconomyTransactionRoomWriter(db).apply(after, receipt)
+                    else Log.e(TAG, "Economy transaction was not persisted: profile storage unavailable")
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to persist economy transaction", e)
+                }
+            }
+            return after
+        }
+    }
+
+    private fun itemCount(profile: UserProfileEntity, item: String): Int = when (item) {
+        Item.COIN -> profile.coins
+        Item.COLOR_BALL -> profile.colorBalls
+        Item.FIREBALL -> profile.fireballs
+        Item.BOMB -> profile.bombs
+        else -> 0
     }
 
     // -------------------------------------------------------------------------
@@ -311,45 +624,31 @@ class UserProfileRepository private constructor(context: Context) {
     }
 
     /** Serialize the result and wallet change in one database transaction. */
-    suspend fun recordLevelResult(level: Int, stars: Int, score: Int): Int =
+    suspend fun recordLevelResult(level: Int, stars: Int, score: Int): LevelResultReceipt =
         withContext(Dispatchers.IO) {
-            if (level !in 1..UserProfileEntity.TOTAL_LEVELS) return@withContext 0
+            if (level !in 1..UserProfileEntity.TOTAL_LEVELS) return@withContext LevelResultReceipt(saved = true)
             // Debug map access must not advance or overwrite the real profile.
             if (appContext.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 &&
-                level > currentLevel) return@withContext 0
+                level > currentLevel) return@withContext LevelResultReceipt(saved = true)
             synchronized(lock) {
                 val before = snapshot
                 val result = try {
-                    ioExecutor.submit<Pair<UserProfileEntity, Int>> {
-                        var signed = before
-                        var reward = 0
-                        db.runInTransaction {
-                            val progress = db.levelProgressDao()
-                            val previous = progress.get(level)
-                            val newStars = maxOf(previous?.stars ?: 0, stars.coerceIn(0, 3))
-                            val newScore = maxOf(previous?.score ?: 0, score.coerceAtLeast(0))
-                            reward = if (previous == null) com.ravlal.monkeypop.data.local.UserProfileEntity.LEVEL_WIN_REWARD else 0
-                            progress.put(LevelProgress(level, newStars, newScore))
-                            val increase = (newScore - (previous?.score ?: 0)).toLong()
-                            val updated = before.copy(
-                                updatedAt = System.currentTimeMillis(),
-                                coins = (before.coins.toLong() + reward).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-                                currentLevel = maxOf(before.currentLevel, (level.toLong() + 1).coerceAtMost(UserProfileEntity.TOTAL_LEVELS.toLong()).toInt()),
-                                completedLevels = if (previous == null) (before.completedLevels.toLong() + 1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() else before.completedLevels,
-                                totalStars = (before.totalStars.toLong() + newStars - (previous?.stars ?: 0)).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
-                                totalScore = if (before.totalScore > Long.MAX_VALUE - increase) Long.MAX_VALUE else before.totalScore + increase
-                            )
-                            signed = updated.copy(integrityHash = SecureKeyStoreManager.computeIntegrityHash(updated))
-                            dao.upsertProfile(signed)
-                        }
-                        signed to reward
+                    ioExecutor.submit<Pair<UserProfileEntity, LevelResultUpdate>> {
+                        val update = LevelResultRoomWriter(db, dao).record(before, level, stars, score)
+                        val signed = dao.getProfile() ?: update.profile
+                        signed to update
                     }.get()
                 } catch (error: Exception) {
                     Log.e(TAG, "Unable to save level result", error)
-                    return@synchronized -1
+                    return@synchronized LevelResultReceipt(saved = false)
                 }
                 _profileFlow.value = result.first
-                result.second
+                LevelResultReceipt(
+                    saved = true,
+                    coinReward = result.second.coinReward,
+                    firstClear = result.second.firstClear,
+                    milestoneReached = result.second.milestoneReached
+                )
             }
         }
 
@@ -389,6 +688,38 @@ class UserProfileRepository private constructor(context: Context) {
 
     fun setWheelLastSpinTime(timeMillis: Long) {
         update { p -> p.copy(wheelLastSpinTime = timeMillis.coerceAtLeast(0L)) }
+    }
+
+    fun getDailyLoginStatus(nowMillis: Long = System.currentTimeMillis()): DailyLoginStatus =
+        DailyLoginPolicy.evaluate(snapshot, nowMillis)
+
+    /** Atomically claims today's reward (1x or 2x via ad) or recovers 1 missed day (via ad). */
+    suspend fun claimDailyLoginDurably(
+        dayIndex: Int,
+        multiplier: Int,
+        isRecovery: Boolean,
+        transactionId: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        val status = DailyLoginPolicy.evaluate(snapshot, nowMillis)
+        val reward = status.entries.getOrNull(dayIndex)?.reward ?: return false
+        val primaryDelta = (reward.amount.toLong() * multiplier).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val operation = when {
+            isRecovery -> "daily-login-recover"
+            multiplier == 2 -> "daily-login-2x"
+            else -> "daily-login-claim"
+        }
+        return commitItemTransaction(
+            item = reward.item,
+            operation = operation,
+            transactionId = transactionId,
+            duplicateMatches = { receipt ->
+                receipt.status == com.ravlal.monkeypop.data.local.STATUS_COMMITTED &&
+                    receipt.itemDelta == primaryDelta
+            }
+        ) { profile ->
+            DailyLoginPolicy.applyClaim(profile, dayIndex, multiplier, isRecovery, nowMillis)
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -448,8 +779,8 @@ class UserProfileRepository private constructor(context: Context) {
     // Settings & Identity
     // -------------------------------------------------------------------------
     var isHintEnabled: Boolean
-        get() = snapshot.hintEnabled
-        set(value) { update { p -> p.copy(hintEnabled = value) } }
+        get() = false
+        set(_) { update { p -> p.copy(hintEnabled = false) } }
 
     var isMusicEnabled: Boolean
         get() = snapshot.musicEnabled
@@ -458,6 +789,18 @@ class UserProfileRepository private constructor(context: Context) {
     var isSoundEnabled: Boolean
         get() = snapshot.soundEnabled
         set(value) { update { p -> p.copy(soundEnabled = value) } }
+
+    var isHapticsEnabled: Boolean
+        get() = false
+        set(_) { update { p -> p.copy(hapticsEnabled = false) } }
+
+    var isReducedMotionEnabled: Boolean
+        get() = snapshot.reducedMotionEnabled
+        set(value) { update { p -> p.copy(reducedMotionEnabled = value) } }
+
+    var isColorAssistEnabled: Boolean
+        get() = snapshot.colorAssistEnabled
+        set(value) { update { p -> p.copy(colorAssistEnabled = value) } }
 
     var playerName: String
         get() = snapshot.playerName

@@ -33,6 +33,18 @@ data class UserProfileEntity(
     val livesEndTime: Long = 0L,
     val wheelLastSpinTime: Long = 0L,
 
+    // 30-day Daily Login calendar
+    @ColumnInfo(defaultValue = "1")
+    val dailyCycle: Int = 1,
+    @ColumnInfo(defaultValue = "0")
+    val dailyStartDay: Long = 0L,
+    @ColumnInfo(defaultValue = "0")
+    val dailyClaimedMask: Int = 0,
+    @ColumnInfo(defaultValue = "0")
+    val dailyRecoveriesUsed: Int = 0,
+    @ColumnInfo(defaultValue = "0")
+    val dailyLastSeenDay: Long = 0L,
+
     // Levels & progress (JSON-encoded inside the single user row)
     val currentLevel: Int = STARTING_LEVEL,
     val levelStarsJson: String = "{}",
@@ -48,13 +60,19 @@ data class UserProfileEntity(
     val hintEnabled: Boolean = DEFAULT_HINT_ENABLED,
     val musicEnabled: Boolean = DEFAULT_MUSIC_ENABLED,
     val soundEnabled: Boolean = DEFAULT_SOUND_ENABLED,
+    @ColumnInfo(defaultValue = "1")
+    val hapticsEnabled: Boolean = DEFAULT_HAPTICS_ENABLED,
+    @ColumnInfo(defaultValue = "0")
+    val reducedMotionEnabled: Boolean = false,
+    @ColumnInfo(defaultValue = "0")
+    val colorAssistEnabled: Boolean = false,
 
     // Anti-cheat HMAC-SHA256 digest signed with Android Keystore key
     val integrityHash: String = ""
 ) {
     companion object {
         const val SINGLETON_ID = 1
-        const val CURRENT_SCHEMA_VERSION = 2
+        const val CURRENT_SCHEMA_VERSION = 9
         const val DEFAULT_PLAYER_NAME = "Player"
         const val MAX_PLAYER_NAME_LENGTH = 8
         const val INITIAL_COINS = 50
@@ -64,9 +82,10 @@ data class UserProfileEntity(
         const val STARTING_FIREBALLS = 0
         const val STARTING_BOMBS = 0
         const val MAX_LIVES = 5
-        const val DEFAULT_HINT_ENABLED = true
+        const val DEFAULT_HINT_ENABLED = false
         const val DEFAULT_MUSIC_ENABLED = true
         const val DEFAULT_SOUND_ENABLED = true
+        const val DEFAULT_HAPTICS_ENABLED = false
 
         const val LIVES_RECHARGE_INTERVAL_MS = 20L * 60L * 1000L
         const val WHEEL_COOLDOWN_MS = 24L * 60L * 60L * 1000L

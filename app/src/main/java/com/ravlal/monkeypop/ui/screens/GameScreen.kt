@@ -3,7 +3,14 @@ package com.ravlal.monkeypop.ui.screens
 import com.ravlal.monkeypop.game.bubble.BubbleSystem
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -13,33 +20,40 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -47,18 +61,23 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
 import androidx.core.view.doOnLayout
 import com.ravlal.monkeypop.R
 import com.ravlal.monkeypop.ui.components.rememberIsNight
 import com.ravlal.monkeypop.ui.components.BannerAd
 import com.ravlal.monkeypop.ui.state.ActiveBooster
 import com.ravlal.monkeypop.ui.state.GameHudState
+import com.ravlal.monkeypop.ui.compactCount
 import com.ravlal.monkeypop.ui.components.BounceImageButton
 import com.ravlal.monkeypop.ui.components.SampledImage
 import com.ravlal.monkeypop.ui.dialogs.ExtraMoveDialogOverlay
@@ -112,6 +131,19 @@ fun GameScreen(
     val useCenteredBoard = dimens.isTablet || dimens.isLandscape
     val isPreview = LocalInspectionMode.current
     val isNight = rememberIsNight()
+    val view = LocalView.current
+
+    if (!isPreview) {
+        DisposableEffect(view) {
+            val window = (view.context as? android.app.Activity)?.window
+            val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+            val previousLight = controller?.isAppearanceLightStatusBars
+            controller?.isAppearanceLightStatusBars = false
+            onDispose {
+                if (previousLight != null) controller.isAppearanceLightStatusBars = previousLight
+            }
+        }
+    }
 
     BackHandler(enabled = true) {
         when {
@@ -184,10 +216,14 @@ fun GameScreen(
                 )
 
                 // RavLal-GameEngine canvas hosted inside Compose AndroidView in an isolated layer
+                val topCutoutInsets = WindowInsets.statusBars
+                    .union(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                val baseHudBarHeight = (dimens.image.stateBarHeight * 0.70f).coerceIn(44.dp, 52.dp)
+                val hudBarHeight = if (state.balanceLeft >= 0) baseHudBarHeight + 22.dp else baseHudBarHeight
                 val boardModifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(top = dimens.image.stateBarHeight)
+                    .windowInsetsPadding(topCutoutInsets)
+                    .padding(top = hudBarHeight)
                 if (!isPreview) {
                     AndroidView(
                         factory = { context ->
@@ -277,6 +313,7 @@ fun GameScreen(
                 if (state.showStateBar) {
                     GameStateBar(
                         score = state.score,
+                        personalBest = state.personalBest,
                         progress = state.progress,
                         star1 = state.star1Achieved,
                         star2 = state.star2Achieved,
@@ -288,27 +325,31 @@ fun GameScreen(
                         balanceLeft = state.balanceLeft,
                         balanceRight = state.balanceRight,
                         balanceLimit = state.balanceLimit,
+                        keysRemaining = state.keysRemaining,
+                        contentInsets = topCutoutInsets,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.statusBars)
                             .graphicsLayer()
                     )
                 }
 
-                if (state.keysRemaining >= 0 && state.showStateBar) {
-                    Row(
+                val prompt = state.nearMissText ?: state.challengeText
+                if (prompt != null && state.keysRemaining < 0 && state.showStateBar) {
+                    Text(
+                        text = prompt,
+                        color = Brown,
+                        fontFamily = BalooFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = dimens.text.state * 0.68f,
+                        maxLines = 1,
                         modifier = Modifier.align(Alignment.TopCenter)
-                            .windowInsetsPadding(WindowInsets.statusBars)
-                            .padding(top = dimens.image.stateBarHeight + 2.dp)
-                            .clip(CircleShape).background(Color(0xFFFFDF86))
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Image(painterResource(R.drawable.key_icon), "Keys remaining", Modifier.size(22.dp))
-                        Text("${state.keysRemaining}", color = Brown, fontWeight = FontWeight.Bold,
-                            fontSize = dimens.text.state)
-                    }
+                            .windowInsetsPadding(topCutoutInsets)
+                            .padding(top = hudBarHeight + 4.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFFFE4A1))
+                            .padding(horizontal = 9.dp, vertical = 2.dp)
+                    )
                 }
 
                 // Bottom pause + boosters bar
@@ -342,7 +383,14 @@ fun GameScreen(
 
         }
         Spacer(Modifier.height(12.dp))
-        BannerAd(R.string.ad_game_banner, Modifier.windowInsetsPadding(WindowInsets.navigationBars))
+        BannerAd(
+            R.string.ad_game_banner,
+            Modifier.windowInsetsPadding(
+                WindowInsets.navigationBars.union(
+                    WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+                )
+            )
+        )
         }
 
         // Game dialogs
@@ -418,6 +466,7 @@ fun GameScreen(
 @Composable
 private fun GameStateBar(
     score: Int,
+    personalBest: Int = 0,
     progress: Float,
     star1: Boolean,
     star2: Boolean,
@@ -429,221 +478,379 @@ private fun GameStateBar(
     balanceLeft: Int = -1,
     balanceRight: Int = -1,
     balanceLimit: Int = 4,
-    modifier: Modifier = Modifier
+    keysRemaining: Int = -1,
+    modifier: Modifier = Modifier,
+    contentInsets: WindowInsets = WindowInsets(0)
 ) {
     val dimens = MonkeyPopTheme.dimens
     val showBalance = balanceLeft >= 0
-    val boardHeight = if (showBalance) dimens.image.stateBoardHeight * 0.72f else dimens.image.stateBoardHeight
-    val hudTextSize = if (showBalance) dimens.text.state * 0.76f else dimens.text.state
+    val showKeys = keysRemaining >= 0
+    val baseHudBarHeight = (dimens.image.stateBarHeight * 0.70f).coerceIn(44.dp, 52.dp)
+    val totalHudHeight = if (showBalance) baseHudBarHeight + 22.dp else baseHudBarHeight
+    val boardHeight = when {
+        showBalance -> (baseHudBarHeight * 0.68f).coerceIn(29.dp, 34.dp)
+        showKeys -> (baseHudBarHeight * 0.70f).coerceIn(30.dp, 36.dp)
+        else -> (baseHudBarHeight * 0.72f).coerceIn(31.dp, 37.dp)
+    }
+    val hudTextSize = when {
+        showBalance -> (boardHeight.value * 0.40f).coerceIn(11.5f, 14f).sp
+        showKeys -> (boardHeight.value * 0.42f).coerceIn(12f, 15f).sp
+        else -> (boardHeight.value * 0.43f).coerceIn(12.5f, 15.5f).sp
+    }
+    val starMarkerSize = (boardHeight * 0.46f).coerceIn(14.dp, 18.dp)
+    val trackHeight = (boardHeight * 0.28f).coerceIn(8.dp, 11.dp)
     val animatedProgress by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
         animationSpec = tween(durationMillis = 180),
         label = "gameProgress"
     )
 
-    Box(
-        modifier = modifier.height(dimens.image.stateBarHeight)
-    ) {
-        SampledImage(
-            drawableRes = R.drawable.board_state,
-            contentDescription = null,
-            contentScale = ContentScale.FillBounds,
-            useRgb565 = true,
-            modifier = Modifier.fillMaxSize()
-        )
-        Row(
+    Column(modifier = modifier) {
+        // Dark espresso-walnut cap behind status bar / cutout for crisp icon contrast
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (showBalance) dimens.image.stateBarHeight * 0.61f else dimens.image.stateBarHeight)
-                .padding(horizontal = dimens.spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            if (isTimedLevel) {
-                // Timed levels move the objective to the left and reserve the right board for time.
-                Box(
-                    modifier = Modifier
-                        .height(boardHeight)
-                        .aspectRatio(5f / 2f)
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.board_target),
-                        contentDescription = "Timed objective",
-                        contentScale = ContentScale.FillBounds,
-                        modifier = Modifier.fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF240E03), Color(0xFF3E1805))
                     )
-                    Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = dimens.spacing.xs),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Image(
-                            painter = painterResource(id = targetDrawableRes),
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(boardHeight * 0.72f)
-                        )
-                        Text(
-                            text = targetText,
-                            fontFamily = BalooFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = hudTextSize,
-                            color = Brown,
-                            maxLines = 1
-                        )
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .height(boardHeight)
-                        .aspectRatio(1f)
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.board_timer_target),
-                        contentDescription = "Time remaining",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Text(
-                        text = "${timeSeconds}s",
-                        fontFamily = BalooFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = hudTextSize * 0.9f,
-                        color = Brown,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        modifier = Modifier.align(Alignment.Center)
-                    )
-                }
-            } else {
-            // Score & star progress board
-            Box(
-                modifier = Modifier
-                    .height(boardHeight)
-                    .aspectRatio(4f / 1f)
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.board_score),
-                    contentDescription = null,
-                    contentScale = ContentScale.FillBounds,
-                    modifier = Modifier.fillMaxSize()
                 )
+                .windowInsetsPadding(contentInsets)
+        )
+        // Slim carved horizontal jungle timber HUD rail
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(totalHudHeight)
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.bg_hud_topbar),
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier.matchParentSize()
+            )
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(baseHudBarHeight)
+                    .padding(horizontal = dimens.spacing.sm * 1.0f)
+            ) {
+                val maxScoreW = maxWidth * if (showKeys) 0.44f else 0.56f
+                val maxTargetW = maxWidth * if (showKeys || isTimedLevel) 0.32f else 0.36f
+                val scoreWidth = (boardHeight * 3.65f).coerceAtMost(maxScoreW)
+                val targetWidth = (boardHeight * 2.15f).coerceAtMost(maxTargetW)
+                val capsuleHeight = (targetWidth / 2.15f).coerceAtMost(boardHeight)
                 Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = dimens.spacing.sm),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = score.toString(),
-                        fontFamily = BalooFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = hudTextSize,
-                        color = Brown,
-                        textAlign = TextAlign.End,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .weight(0.32f)
-                            .padding(end = dimens.spacing.xs)
-                    )
-                    // Clipped progress bar + 3 milestone stars
-                    Box(
-                        modifier = Modifier
-                            .weight(0.68f)
-                            .height(dimens.image.progressBarStarHeight),
-                        contentAlignment = Alignment.CenterStart
+                if (isTimedLevel) {
+                    // Timed levels place objective on the left, PB badge center, and glossy timer right.
+                    HudRecessedCapsule(
+                        modifier = Modifier.size(width = targetWidth, height = capsuleHeight)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(dimens.image.progressBarHeight)
-                                .clip(RectangleShape)
+                        Row(
+                            modifier = Modifier.fillMaxSize().padding(horizontal = dimens.spacing.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
                         ) {
                             Image(
-                                painter = painterResource(id = R.drawable.progress_bar_bg),
-                                contentDescription = null,
-                                contentScale = ContentScale.FillBounds,
-                                modifier = Modifier.fillMaxSize()
+                                painter = painterResource(id = targetDrawableRes),
+                                contentDescription = "Timed objective",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(boardHeight * 0.68f)
                             )
-                            if (animatedProgress > 0f) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.progress_bar),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.FillBounds,
+                            Text(
+                                text = targetText,
+                                fontFamily = BalooFontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = hudTextSize,
+                                color = Color(0xFF3E1B06),
+                                maxLines = 1,
+                                modifier = Modifier.padding(start = 3.dp)
+                            )
+                        }
+                    }
+                    if (personalBest > 0) {
+                        HudRecessedCapsule(
+                            modifier = Modifier.height(boardHeight * 0.78f)
+                        ) {
+                            Text(
+                                text = "PB ${compactCount(personalBest)}",
+                                fontFamily = BalooFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = hudTextSize * 0.64f,
+                                color = Color(0xFF6B3610),
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = dimens.spacing.sm * 0.8f)
+                            )
+                        }
+                    }
+                    TimedHudBadge(
+                        timeSeconds = timeSeconds,
+                        fontSize = hudTextSize * 0.88f,
+                        modifier = Modifier.size(boardHeight * 0.96f)
+                    )
+                } else {
+                    // Score & glossy star-progress capsule
+                    HudRecessedCapsule(
+                        modifier = Modifier.size(width = scoreWidth, height = capsuleHeight)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = dimens.spacing.sm * 0.75f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(0.38f)
+                                    .padding(end = dimens.spacing.xs),
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = compactCount(score),
+                                    fontFamily = BalooFontFamily,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = hudTextSize * 0.88f,
+                                    color = Color(0xFF3E1B06),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (personalBest > 0) Text(
+                                    text = "PB ${compactCount(personalBest)}",
+                                    fontFamily = BalooFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = hudTextSize * 0.48f,
+                                    color = Color(0xFF8C4E1C),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            // Recessed walnut track with glossy animated gold fill + popping stars
+                            Box(
+                                modifier = Modifier
+                                    .weight(0.62f)
+                                    .height(starMarkerSize),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                Box(
                                     modifier = Modifier
-                                        .fillMaxHeight()
-                                        .fillMaxWidth(animatedProgress)
+                                        .fillMaxWidth()
+                                        .height(trackHeight)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF53270A))
+                                        .border(1.dp, Color(0xFF3A1804), CircleShape)
+                                        .padding(1.dp)
+                                ) {
+                                    if (animatedProgress > 0f) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxHeight()
+                                                .fillMaxWidth(animatedProgress)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        listOf(
+                                                            Color(0xFFFFF375),
+                                                            Color(0xFFFFBF14),
+                                                            Color(0xFFE87A00)
+                                                        )
+                                                    )
+                                                )
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .fillMaxHeight(0.38f)
+                                                    .padding(horizontal = 2.dp, vertical = 1.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(0x88FFFFFF))
+                                            )
+                                        }
+                                    }
+                                }
+                                ProgressStarMarker(
+                                    achieved = star1,
+                                    size = starMarkerSize,
+                                    bias = 0.28f
+                                )
+                                ProgressStarMarker(
+                                    achieved = star2,
+                                    size = starMarkerSize,
+                                    bias = 0.72f
+                                )
+                                ProgressStarMarker(
+                                    achieved = star3,
+                                    size = starMarkerSize,
+                                    bias = 1f
                                 )
                             }
                         }
-                        ProgressStarMarker(
-                            achieved = star1,
-                            size = dimens.image.progressBarStarHeight,
-                            bias = 0.28f
-                        )
-                        ProgressStarMarker(
-                            achieved = star2,
-                            size = dimens.image.progressBarStarHeight,
-                            bias = 0.72f
-                        )
-                        ProgressStarMarker(
-                            achieved = star3,
-                            size = dimens.image.progressBarStarHeight,
-                            bias = 1f
-                        )
+                    }
+
+                    if (showKeys) {
+                        HudRecessedCapsule(
+                            modifier = Modifier.height(boardHeight * 0.94f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = dimens.spacing.sm * 0.8f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Image(
+                                    painterResource(R.drawable.key_icon),
+                                    contentDescription = "Keys remaining",
+                                    modifier = Modifier.size(boardHeight * 0.62f)
+                                )
+                                Text(
+                                    text = "$keysRemaining",
+                                    color = Color(0xFF3E1B06),
+                                    fontFamily = BalooFontFamily,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = hudTextSize * 0.94f,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+
+                    // Target icon & remaining count capsule
+                    HudRecessedCapsule(
+                        modifier = Modifier.size(width = targetWidth, height = capsuleHeight)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = dimens.spacing.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Image(
+                                painter = painterResource(id = targetDrawableRes),
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .size(boardHeight * 0.68f)
+                                    .padding(end = dimens.spacing.xs)
+                            )
+                            Text(
+                                text = targetText,
+                                fontFamily = BalooFontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = hudTextSize,
+                                color = Color(0xFF3E1B06),
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
-            }
-
-            // Target icon & remaining count board
-            Box(
-                modifier = Modifier
-                    .height(boardHeight)
-                    .aspectRatio(5f / 2f)
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.board_target),
-                    contentDescription = null,
-                    contentScale = ContentScale.FillBounds,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = dimens.spacing.xs),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Image(
-                        painter = painterResource(id = targetDrawableRes),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .size(boardHeight * 0.72f)
-                            .padding(end = dimens.spacing.xs)
-                    )
-                    Text(
-                        text = targetText,
-                        fontFamily = BalooFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = hudTextSize,
-                        color = Brown,
-                        maxLines = 1
-                    )
                 }
             }
+            if (showBalance) {
+                BalanceHud(
+                    left = balanceLeft,
+                    right = balanceRight,
+                    limit = balanceLimit,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .height(20.dp)
+                        .padding(bottom = 3.dp)
+                )
             }
         }
-        if (showBalance) {
-            BalanceHud(
-                left = balanceLeft,
-                right = balanceRight,
-                limit = balanceLimit,
-                modifier = Modifier.align(Alignment.BottomCenter)
-                    .height(dimens.image.stateBarHeight * 0.36f)
-                    .padding(bottom = 2.dp)
+        // Soft drop shadow falling onto the gameplay sky
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0x661C0902), Color(0x001C0902))
+                    )
+                )
+        )
+    }
+}
+
+@Composable
+private fun HudRecessedCapsule(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFFD8AE6E), Color(0xFFFFF7DE), Color(0xFFF3D396))
+                )
             )
-        }
+            .border(1.6.dp, Color(0xFF4E2208), CircleShape)
+            .padding(1.dp)
+            .border(0.9.dp, Color(0xAAFFEEC2), CircleShape),
+        contentAlignment = Alignment.Center,
+        content = content
+    )
+}
+
+@Composable
+private fun TimedHudBadge(
+    timeSeconds: Int,
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    modifier: Modifier = Modifier
+) {
+    val urgent = timeSeconds in 1..10
+    val pulse = if (urgent) {
+        val transition = rememberInfiniteTransition(label = "timerPulse")
+        val animated by transition.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.07f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(420, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "timerScale"
+        )
+        animated
+    } else 1f
+    val ringBrush = if (urgent) {
+        Brush.verticalGradient(listOf(Color(0xFFFF9A7A), Color(0xFFE53935), Color(0xFF9C1616)))
+    } else {
+        Brush.verticalGradient(listOf(Color(0xFFFFF0A0), Color(0xFFFFC226), Color(0xFFC96D08)))
+    }
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = pulse
+                scaleY = pulse
+            }
+            .clip(CircleShape)
+            .background(ringBrush)
+            .border(1.6.dp, Color(0xFF4E2208), CircleShape)
+            .padding(2.5.dp)
+            .clip(CircleShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFFFFFCF0), Color(0xFFFFEAB8), Color(0xFFEFBD6B))
+                )
+            )
+            .border(1.2.dp, if (urgent) Color(0xFFC62828) else Color(0x88C78234), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "${timeSeconds}s",
+            fontFamily = BalooFontFamily,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = fontSize,
+            color = if (urgent) Color(0xFFB71C1C) else Color(0xFF3E1B06),
+            textAlign = TextAlign.Center,
+            maxLines = 1
+        )
     }
 }
 
@@ -706,6 +913,14 @@ private fun ProgressStarMarker(
         contentAlignment = Alignment.CenterStart
     ) {
         val xOffset = (maxWidth - size) * bias
+        val starScale by animateFloatAsState(
+            targetValue = if (achieved) 1.12f else 0.94f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium
+            ),
+            label = "starAchievedScale"
+        )
         Image(
             painter = painterResource(id = if (achieved) R.drawable.star else R.drawable.star_bg),
             contentDescription = null,
@@ -713,6 +928,10 @@ private fun ProgressStarMarker(
             modifier = Modifier
                 .padding(start = xOffset.coerceAtLeast(0.dp))
                 .size(size)
+                .graphicsLayer {
+                    scaleX = starScale
+                    scaleY = starScale
+                }
         )
     }
 }
@@ -747,6 +966,7 @@ private fun GameBoosterBar(
         ) {
             BoosterButton(
                 drawableRes = R.drawable.btn_color_bubble,
+                label = "Color booster",
                 count = colorCount,
                 isActive = activeBooster == ActiveBooster.COLOR_BUBBLE,
                 lockedByOther = activeBooster != ActiveBooster.NONE && activeBooster != ActiveBooster.COLOR_BUBBLE,
@@ -755,6 +975,7 @@ private fun GameBoosterBar(
             )
             BoosterButton(
                 drawableRes = R.drawable.btn_fire_bubble,
+                label = "Fire booster",
                 count = fireCount,
                 isActive = activeBooster == ActiveBooster.FIRE_BUBBLE,
                 lockedByOther = activeBooster != ActiveBooster.NONE && activeBooster != ActiveBooster.FIRE_BUBBLE,
@@ -763,6 +984,7 @@ private fun GameBoosterBar(
             )
             BoosterButton(
                 drawableRes = R.drawable.btn_bomb_bubble,
+                label = "Bomb booster",
                 count = bombCount,
                 isActive = activeBooster == ActiveBooster.BOMB_BUBBLE,
                 lockedByOther = activeBooster != ActiveBooster.NONE && activeBooster != ActiveBooster.BOMB_BUBBLE,
@@ -776,6 +998,7 @@ private fun GameBoosterBar(
 @Composable
 private fun BoosterButton(
     @DrawableRes drawableRes: Int,
+    label: String,
     count: Int,
     isActive: Boolean,
     lockedByOther: Boolean,
@@ -802,13 +1025,15 @@ private fun BoosterButton(
         }
         Image(
             painter = painterResource(id = drawableRes),
-            contentDescription = null,
+            contentDescription = "$label, $count available${if (isActive) ", selected" else ""}${if (!interactive && !isActive) ", unavailable" else ""}",
             contentScale = ContentScale.Fit,
             colorFilter = if (lockedByOther) grayscale else null,
             modifier = Modifier
                 .fillMaxSize()
                 .clickable(
                     enabled = interactive || isActive,
+                    role = androidx.compose.ui.semantics.Role.Button,
+                    onClickLabel = "Use $label",
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = onClick
@@ -941,14 +1166,36 @@ private fun GameBoardPreviewOverlay(
 
 @Composable
 private fun KeyPiecePreview(gate: Boolean, modifier: Modifier = Modifier) {
+    val ring = if (gate) {
+        Brush.linearGradient(listOf(Color(0xFFD99A4E), Color(0xFF9C5E22), Color(0xFF5A3010)))
+    } else {
+        Brush.linearGradient(listOf(Color(0xFFFFF0A0), Color(0xFFFFC226), Color(0xFFC96D08)))
+    }
+    val fill = if (gate) {
+        Brush.radialGradient(listOf(Color(0xFF6B4326), Color(0xFF472814), Color(0xFF281308)))
+    } else {
+        Brush.radialGradient(listOf(Color(0xFFFFFCF0), Color(0xFFFFEAB8), Color(0xFFEFBD6B)))
+    }
     Box(modifier, contentAlignment = Alignment.Center) {
-        Image(painterResource(R.drawable.bubble_wood), null, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize(0.75f).clip(CircleShape).background(Color(0xFFFFD76B)))
-        Image(
-            painterResource(if (gate) R.drawable.key_lock_icon else R.drawable.key_icon),
-            contentDescription = if (gate) "Locked gate" else "Key",
-            modifier = Modifier.fillMaxSize(0.79f)
-        )
+        if (gate) Image(painterResource(R.drawable.bubble_wood), null, Modifier.fillMaxSize())
+        Box(
+            Modifier
+                .fillMaxSize(if (gate) 0.82f else 0.92f)
+                .clip(CircleShape)
+                .background(ring)
+                .border(2.dp, Color(0xFF4A1F06), CircleShape)
+                .padding(3.dp)
+                .clip(CircleShape)
+                .background(fill)
+                .border(1.2.dp, if (gate) Color(0x55000000) else Color(0x80C78234), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painterResource(if (gate) R.drawable.key_lock_icon else R.drawable.key_icon),
+                contentDescription = if (gate) "Locked gate" else "Key",
+                modifier = Modifier.fillMaxSize(if (gate) 0.78f else 0.84f)
+            )
+        }
     }
 }
 

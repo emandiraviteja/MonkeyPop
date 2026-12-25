@@ -3,14 +3,14 @@ package com.ravlal.monkeypop.game.player.booster
 import com.ravlal.monkeypop.R
 import com.ravlal.monkeypop.game.Layer
 import com.ravlal.monkeypop.game.bubble.Bubble
+import com.ravlal.monkeypop.game.bubble.BubbleColor
+import com.ravlal.monkeypop.game.bubble.BubbleResolution
 import com.ravlal.monkeypop.game.bubble.BubbleSystem
 import com.ravlal.monkeypop.game.player.dot.BombDotSystem
 import com.ravlal.monkeypop.game.player.dot.DotSystem
 import com.ravlal.monkeypop.services.sound.MySoundEvent
 import com.ravlal.ravlal_gameengine.Game
 import com.ravlal.ravlal_gameengine.entity.particles.ParticleSystem
-import java.util.LinkedList
-import java.util.Queue
 
 class BombBubble(bubbleSystem: BubbleSystem, game: Game) :
     BoosterBubble(bubbleSystem, game, R.drawable.bomb_bubble) {
@@ -101,30 +101,19 @@ class BombBubble(bubbleSystem: BubbleSystem, game: Game) :
     }
 
     private fun bfs(root: Bubble) {
-        val removedList = ArrayList<Bubble>()
-        val queue: Queue<Bubble> = LinkedList()
-        root.mDepth = 0
-        queue.offer(root)
-
-        while (queue.isNotEmpty()) {
-            val currentBubble = queue.poll() ?: continue
-            removedList.add(currentBubble)
-            for (b in currentBubble.mEdges) {
-                if (b != null && b.mDepth == -1) {
-                    val depth = currentBubble.mDepth + 1
-                    if (depth <= 2) {
-                        b.mDepth = depth
-                        queue.offer(b)
-                    }
-                }
+        val blast = BubbleResolution.connectedDepths(
+            root = root,
+            neighbors = { it.mEdges.filterNotNull() },
+            canTraverse = { true },
+            maxDepth = BOMB_RADIUS
+        )
+        for ((b, depth) in blast) {
+            if (b.mBubbleColor == BubbleColor.BLANK) b.mDepth = -1
+            else {
+                b.mDepth = depth
+                b.popBubble()
             }
         }
-
-        for (b in removedList) {
-            if (b.mBubbleColor == com.ravlal.monkeypop.game.bubble.BubbleColor.BLANK) b.mDepth = -1
-            else b.popBubble()
-        }
-        removedList.clear()
     }
 
     override fun onBubbleReset() {
@@ -135,5 +124,6 @@ class BombBubble(bubbleSystem: BubbleSystem, game: Game) :
 
     companion object {
         private const val EXPLOSION_PARTICLES = 30
+        private const val BOMB_RADIUS = 2
     }
 }

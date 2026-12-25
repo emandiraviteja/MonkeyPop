@@ -15,7 +15,7 @@ class MoveCounter(game: Game) : UIGameObject(game) {
     private var moves: Int = 0
 
     override fun onStart() {
-        moves = level.mMove
+        moves = level.mMove.coerceAtLeast(0)
         drawUI()
     }
 

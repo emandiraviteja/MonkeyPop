@@ -7,9 +7,11 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,7 +42,10 @@ import com.ravlal.monkeypop.services.sound.MySoundManager
 import com.ravlal.monkeypop.services.timer.LivesTimer
 import com.ravlal.monkeypop.services.timer.WheelTimer
 import com.ravlal.monkeypop.ui.components.CurtainTransitionOverlay
+import com.ravlal.monkeypop.ui.components.LocalGameHapticsEnabled
+import com.ravlal.monkeypop.ui.components.LocalReduceMotionEnabled
 import com.ravlal.monkeypop.ui.dialogs.ShopProductUi
+import com.ravlal.monkeypop.ui.dialogs.CloudRestoreDialogOverlay
 import com.ravlal.monkeypop.ui.screens.GameScreen
 import com.ravlal.monkeypop.ui.screens.GameScreenActions
 import com.ravlal.monkeypop.ui.screens.LevelDialogData
@@ -49,12 +54,20 @@ import com.ravlal.monkeypop.ui.screens.MapScreenActions
 import com.ravlal.monkeypop.ui.screens.MapScreenState
 import com.ravlal.monkeypop.ui.screens.MenuScreen
 import com.ravlal.monkeypop.ui.screens.MenuScreenActions
+import com.ravlal.monkeypop.data.repository.DailyLoginPolicy
+import com.ravlal.monkeypop.services.cloud.PlayGamesCloudSave
 import com.ravlal.ravlal_gameengine.GameView
 import kotlin.random.Random
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import com.ravlal.monkeypop.services.cloud.PlayGamesCloudSave
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+
+/** Survives Activity recreation so earned ad rewards still commit durably to Room. */
+private val dailyRewardScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
 private object Routes {
     const val MENU = "menu"
@@ -65,6 +78,14 @@ private object Routes {
 
 @Composable
 fun MonkeyPopNavHost(mainActivity: MainActivity) {
+    val repository = mainActivity.userProfileRepository
+    val cloudRestoreChoice by mainActivity.cloudRestoreChoice.collectAsState(initial = null)
+    val hapticsEnabled by remember(repository) {
+        repository.profileFlow.map { false }.distinctUntilChanged()
+    }.collectAsState(initial = repository.isHapticsEnabled)
+    val reduceMotionEnabled by remember(repository) {
+        repository.profileFlow.map { it.reducedMotionEnabled }.distinctUntilChanged()
+    }.collectAsState(initial = repository.isReducedMotionEnabled)
     val navController = rememberNavController()
     var pendingTransition by remember { mutableStateOf<(() -> Unit)?>(null) }
     var openProfile by remember { mutableStateOf(false) }
@@ -92,6 +113,10 @@ fun MonkeyPopNavHost(mainActivity: MainActivity) {
         }
     }
 
+    CompositionLocalProvider(
+        LocalGameHapticsEnabled provides hapticsEnabled,
+        LocalReduceMotionEnabled provides reduceMotionEnabled
+    ) {
     Box(modifier = Modifier.fillMaxSize()) {
         NavHost(
             navController = navController,
@@ -168,6 +193,17 @@ fun MonkeyPopNavHost(mainActivity: MainActivity) {
             onMidpoint = { pendingTransition?.invoke() },
             onFinished = { pendingTransition = null }
         )
+        cloudRestoreChoice?.let { choice ->
+            CloudRestoreDialogOverlay(
+                localLevel = choice.local.currentLevel,
+                localCoins = choice.local.coins,
+                cloudLevel = choice.cloud.currentLevel,
+                cloudCoins = choice.cloud.coins,
+                onNotNow = mainActivity::dismissCloudRestorePrompt,
+                onLoadCloud = mainActivity::loadCloudRestorePrompt
+            )
+        }
+    }
     }
 }
 
@@ -193,6 +229,9 @@ private fun MenuRoute(
             override fun onSaveProfileName(name: String): Boolean = repo.savePlayerName(name)
             override fun getMusicEnabled(): Boolean = soundManager.musicState
             override fun getSoundEnabled(): Boolean = soundManager.soundState
+            override fun getHapticsEnabled(): Boolean = repo.isHapticsEnabled
+            override fun getReducedMotionEnabled(): Boolean = repo.isReducedMotionEnabled
+            override fun getColorAssistEnabled(): Boolean = repo.isColorAssistEnabled
             override fun getHintEnabled(): Boolean = repo.isHintEnabled
             override fun onToggleMusic(): Boolean {
                 soundManager.switchMusicState()
@@ -205,6 +244,19 @@ private fun MenuRoute(
                 val enabled = soundManager.soundState
                 repo.isSoundEnabled = enabled
                 return enabled
+            }
+            override fun onToggleHaptics(): Boolean {
+                val enabled = !repo.isHapticsEnabled
+                repo.isHapticsEnabled = enabled
+                return enabled
+            }
+            override fun onToggleReducedMotion(): Boolean {
+                repo.isReducedMotionEnabled = !repo.isReducedMotionEnabled
+                return repo.isReducedMotionEnabled
+            }
+            override fun onToggleColorAssist(): Boolean {
+                repo.isColorAssistEnabled = !repo.isColorAssistEnabled
+                return repo.isColorAssistEnabled
             }
             override fun onToggleHint(): Boolean {
                 val next = !repo.isHintEnabled
@@ -276,6 +328,7 @@ private fun MapRoute(
             state.currentLevel = repo.currentLevel
             state.coin = profile.coins
             state.playerName = profile.playerName
+            state.dailyLoginStatus = repo.getDailyLoginStatus()
         }
     }
 
@@ -295,6 +348,7 @@ private fun MapRoute(
                     state.currentLevel = repo.currentLevel
                     state.coin = repo.getItemNum(Item.COIN)
                     state.wheelReady = wheelTimer.isWheelReady
+                    state.dailyLoginStatus = repo.getDailyLoginStatus()
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     livesTimer.stop()
@@ -319,6 +373,65 @@ private fun MapRoute(
             }
             state.showError = true
             soundManager.playSound(MySoundEvent.SWEEP_IN)
+        }
+    }
+
+    val grantWheelPrize: suspend (Int, String, Boolean) -> Int = { degreeMod360, transactionId, freeSpin ->
+        val segment = UserProfileEntity.WHEEL_REWARD_SEGMENT_DEGREES
+        val prize = when {
+            degreeMod360 < segment -> prizeManager.getPrize(PrizeManager.PRIZE_FIREBALL)
+            degreeMod360 < segment * 2 -> prizeManager.getPrize(PrizeManager.PRIZE_BOMB)
+            degreeMod360 < segment * 3 -> prizeManager.getPrize(PrizeManager.PRIZE_COIN_50)
+            degreeMod360 < segment * 4 -> prizeManager.getPrize(PrizeManager.PRIZE_COLOR_BALL)
+            else -> prizeManager.getPrize(PrizeManager.PRIZE_COIN_150)
+        }
+        if (!repo.addItemDurably(
+                prize.name, prize.num, transactionId, operation = "wheel-reward",
+                wheelTimeMillis = if (freeSpin) System.currentTimeMillis() else null
+            )) 0 else {
+            state.coin = repo.getItemNum(Item.COIN)
+            prize.drawableResId
+        }
+    }
+
+    fun persistBananaAdReward(transactionId: String) {
+        repo.enqueueDurableItemTransaction(
+            Item.COIN,
+            UserProfileEntity.AD_COIN_REWARD,
+            transactionId,
+            "reward-ad"
+        ) { committed ->
+            if (committed) {
+                state.coin = repo.getItemNum(Item.COIN)
+            } else {
+                state.pendingRetryAction = { persistBananaAdReward(transactionId) }
+                state.showError = true
+            }
+        }
+    }
+
+    fun startAdWheelSpin(target: Int, transactionId: String) {
+        if (state.wheelSpinPending) return
+        state.wheelSpinPending = true
+        val segment = UserProfileEntity.WHEEL_REWARD_SEGMENT_DEGREES
+        val prize = when {
+            target % 360 < segment -> prizeManager.getPrize(PrizeManager.PRIZE_FIREBALL)
+            target % 360 < segment * 2 -> prizeManager.getPrize(PrizeManager.PRIZE_BOMB)
+            target % 360 < segment * 3 -> prizeManager.getPrize(PrizeManager.PRIZE_COIN_50)
+            target % 360 < segment * 4 -> prizeManager.getPrize(PrizeManager.PRIZE_COLOR_BALL)
+            else -> prizeManager.getPrize(PrizeManager.PRIZE_COIN_150)
+        }
+        repo.enqueueDurableItemTransaction(prize.name, prize.num, transactionId, "wheel-reward") { committed ->
+            state.wheelSpinPending = false
+            if (committed) {
+                state.coin = repo.getItemNum(Item.COIN)
+                state.preparedWheelPrizeRes = prize.drawableResId
+                state.wheelTargetDegree = target
+                state.wheelSpinToken += 1
+            } else {
+                state.pendingRetryAction = { startAdWheelSpin(target, transactionId) }
+                state.showError = true
+            }
         }
     }
 
@@ -348,6 +461,9 @@ private fun MapRoute(
             }
             override fun getMusicEnabled(): Boolean = soundManager.musicState
             override fun getSoundEnabled(): Boolean = soundManager.soundState
+            override fun getHapticsEnabled(): Boolean = repo.isHapticsEnabled
+            override fun getReducedMotionEnabled(): Boolean = repo.isReducedMotionEnabled
+            override fun getColorAssistEnabled(): Boolean = repo.isColorAssistEnabled
             override fun getHintEnabled(): Boolean = repo.isHintEnabled
             override fun onToggleMusic(): Boolean {
                 soundManager.switchMusicState()
@@ -360,6 +476,19 @@ private fun MapRoute(
                 val enabled = soundManager.soundState
                 repo.isSoundEnabled = enabled
                 return enabled
+            }
+            override fun onToggleHaptics(): Boolean {
+                val enabled = !repo.isHapticsEnabled
+                repo.isHapticsEnabled = enabled
+                return enabled
+            }
+            override fun onToggleReducedMotion(): Boolean {
+                repo.isReducedMotionEnabled = !repo.isReducedMotionEnabled
+                return repo.isReducedMotionEnabled
+            }
+            override fun onToggleColorAssist(): Boolean {
+                repo.isColorAssistEnabled = !repo.isColorAssistEnabled
+                return repo.isColorAssistEnabled
             }
             override fun onToggleHint(): Boolean {
                 val next = !repo.isHintEnabled
@@ -389,27 +518,17 @@ private fun MapRoute(
             }
 
             override fun isWheelReady(): Boolean = wheelTimer.isWheelReady
-            override fun onMarkWheelUsed() = wheelTimer.setWheelTime(System.currentTimeMillis())
-
-            override fun onWheelSpinReward(degreeMod360: Int): Int {
-                val segment = UserProfileEntity.WHEEL_REWARD_SEGMENT_DEGREES
-                val prize = when {
-                    degreeMod360 < segment -> prizeManager.getPrize(PrizeManager.PRIZE_FIREBALL)
-                    degreeMod360 < segment * 2 -> prizeManager.getPrize(PrizeManager.PRIZE_BOMB)
-                    degreeMod360 < segment * 3 -> prizeManager.getPrize(PrizeManager.PRIZE_COIN_50)
-                    degreeMod360 < segment * 4 -> prizeManager.getPrize(PrizeManager.PRIZE_COLOR_BALL)
-                    else -> prizeManager.getPrize(PrizeManager.PRIZE_COIN_150)
-                }
-                repo.addItem(prize.name, prize.num)
-                state.coin = repo.getItemNum(Item.COIN)
-                return prize.drawableResId
+            override suspend fun onWheelSpinReward(degreeMod360: Int, transactionId: String, freeSpin: Boolean): Int {
+                return grantWheelPrize(degreeMod360, transactionId, freeSpin)
             }
 
             override fun onRequestWheelAd() {
                 showAdWithFallback(AdManager.Reward.SPIN, object : AdManager.AdRewardListener {
-                    override fun onEarnReward() {
-                        state.wheelTargetDegree = Random.nextInt(360) + 720
-                        state.wheelSpinToken += 1
+                    override fun onEarnReward(transactionId: String) {
+                        startAdWheelSpin(
+                            Random.nextInt(360) + 720,
+                            "$transactionId:wheel-payout"
+                        )
                     }
                     override fun onLossReward() = Unit
                 }, ::onRequestWheelAd)
@@ -417,9 +536,8 @@ private fun MapRoute(
 
             override fun onRequestCoinAd() {
                 showAdWithFallback(AdManager.Reward.BANANAS, object : AdManager.AdRewardListener {
-                    override fun onEarnReward() {
-                        repo.addItem(Item.COIN, UserProfileEntity.AD_COIN_REWARD)
-                        state.coin = repo.getItemNum(Item.COIN)
+                    override fun onEarnReward(transactionId: String) {
+                        persistBananaAdReward(transactionId)
                     }
                     override fun onLossReward() = Unit
                 }, ::onRequestCoinAd)
@@ -429,8 +547,127 @@ private fun MapRoute(
                 // Lives are disabled; no rewarded ad unit is configured for them.
             }
 
-            override fun onPurchaseProduct(product: ShopProductUi): Boolean {
-                if (!repo.purchaseItem(product.id, product.price)) return false
+            override fun onRefreshDailyLogin() {
+                state.dailyLoginStatus = repo.getDailyLoginStatus()
+            }
+
+            override fun onClaimDailyLoginToday() {
+                if (state.dailyLoginInFlight) return
+                val status = repo.getDailyLoginStatus()
+                if (!status.canClaimToday) {
+                    state.dailyLoginStatus = status
+                    return
+                }
+                val reward = status.todayEntry.reward
+                state.dailyLoginInFlight = true
+                val txId = "daily:${status.cycle}:${status.todayIndex}:1x"
+                dailyRewardScope.launch {
+                    val ok = try {
+                        repo.claimDailyLoginDurably(
+                            dayIndex = status.todayIndex,
+                            multiplier = 1,
+                            isRecovery = false,
+                            transactionId = txId
+                        )
+                    } finally {
+                        state.dailyLoginInFlight = false
+                        state.dailyLoginStatus = repo.getDailyLoginStatus()
+                    }
+                    if (!mainActivity.isFinishing && !mainActivity.isDestroyed) {
+                        if (ok) {
+                            state.coin = repo.getItemNum(Item.COIN)
+                            soundManager.playSound(MySoundEvent.PLAYER_WIN)
+                            val msg = "${DailyLoginPolicy.formatRewardSummary(reward, 1)} claimed!"
+                            Toast.makeText(mainActivity, msg, Toast.LENGTH_SHORT).show()
+                        } else {
+                            state.showError = true
+                        }
+                    }
+                }
+            }
+
+            override fun onRequestDailyLogin2xAd() {
+                if (state.dailyLoginInFlight) return
+                val status = repo.getDailyLoginStatus()
+                if (!status.canClaimToday) {
+                    state.dailyLoginStatus = status
+                    return
+                }
+                val dayIndex = status.todayIndex
+                val cycle = status.cycle
+                val reward = status.todayEntry.reward
+                showAdWithFallback(AdManager.Reward.BANANAS, object : AdManager.AdRewardListener {
+                    override fun onEarnReward(transactionId: String) {
+                        if (state.dailyLoginInFlight) return
+                        state.dailyLoginInFlight = true
+                        dailyRewardScope.launch {
+                            val ok = try {
+                                repo.claimDailyLoginDurably(
+                                    dayIndex = dayIndex,
+                                    multiplier = 2,
+                                    isRecovery = false,
+                                    transactionId = "daily:$cycle:$dayIndex:2x:$transactionId"
+                                )
+                            } finally {
+                                state.dailyLoginInFlight = false
+                                state.dailyLoginStatus = repo.getDailyLoginStatus()
+                            }
+                            if (!mainActivity.isFinishing && !mainActivity.isDestroyed) {
+                                if (ok) {
+                                    state.coin = repo.getItemNum(Item.COIN)
+                                    soundManager.playSound(MySoundEvent.PLAYER_WIN)
+                                    val msg = "${DailyLoginPolicy.formatRewardSummary(reward, 2)} claimed!"
+                                    Toast.makeText(mainActivity, msg, Toast.LENGTH_SHORT).show()
+                                } else {
+                                    state.showError = true
+                                }
+                            }
+                        }
+                    }
+                    override fun onLossReward() = Unit
+                }, ::onRequestDailyLogin2xAd)
+            }
+
+            override fun onRequestDailyLoginRecoverAd(dayIndex: Int) {
+                if (state.dailyLoginInFlight) return
+                val status = repo.getDailyLoginStatus()
+                val cycle = status.cycle
+                val entry = status.entries.getOrNull(dayIndex) ?: return
+                if (entry.state != com.ravlal.monkeypop.data.repository.DailyDayState.MISSED_RECOVERABLE) return
+                showAdWithFallback(AdManager.Reward.BANANAS, object : AdManager.AdRewardListener {
+                    override fun onEarnReward(transactionId: String) {
+                        if (state.dailyLoginInFlight) return
+                        state.dailyLoginInFlight = true
+                        dailyRewardScope.launch {
+                            val ok = try {
+                                repo.claimDailyLoginDurably(
+                                    dayIndex = dayIndex,
+                                    multiplier = 1,
+                                    isRecovery = true,
+                                    transactionId = "daily:$cycle:$dayIndex:recover:$transactionId"
+                                )
+                            } finally {
+                                state.dailyLoginInFlight = false
+                                state.dailyLoginStatus = repo.getDailyLoginStatus()
+                            }
+                            if (!mainActivity.isFinishing && !mainActivity.isDestroyed) {
+                                if (ok) {
+                                    state.coin = repo.getItemNum(Item.COIN)
+                                    soundManager.playSound(MySoundEvent.PLAYER_WIN)
+                                    val msg = "Day ${entry.reward.day} recovered: ${DailyLoginPolicy.formatRewardSummary(entry.reward, 1)}!"
+                                    Toast.makeText(mainActivity, msg, Toast.LENGTH_SHORT).show()
+                                } else {
+                                    state.showError = true
+                                }
+                            }
+                        }
+                    }
+                    override fun onLossReward() = Unit
+                }) { onRequestDailyLoginRecoverAd(dayIndex) }
+            }
+
+            override suspend fun onPurchaseProduct(product: ShopProductUi, transactionId: String): Boolean {
+                if (!repo.purchaseItemDurably(product.id, product.price, transactionId)) return false
                 state.coin = repo.getItemNum(Item.COIN)
                 return true
             }
@@ -566,6 +803,7 @@ private fun GameRouteContent(
             override fun onRestartGame() {
                 if (leavingSession || (!hudState.showPause && !hudState.showLoss)) return
                 leavingSession = true
+                gameRef.value?.gameController?.discardCheckpoint()
                 soundManager.playSound(MySoundEvent.BUTTON_CLICK)
                 hudState.showQuitConfirm = false
                 hudState.showPause = false

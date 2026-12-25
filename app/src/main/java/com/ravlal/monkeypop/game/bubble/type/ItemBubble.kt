@@ -14,6 +14,8 @@ class ItemBubble(game: Game) : Bubble(game, BubbleColor.ITEM) {
     private val mItemEffect: ItemEffect = ItemEffect(game, R.drawable.bubble_banana)
     private val mBubblePopEffect: BubblePopEffect = BubblePopEffect(game)
     private var mIsItem: Boolean = true
+    fun checkpointIsItem(): Boolean = mIsItem
+    fun restoreCheckpoint(isItem: Boolean) { mIsItem = isItem }
 
     init {
         mLayer++

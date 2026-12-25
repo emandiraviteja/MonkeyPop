@@ -33,7 +33,9 @@ data class StartDialogData(
     val isTimed: Boolean = false,
     val timeSeconds: Int = 0,
     val showTimedObjective: Boolean = false,
-    @param:StringRes val mechanicDescriptionRes: Int? = null
+    @param:StringRes val mechanicDescriptionRes: Int? = null,
+    val personality: String = "",
+    val challenge: String? = null
 )
 
 data class TutorialDialogData(
@@ -46,7 +48,8 @@ data class WinDialogData(
     val level: Int,
     val score: Int,
     val stars: Int,
-    val coinReward: Int = UserProfileEntity.LEVEL_WIN_REWARD
+    val coinReward: Int = UserProfileEntity.LEVEL_WIN_REWARD,
+    val milestoneReached: Boolean = false
 )
 
 /**
@@ -86,7 +89,11 @@ class GameHudState(
     fun updateTarget(value: String) { pendingTarget.set(value); scheduleHudUpdate() }
 
     var level by mutableIntStateOf(initialLevel)
+    var colorAssistEnabled by mutableStateOf(false)
     var score by mutableIntStateOf(0)
+    var personalBest by mutableIntStateOf(0)
+    var challengeText by mutableStateOf<String?>(null)
+    var nearMissText by mutableStateOf<String?>(null)
     var targetText by mutableStateOf("")
     @get:DrawableRes
     var targetDrawableRes by mutableIntStateOf(R.drawable.target_pop)

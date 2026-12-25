@@ -15,18 +15,26 @@ android {
 
     defaultConfig {
         applicationId "com.ravlal.monkeypop"
+        buildConfigField "boolean", "ADS_ENABLED", "false"
         resValue "string", "game_services_project_id", (project.findProperty("playGamesProjectId") ?: "")
         minSdk 24
         targetSdk 36
-        versionCode 8
-        versionName "1.0.0.8"
+        versionCode 9
+        versionName "1.0.0.9"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
+        debug {
+            // Opt in only for isolated ad testing; normal debug builds remain ad-free.
+            buildConfigField "boolean", "ADS_ENABLED", "${(project.findProperty('monkeypopDebugAds') ?: 'false').toString().toBoolean()}"
+        }
         release {
-            minifyEnabled false
+            // Keep release ads off during testing. Publish with -PmonkeypopReleaseAds=true.
+            buildConfigField "boolean", "ADS_ENABLED", "${(project.findProperty('monkeypopReleaseAds') ?: 'false').toString().toBoolean()}"
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
@@ -38,6 +46,7 @@ android {
 
     buildFeatures {
         compose true
+        buildConfig true
     }
 
     packaging {
@@ -79,8 +88,7 @@ dependencies {
     debugImplementation 'androidx.compose.ui:ui-test-manifest'
 
     // Game libraries
-    // Use the local dev checkout directly so gameplay can be tested before publishing 1.1.1.
-    implementation project(':ravlal-gameEngine')
+    implementation 'com.github.emandiraviteja:RavLal-GameEngine:1.1.1'
     implementation 'com.github.emandiraviteja:RavlalNotify:1.0.1'
 
     // Google Play Games cloud saves
@@ -93,6 +101,7 @@ dependencies {
     implementation 'androidx.room:room-runtime:2.8.5'
     implementation 'androidx.room:room-ktx:2.8.5'
     ksp 'androidx.room:room-compiler:2.8.5'
+    kspAndroidTest 'androidx.room:room-compiler:2.8.5'
     implementation 'androidx.sqlite:sqlite-ktx:2.7.1'
     implementation 'net.zetetic:sqlcipher-android:4.22.0'
 

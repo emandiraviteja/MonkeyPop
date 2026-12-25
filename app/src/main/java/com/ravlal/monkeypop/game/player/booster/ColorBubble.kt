@@ -4,13 +4,12 @@ import com.ravlal.monkeypop.R
 import com.ravlal.monkeypop.game.Layer
 import com.ravlal.monkeypop.game.bubble.Bubble
 import com.ravlal.monkeypop.game.bubble.BubbleColor
+import com.ravlal.monkeypop.game.bubble.BubbleResolution
 import com.ravlal.monkeypop.game.bubble.BubbleSystem
 import com.ravlal.monkeypop.game.player.dot.DotSystem
 import com.ravlal.monkeypop.services.sound.MySoundEvent
 import com.ravlal.ravlal_gameengine.Game
 import com.ravlal.ravlal_gameengine.entity.particles.ParticleSystem
-import java.util.LinkedList
-import java.util.Queue
 
 class ColorBubble(bubbleSystem: BubbleSystem, game: Game) :
     BoosterBubble(bubbleSystem, game, R.drawable.color_bubble) {
@@ -109,26 +108,15 @@ class ColorBubble(bubbleSystem: BubbleSystem, game: Game) :
     }
 
     private fun bfs(root: Bubble, color: BubbleColor) {
-        val removedList = ArrayList<Bubble>()
-        val queue: Queue<Bubble> = LinkedList()
-        root.mDepth = 0
-        queue.offer(root)
-
-        while (queue.isNotEmpty()) {
-            val currentBubble = queue.poll() ?: continue
-            removedList.add(currentBubble)
-            for (b in currentBubble.mEdges) {
-                if (b != null && b.mDepth == -1 && b.mBubbleColor == color) {
-                    b.mDepth = currentBubble.mDepth + 1
-                    queue.offer(b)
-                }
-            }
-        }
-
-        for (b in removedList) {
+        val group = BubbleResolution.connectedDepths(
+            root = root,
+            neighbors = { it.mEdges.filterNotNull() },
+            canTraverse = { it.mBubbleColor == color }
+        )
+        for ((b, depth) in group) {
+            b.mDepth = depth
             b.popBubble()
         }
-        removedList.clear()
     }
 
     override fun onBubbleReset() {

@@ -18,6 +18,19 @@ class LargeObstacleBubble(game: Game) : CompositeBubble(game, BubbleColor.LARGE_
 
     @JvmField
     var mIsObstacle: Boolean = true
+    fun checkpointFlags(): Int = (if (mIsObstacle) 1 else 0) or (mCollisionNum.coerceIn(0, 1) shl 1)
+    fun restoreCheckpoint(flags: Int) {
+        mIsObstacle = flags and 1 != 0
+        mCollisionNum = (flags shr 1) and 1
+        if (mIsObstacle) {
+            setCollisionShape(RectCollisionShape(mWidth, mHeight))
+            setSpriteBitmapSampled(if (mCollisionNum == 0) R.drawable.bubble_large_wood_01 else R.drawable.bubble_large_wood_02, 512)
+        } else {
+            setCollisionShape(CircleCollisionShape(mWidth, mHeight))
+            clearDummyBubble()
+            mLayer++
+        }
+    }
 
     init {
         setCollisionShape(RectCollisionShape(mWidth, mHeight))
@@ -37,10 +50,12 @@ class LargeObstacleBubble(game: Game) : CompositeBubble(game, BubbleColor.LARGE_
 
     override fun onStart() {
         super.onStart()
-        mX -= mWidth / 3f
-        mScale = 1.05f
-        addDummyBubble(mEdges[2] as DummyBubble)
-        addDummyBubble(mEdges[3] as DummyBubble)
+        if (mIsObstacle) {
+            mX -= mWidth / 3f
+            mScale = 1.05f
+            (mEdges[2] as? DummyBubble)?.let(::addDummyBubble)
+            (mEdges[3] as? DummyBubble)?.let(::addDummyBubble)
+        }
     }
 
     override fun popBubble() {

@@ -61,7 +61,7 @@ fun ProfileNameDialogOverlay(
     ) {
         val dimens = MonkeyPopTheme.dimens
         val cardWidth = compactDialogWidth(
-            dimens.dialog.width.coerceAtMost(356.dp),
+            dimens.dialog.width,
             dimens.screenWidth, dimens.screenHeight
         )
         val buttonHeight = cardWidth * 0.17f

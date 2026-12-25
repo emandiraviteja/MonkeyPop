@@ -26,11 +26,17 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,7 +66,9 @@ import android.os.SystemClock
 import android.view.View
 import android.widget.ImageView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -76,6 +84,9 @@ import kotlin.math.PI
 import kotlin.math.hypot
 import kotlin.math.sin
 
+val LocalGameHapticsEnabled = compositionLocalOf { true }
+val LocalReduceMotionEnabled = compositionLocalOf { false }
+
 /**
  * Staggered spring overshoot entrance matching (and smoothing) UIEffect.createPopUpEffect.
  */
@@ -85,6 +96,7 @@ fun Modifier.popInEntrance(
     stepDelayMs: Long = 70L,
     initialScale: Float = 0.25f
 ): Modifier = composed {
+    if (LocalReduceMotionEnabled.current) return@composed this
     if (androidx.compose.ui.platform.LocalInspectionMode.current) {
         return@composed this
     }
@@ -127,14 +139,17 @@ fun BounceImageButton(
     modifier: Modifier = Modifier,
     enablePulse: Boolean = false,
     contentScale: ContentScale = ContentScale.Fit,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    maxSizePx: Int = 300
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val haptic = LocalHapticFeedback.current
+    val hapticsEnabled = LocalGameHapticsEnabled.current
+    val reduceMotion = LocalReduceMotionEnabled.current
 
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.88f else 1f,
+        targetValue = if (isPressed && enabled && !reduceMotion) 0.88f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
@@ -144,7 +159,7 @@ fun BounceImageButton(
 
     val pulseScaleX: Float
     val pulseScaleY: Float
-    if (enablePulse && enabled) {
+    if (enablePulse && enabled && !reduceMotion) {
         val infinite = rememberInfiniteTransition(label = "btnPulse")
         val sx by infinite.animateFloat(
             initialValue = 1f,
@@ -171,10 +186,12 @@ fun BounceImageButton(
         pulseScaleY = 1f
     }
 
-    Image(
-        painter = painterResource(id = drawableRes),
+    SampledImage(
+        drawableRes = drawableRes,
         contentDescription = contentDescription,
         contentScale = contentScale,
+        maxWidthPx = maxSizePx,
+        maxHeightPx = maxSizePx,
         modifier = modifier
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .graphicsLayer {
@@ -188,7 +205,7 @@ fun BounceImageButton(
                 interactionSource = interactionSource,
                 indication = null
             ) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
     )
@@ -209,6 +226,7 @@ fun BounceGifButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val haptic = LocalHapticFeedback.current
+    val hapticsEnabled = LocalGameHapticsEnabled.current
 
     val pressScale by animateFloatAsState(
         targetValue = if (isPressed && enabled) 0.88f else 1f,
@@ -238,7 +256,7 @@ fun BounceGifButton(
                 interactionSource = interactionSource,
                 indication = null
             ) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             },
         contentAlignment = Alignment.Center
@@ -345,6 +363,8 @@ fun GameDialogOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .background(DialogScrim)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .imePadding()
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
@@ -353,30 +373,39 @@ fun GameDialogOverlay(
                 },
             contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .animateEnterExit(
-                        enter = scaleIn(
-                            initialScale = 0.72f,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessMediumLow
-                            )
-                        ) + fadeIn(animationSpec = tween(160)),
-                        exit = scaleOut(
-                            targetScale = 0.80f,
-                            animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing)
-                        ) + fadeOut(animationSpec = tween(120))
-                    )
-                    // Consume taps inside the dialog container so scrim click never fires accidentally.
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {}
-                    ),
-                contentAlignment = Alignment.Center,
-                content = content
-            )
+            val baseDensity = LocalDensity.current
+            val dialogDensity = remember(baseDensity.density, baseDensity.fontScale) {
+                Density(
+                    density = baseDensity.density,
+                    fontScale = baseDensity.fontScale.coerceAtMost(1.25f)
+                )
+            }
+            CompositionLocalProvider(LocalDensity provides dialogDensity) {
+                Box(
+                    modifier = Modifier
+                        .animateEnterExit(
+                            enter = scaleIn(
+                                initialScale = 0.72f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            ) + fadeIn(animationSpec = tween(160)),
+                            exit = scaleOut(
+                                targetScale = 0.80f,
+                                animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing)
+                            ) + fadeOut(animationSpec = tween(120))
+                        )
+                        // Consume taps inside the dialog container so scrim click never fires accidentally.
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        ),
+                    contentAlignment = Alignment.Center,
+                    content = content
+                )
+            }
         }
     }
 }
@@ -570,10 +599,12 @@ fun CurtainTransitionOverlay(
 
             // Crisp centered Monkey Pop logo badge during midpoint swap
             if (logoAlpha.value > 0.01f) {
-                Image(
-                    painter = painterResource(id = R.drawable.logo),
+                SampledImage(
+                    drawableRes = R.drawable.logo,
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
+                    maxWidthPx = 768,
+                    maxHeightPx = 512,
                     modifier = Modifier
                         .fillMaxWidth(0.56f)
                         .sizeIn(maxWidth = 300.dp)

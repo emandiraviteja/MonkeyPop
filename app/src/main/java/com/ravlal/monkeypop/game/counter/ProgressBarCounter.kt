@@ -13,7 +13,7 @@ class ProgressBarCounter(game: Game) : UIGameObject(game) {
 
     private val level: MyLevel = game.level as MyLevel
     private val hudState: GameHudState = (game as MyGame).hudState
-    private val pointFactor: Float = 10000f / (level.mMove * 40f)
+    private val pointFactor: Float = 10000f / (level.mMove.coerceAtLeast(1) * 40f)
 
     private var points = 0
     private var currentStar = 0

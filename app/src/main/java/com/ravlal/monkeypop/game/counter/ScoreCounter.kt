@@ -15,7 +15,7 @@ class ScoreCounter(game: Game) : UIGameObject(game) {
     private var points = 0
 
     override fun onStart() {
-        points = 0
+        points = level.mScore.coerceAtLeast(0)
         drawUI()
     }
 
@@ -26,10 +26,10 @@ class ScoreCounter(game: Game) : UIGameObject(game) {
     }
 
     override fun onGameEvent(gameEvents: GameEvent) {
-        if (gameEvents == MyGameEvent.BUBBLE_POP) {
+        if (gameEvents == MyGameEvent.BUBBLE_POP || gameEvents == MyGameEvent.CHALLENGE_COMPLETED) {
             points = minOf(
                 Int.MAX_VALUE.toLong(),
-                points.toLong() + POINTS_GAINED_PER_BUBBLE
+                points.toLong() + if (gameEvents == MyGameEvent.CHALLENGE_COMPLETED) 100 else POINTS_GAINED_PER_BUBBLE
             ).toInt()
             level.mScore = points
             drawUI()

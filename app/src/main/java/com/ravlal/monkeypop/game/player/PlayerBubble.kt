@@ -111,17 +111,19 @@ abstract class PlayerBubble protected constructor(
         val step: Float = 1f,
         val wallLeft: Float = startX - halfSpan
     ) {
+        fun positionAt(distance: Float): Pair<Float, Float> =
+            samples?.let { sample(it, distance) } ?: (xAt(distance) to yAt(distance))
+
         fun xAt(distance: Float): Float {
-            if (samples != null) return sample(distance).first
+            samples?.let { return sample(it, distance).first }
             val period = 4f * halfSpan
             val phase = ((startX - wallLeft + dx * distance) % period + period) % period
             return wallLeft + if (phase <= 2f * halfSpan) phase else period - phase
         }
 
-        fun yAt(distance: Float) = if (samples != null) sample(distance).second else startY + dy * distance
+        fun yAt(distance: Float) = samples?.let { sample(it, distance).second } ?: (startY + dy * distance)
 
-        private fun sample(distance: Float): Pair<Float, Float> {
-            val points = samples!!
+        private fun sample(points: List<Pair<Float, Float>>, distance: Float): Pair<Float, Float> {
             val position = (distance / step).coerceIn(0f, (points.size - 1).toFloat())
             val index = position.toInt()
             val a = points[index]
@@ -202,19 +204,22 @@ abstract class PlayerBubble protected constructor(
     }
 
     internal fun previewSlot(path: ShotPath): Bubble? = path.hit?.let {
-        mBubbleSystem.nearestSlot(it, path.xAt(path.length), path.yAt(path.length))
+        val (x, y) = path.positionAt(path.length)
+        mBubbleSystem.nearestSlot(it, x, y)
     }
 
     private fun updatePosition(elapsedMillis: Long) {
         val path = flight ?: return
         val next = minOf(traveled + mSpeed * elapsedMillis, path.length)
         if (piercing) {
-            mBubbleSystem.firstContact(path.xAt(traveled), path.yAt(traveled),
+            val (x, y) = path.positionAt(traveled)
+            mBubbleSystem.firstContact(x, y,
                 path.dx, path.dy, next - traveled, mWidth / 2f, fire = true)
         }
         traveled = next
-        mX = path.xAt(next) - mWidth / 2f
-        mY = path.yAt(next) - mHeight / 2f
+        val (x, y) = path.positionAt(next)
+        mX = x - mWidth / 2f
+        mY = y - mHeight / 2f
         if (next < path.length) return
         if (path.hit != null) onBubbleHit(path.hit)
         // A packed contact with no free neighbor must still settle exactly once.

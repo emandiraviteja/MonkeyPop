@@ -16,6 +16,7 @@ enum class MyGameEvent : GameEvent {
     BOARD_CLEARED,
     BOARD_BLOCKED,
     COLLECT_ITEM,
+    CHALLENGE_COMPLETED,
 
     // Booster event
     BOOSTER_ADDED,

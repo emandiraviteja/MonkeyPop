@@ -13,8 +13,12 @@ class WheelTimer(activity: Activity) {
 
     val isWheelReady: Boolean
         get() {
+            val now = System.currentTimeMillis()
             val lastTime = profileRepo.wheelLastSpinTime
-            return lastTime == 0L || (System.currentTimeMillis() - lastTime > WHEEL_CD_TIME)
+            if (lastTime == 0L) return true
+            // Clock rolled backward past a future timestamp: avoid permanent lockout.
+            if (lastTime > now + MAX_CLOCK_SKEW_MS) return true
+            return now - lastTime > WHEEL_CD_TIME
         }
 
     fun setWheelTime(time: Long) {
@@ -23,5 +27,6 @@ class WheelTimer(activity: Activity) {
 
     companion object {
         private const val WHEEL_CD_TIME = UserProfileEntity.WHEEL_COOLDOWN_MS
+        private const val MAX_CLOCK_SKEW_MS = 60_000L
     }
 }

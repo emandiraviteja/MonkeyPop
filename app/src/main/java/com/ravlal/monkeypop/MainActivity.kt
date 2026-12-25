@@ -1,6 +1,5 @@
 package com.ravlal.monkeypop
 
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
@@ -29,8 +28,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.games.PlayGames
-import com.google.firebase.analytics.FirebaseAnalytics
 import com.ravlal.monkeypop.data.repository.UserProfileRepository
+import com.ravlal.monkeypop.data.local.UserProfileEntity
 import com.ravlal.monkeypop.shop.Item
 import com.ravlal.monkeypop.game.level.MyLevelManager
 import com.ravlal.monkeypop.services.ads.AdManager
@@ -45,6 +44,14 @@ import com.ravlal.ravlal_gameengine.ui.GameActivity
  * Opens directly into MenuScreen (no in-app splash screen).
  */
 class MainActivity : GameActivity() {
+
+    internal data class CloudRestoreChoice(
+        val local: UserProfileEntity,
+        val cloud: UserProfileEntity
+    )
+
+    private val _cloudRestoreChoice = MutableStateFlow<CloudRestoreChoice?>(null)
+    internal val cloudRestoreChoice = _cloudRestoreChoice.asStateFlow()
 
     internal enum class LauncherAction { PLAY_LEVEL, PROFILE }
     private val _launcherAction = MutableStateFlow<LauncherAction?>(null)
@@ -68,6 +75,7 @@ class MainActivity : GameActivity() {
     }
 
     private var cloudSave: PlayGamesCloudSave? = null
+    private var restorePromptShown = false
     val isDebugBuild: Boolean get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
     internal suspend fun resetTestProgress(): PlayGamesCloudSave.Result {
@@ -119,8 +127,6 @@ class MainActivity : GameActivity() {
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         )
 
-        FirebaseAnalytics.getInstance(this).logEvent("app_opened", null)
-
         setContent {
             MonkeyPopTheme {
                 androidx.compose.foundation.layout.Box(
@@ -133,13 +139,14 @@ class MainActivity : GameActivity() {
             userProfileRepository = withContext(Dispatchers.IO) {
                 UserProfileRepository.getInstance(applicationContext)
             }
+            userProfileRepository.recoverInterruptedRecoveryPurchases()
             startGameServices(savedInstanceState)
         }
     }
 
     private fun startGameServices(savedInstanceState: Bundle?) {
-        // Debug-only test balance; release builds keep the normal economy untouched.
-        if (isDebugBuild) {
+        // Debug-only test balance; never inject when a real Play Games project is configured.
+        if (isDebugBuild && getString(R.string.game_services_project_id).isBlank()) {
             userProfileRepository.updateItemNum(Item.COIN, 100_000)
         }
         if (userProfileRepository.recoveredFromDatabaseFailure) {
@@ -187,6 +194,9 @@ class MainActivity : GameActivity() {
                                 }
                                 Toast.makeText(this@MainActivity, "Game progress restored", Toast.LENGTH_SHORT).show()
                             }
+                            PlayGamesCloudSave.Result.RestoreAvailable -> {
+                                offerCloudRestore(cloudSave)
+                            }
                             PlayGamesCloudSave.Result.NotSignedIn -> {
                                 if (!signInRequested) {
                                     signInRequested = true
@@ -194,6 +204,11 @@ class MainActivity : GameActivity() {
                                         .addOnCompleteListener { task ->
                                             if (task.isSuccessful) {
                                                 Log.d("PlayGamesCloudSave", "Sign-in authenticated: ${task.result.isAuthenticated}")
+                                                if (task.result.isAuthenticated) lifecycleScope.launch {
+                                                    if (cloudSave.sync() == PlayGamesCloudSave.Result.RestoreAvailable) {
+                                                        offerCloudRestore(cloudSave)
+                                                    }
+                                                }
                                             } else {
                                                 Log.w("PlayGamesCloudSave", "Play Games sign-in failed", task.exception)
                                             }
@@ -206,28 +221,9 @@ class MainActivity : GameActivity() {
                                     Toast.makeText(this@MainActivity,
                                         "Cloud save conflict. Your device progress is safe.",
                                         Toast.LENGTH_LONG).show()
-                                } else {
-                                    val local = userProfileRepository.snapshot
-                                    AlertDialog.Builder(this@MainActivity)
-                                        .setTitle("Restore cloud progress?")
-                                        .setMessage(
-                                            "Device: Level ${local.currentLevel}, ${local.coins} bananas.\n" +
-                                                "Cloud: Level ${cloud.currentLevel}, ${cloud.coins} bananas.\n\n" +
-                                                "Restoring replaces the profile on this device."
-                                        )
-                                        .setNegativeButton("Keep device", null)
-                                        .setPositiveButton("Restore cloud") { _, _ ->
-                                            lifecycleScope.launch {
-                                                val result = cloudSave.restoreChosenCloud(local, cloud)
-                                                val message = if (result == PlayGamesCloudSave.Result.Restored) {
-                                                    "Game progress restored"
-                                                } else {
-                                                    "Restore failed or progress changed. Your device profile was kept."
-                                                }
-                                                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
-                                            }
-                                        }
-                                        .show()
+                                } else if (!restorePromptShown) {
+                                    restorePromptShown = true
+                                    showCloudRestorePrompt(cloud)
                                 }
                             }
                             else -> Unit
@@ -245,6 +241,47 @@ class MainActivity : GameActivity() {
         }
     }
 
+    private suspend fun offerCloudRestore(cloudSave: PlayGamesCloudSave) {
+        if (restorePromptShown) return
+        restorePromptShown = true
+        val cloud = cloudSave.readCloudProfile()
+        if (cloud == null) {
+            restorePromptShown = false
+            Log.w("PlayGamesCloudSave", "Cloud save changed before restore preview")
+            return
+        }
+                                    showCloudRestorePrompt(cloud)
+    }
+
+    private fun showCloudRestorePrompt(cloud: UserProfileEntity) {
+        restorePromptShown = true
+        _cloudRestoreChoice.value = CloudRestoreChoice(userProfileRepository.snapshot, cloud)
+    }
+
+    internal fun dismissCloudRestorePrompt() {
+        _cloudRestoreChoice.value = null
+    }
+
+    internal fun loadCloudRestorePrompt() {
+        val choice = _cloudRestoreChoice.value ?: return
+        _cloudRestoreChoice.value = null
+        val saveClient = this.cloudSave ?: return
+        lifecycleScope.launch {
+            val result = saveClient.restoreChosenCloud(choice.local, choice.cloud)
+            val message = if (result == PlayGamesCloudSave.Result.Restored) {
+                val manager = soundManager as? MySoundManager
+                if (manager != null) {
+                    if (manager.musicState != userProfileRepository.isMusicEnabled) manager.switchMusicState()
+                    if (manager.soundState != userProfileRepository.isSoundEnabled) manager.switchSoundState()
+                }
+                "Game progress restored"
+            } else {
+                "Restore failed or progress changed. Your device profile was kept."
+            }
+            Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+        }
+    }
+
     override fun onStop() {
         if (::userProfileRepository.isInitialized) {
             lifecycleScope.launch(Dispatchers.IO) { userProfileRepository.flushPendingWrites() }
@@ -254,7 +291,7 @@ class MainActivity : GameActivity() {
 
     override fun onResume() {
         activityResumed = true
-        requestGameAudioFocus()
+        if (::audioManager.isInitialized) requestGameAudioFocus()
         super.onResume()
         if (!audioFocusGranted) {
             (soundManager as? MySoundManager)?.setAudioFocusAllowed(false)
@@ -264,7 +301,7 @@ class MainActivity : GameActivity() {
     override fun onPause() {
         activityResumed = false
         (soundManager as? MySoundManager)?.setAudioFocusAllowed(false)
-        abandonGameAudioFocus()
+        if (::audioManager.isInitialized) abandonGameAudioFocus()
         super.onPause()
     }
 

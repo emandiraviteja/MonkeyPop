@@ -23,6 +23,8 @@ class LockedBubble(game: Game, private val mUnlockBubbleColor: BubbleColor) :
     @JvmField
     var mIsLocked: Boolean = true
 
+    fun restoreCheckpoint(locked: Boolean) { mIsLocked = locked }
+
     override fun popBubble() {
         if (mIsLocked) {
             unlock()

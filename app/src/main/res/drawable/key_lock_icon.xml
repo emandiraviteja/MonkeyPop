@@ -1,6 +1,91 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
-    <path android:fillColor="#754014" android:pathData="M13,21L13,14a11,11 0,0 1,22 0L35,21L39,21L39,42L9,42L9,21Z" />
-    <path android:fillColor="#FFC83D" android:pathData="M16,21L16,14a8,8 0,0 1,16 0L32,21L29,21L29,14a5,5 0,0 0,-10 0L19,21ZM12,24L36,24L36,39L12,39Z" />
-    <path android:fillColor="#754014" android:pathData="M24,27a3,3 0,1 0,0 6L22,36L26,36L24,33a3,3 0,0 0,0 -6" />
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+
+    <!-- Soft drop shadow -->
+    <path
+        android:fillColor="#48240A02"
+        android:pathData="M22,46 C22,42 25,39 29,39 L71,39 C75,39 78,42 78,46 L78,77 C78,83 73,88 67,88 L33,88 C27,88 22,83 22,77 Z" />
+
+    <!-- Steel shackle outer dark outline -->
+    <path
+        android:fillColor="#26303D"
+        android:pathData="M26,44 L26,28 A22,22 0,0 1,70 28 L70,44 L58,44 L58,28 A10,10 0,0 0,38 28 L38,44 Z" />
+
+    <!-- Brushed steel shackle gradient fill -->
+    <path
+        android:pathData="M30,43 L30,28 A18,18 0,0 1,66 28 L66,43 L59,43 L59,28 A11,11 0,0 0,37 28 L37,43 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="28"
+                android:startY="12"
+                android:endX="68"
+                android:endY="42"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FFFFFFFF" />
+                <item android:offset="0.28" android:color="#FFD5E1EE" />
+                <item android:offset="0.65" android:color="#FF8C9EB3" />
+                <item android:offset="1.0" android:color="#FF55667B" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Shackle specular glint -->
+    <path
+        android:fillColor="#F7FBFF"
+        android:pathData="M32.5,39 L32.5,28 A15.5,15.5 0,0 1,45 12.8 L45.5,15.5 A12.5,12.5 0,0 0,35.2 28 L35.2,39 Z" />
+
+    <!-- Lock body outer dark-chocolate outline -->
+    <path
+        android:fillColor="#4E2408"
+        android:pathData="M18,45 C18,40.5 21.5,37 26,37 L70,37 C74.5,37 78,40.5 78,45 L78,74 C78,80.5 72.5,86 66,86 L30,86 C23.5,86 18,80.5 18,74 Z" />
+
+    <!-- Lock body lower lip bevel -->
+    <path
+        android:fillColor="#8C4206"
+        android:pathData="M22,46 C22,43 24.5,41 27.5,41 L68.5,41 C71.5,41 74,43 74,46 L74,73 C74,78 70,82 65,82 L31,82 C26,82 22,78 22,73 Z" />
+
+    <!-- Lock body rich golden-bronze face -->
+    <path
+        android:pathData="M22,46 C22,43 24.5,41 27.5,41 L68.5,41 C71.5,41 74,43 74,46 L74,69 C74,74 70,77.5 65,77.5 L31,77.5 C26,77.5 22,74 22,69 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="24"
+                android:startY="41"
+                android:endX="72"
+                android:endY="78"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FFFFE887" />
+                <item android:offset="0.30" android:color="#FFFFBE33" />
+                <item android:offset="0.72" android:color="#FFE3830B" />
+                <item android:offset="1.0" android:color="#FFA64E04" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Recessed side stripes for chunky cartoon depth -->
+    <path
+        android:fillColor="#55FFF4B8"
+        android:pathData="M26,44 L69,44 C70.5,44 71.5,45 71.5,46.2 L71.5,49 L24,49 L24,46.2 C24,45 24.8,44 26,44 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M26.5,44.5 A5,2.3 0,1 0,26.5 49.1 A5,2.3 0,1 0,26.5 44.5 Z" />
+
+    <!-- Decorative corner rivets -->
+    <path
+        android:fillColor="#7C3A06"
+        android:pathData="M27,49 A2.2,2.2 0,1 0,27 53.4 A2.2,2.2 0,1 0,27 49 Z M69,49 A2.2,2.2 0,1 0,69 53.4 A2.2,2.2 0,1 0,69 49 Z M27,69 A2.2,2.2 0,1 0,27 73.4 A2.2,2.2 0,1 0,27 69 Z M69,69 A2.2,2.2 0,1 0,69 73.4 A2.2,2.2 0,1 0,69 69 Z" />
+
+    <!-- Keyhole outer gold rim -->
+    <path
+        android:fillColor="#FFF0A8"
+        android:pathData="M48,50 A8,8 0,1 0,43 64.2 L40.5,73.5 C40.2,74.8 41.2,76 42.5,76 L53.5,76 C54.8,76 55.8,74.8 55.5,73.5 L53,64.2 A8,8 0,0 0,48 50 Z" />
+
+    <!-- Deep keyhole slot -->
+    <path
+        android:fillColor="#2D1405"
+        android:pathData="M48,51.5 A6.5,6.5 0,1 0,43.8 63 L41.8,71.8 C41.6,72.9 42.4,74 43.5,74 L52.5,74 C53.6,74 54.4,72.9 54.2,71.8 L52.2,63 A6.5,6.5 0,0 0,48 51.5 Z" />
 </vector>

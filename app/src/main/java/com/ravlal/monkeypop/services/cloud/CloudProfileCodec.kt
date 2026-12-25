@@ -2,6 +2,7 @@ package com.ravlal.monkeypop.services.cloud
 
 import com.ravlal.monkeypop.data.local.PackedProgress
 import com.ravlal.monkeypop.data.local.UserProfileEntity
+import com.ravlal.monkeypop.data.repository.DailyLoginPolicy
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -21,6 +22,11 @@ internal object CloudProfileCodec {
         .put("livesMillisLeft", p.livesMillisLeft)
         .put("livesEndTime", p.livesEndTime)
         .put("wheelLastSpinTime", p.wheelLastSpinTime)
+        .put("dailyCycle", p.dailyCycle)
+        .put("dailyStartDay", p.dailyStartDay)
+        .put("dailyClaimedMask", p.dailyClaimedMask)
+        .put("dailyRecoveriesUsed", p.dailyRecoveriesUsed)
+        .put("dailyLastSeenDay", p.dailyLastSeenDay)
         .put("currentLevel", p.currentLevel)
         .put("levelStars", if (p.levelStarsJson.startsWith(PackedProgress.PREFIX)) null else JSONObject(p.levelStarsJson))
         .put("progress", if (p.levelStarsJson.startsWith(PackedProgress.PREFIX)) p.levelStarsJson.removePrefix(PackedProgress.PREFIX) else null)
@@ -32,6 +38,9 @@ internal object CloudProfileCodec {
         .put("hintEnabled", p.hintEnabled)
         .put("musicEnabled", p.musicEnabled)
         .put("soundEnabled", p.soundEnabled)
+        .put("hapticsEnabled", p.hapticsEnabled)
+        .put("reducedMotionEnabled", p.reducedMotionEnabled)
+        .put("colorAssistEnabled", p.colorAssistEnabled)
         .toString()
 
     fun decode(raw: String): UserProfileEntity {
@@ -51,6 +60,11 @@ internal object CloudProfileCodec {
             livesMillisLeft = json.getLong("livesMillisLeft"),
             livesEndTime = json.getLong("livesEndTime"),
             wheelLastSpinTime = json.getLong("wheelLastSpinTime"),
+            dailyCycle = json.optInt("dailyCycle", 1).coerceAtLeast(1),
+            dailyStartDay = json.optLong("dailyStartDay", 0L).coerceAtLeast(0L),
+            dailyClaimedMask = json.optInt("dailyClaimedMask", 0) and DailyLoginPolicy.FULL_MASK,
+            dailyRecoveriesUsed = json.optInt("dailyRecoveriesUsed", 0).coerceIn(0, DailyLoginPolicy.MAX_RECOVERIES_PER_CYCLE),
+            dailyLastSeenDay = json.optLong("dailyLastSeenDay", 0L).coerceAtLeast(0L),
             currentLevel = json.getInt("currentLevel"),
             levelStarsJson = if (version == 2) PackedProgress.PREFIX + json.getString("progress")
                 else json.getJSONObject("levelStars").toString(),
@@ -61,7 +75,10 @@ internal object CloudProfileCodec {
             seenTutorialsJson = json.getJSONArray("seenTutorials").toString(),
             hintEnabled = json.getBoolean("hintEnabled"),
             musicEnabled = json.getBoolean("musicEnabled"),
-            soundEnabled = json.getBoolean("soundEnabled")
+            soundEnabled = json.getBoolean("soundEnabled"),
+            hapticsEnabled = json.optBoolean("hapticsEnabled", UserProfileEntity.DEFAULT_HAPTICS_ENABLED),
+            reducedMotionEnabled = json.optBoolean("reducedMotionEnabled", false),
+            colorAssistEnabled = json.optBoolean("colorAssistEnabled", false)
         )
         require(profile.coins >= 0 && profile.colorBalls >= 0 && profile.fireballs >= 0 &&
             profile.bombs >= 0 && profile.currentLevel >= 1 && profile.totalStars >= 0 &&

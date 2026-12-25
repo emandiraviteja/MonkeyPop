@@ -20,7 +20,15 @@ import com.ravlal.ravlal_gameengine.event.GameEvent
 class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
     PlayerBubble(bubbleSystem, game, BubbleColor.BLANK.drawableId) {
 
-    val bubbleQueue: BubbleQueue = BubbleQueue((game.level as MyLevel).mPlayer.toCharArray())
+    private val strategy = SmartBallProvider(
+        (game.level as MyLevel).mLevel,
+        (game.level as MyLevel).mBubble.hashCode(),
+        BubbleColor.entries.take(6)
+    ) { bubbleSystem.strategySnapshot() }
+    val bubbleQueue: BubbleQueue = BubbleQueue((game.level as MyLevel).mPlayer.toCharArray(), strategy)
+    private var shotBoardCount = 0
+    private var shotActive = false
+    private var shotElapsedMillis = 0L
     private val mNextBubble: NextBubble = NextBubble(game)
     private val mCircleBg: CircleBg = CircleBg(game, bubbleSystem)
     private val mTrailParticleSystem: ParticleSystem =
@@ -63,6 +71,11 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
         setSpriteBitmap(bubbleColor.drawableId)
     }
 
+    fun restoreQueueVisuals() {
+        updateBubbleColor()
+        enable = bubbleQueue.hasBubble()
+    }
+
     override fun createDotSystem(): DotSystem = DotSystem(this, mGame)
 
     override fun onStart() {
@@ -81,6 +94,7 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
     }
 
     override fun onUpdate(elapsedMillis: Long) {
+        if (shotActive) shotElapsedMillis += elapsedMillis
         if (pendingPair && !isFlying && !mBubbleSystem.isShifting) {
             pendingPair = false
             if (!mBubbleSystem.isCleared && bubbleQueue.hasBubble()) {
@@ -96,6 +110,9 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
     }
 
     override fun onBubbleShoot() {
+        shotBoardCount = mBubbleSystem.strategySnapshot().occupied
+        shotActive = true
+        shotElapsedMillis = 0L
         if (!followUpFlying) {
             if (doubleShooter && bubbleQueue.getNextBubble() != null) {
                 pendingPair = true
@@ -148,6 +165,7 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
     }
 
     private fun returnUnattachedShot() {
+        shotActive = false
         if (!followUpFlying) {
             pendingPair = false
             bubbleQueue.returnBubble(mBubbleColor)
@@ -164,6 +182,11 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
         mX = mStartX - mWidth / 2f
         mY = mStartY - mHeight / 2f
         mTrailParticleSystem.stopEmit()
+        if (shotActive) {
+            val remaining = mBubbleSystem.strategySnapshot().occupied
+            strategy.recordShot((shotBoardCount + 1 - remaining).coerceAtLeast(0), shotElapsedMillis)
+            shotActive = false
+        }
         updateBubbleColor()
         // The last queued shot can land just before the loss transition is
         // processed. Keep taps in that frame from launching an empty bubble.
@@ -176,12 +199,8 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
     }
 
     private fun updateBubbleColor() {
-        // The queue advances on launch. Choose the last color only on reload,
-        // after the previous shot has landed and the board has been resolved.
-        val finalColor = if (bubbleQueue.hasBubble() && bubbleQueue.getNextBubble() == null) {
-            mBubbleSystem.getBestLastShotColor()
-        } else null
-        if (!pendingPair) bubbleQueue.refreshLauncher(mBubbleSystem.getAvailablePlayerColors(), finalColor)
+        // Newly exposed slots are selected after the previous shot resolves.
+        if (!pendingPair) bubbleQueue.refreshLauncher()
         val nextBubbleColor = bubbleQueue.getNextBubble()
         val bubbleColor = bubbleQueue.getBubble()
         if (bubbleColor != null) {
@@ -218,6 +237,12 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
         }
     }
 
+    fun hideForBonus() {
+        mIsVisible = false
+        mPlayerBubbleBg.mIsVisible = false
+        mNextBubble.hide()
+    }
+
     private fun show() {
         mIsVisible = true
         mPlayerBubbleBg.mIsVisible = true
@@ -241,13 +266,18 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
     }
 
     private fun addExtraBubble() {
-        val colors = mBubbleSystem.getAvailablePlayerColors()
-        bubbleQueue.initExtraBubble(colors)
-        if (doubleShooter) bubbleQueue.initExtraBubble(colors)
+        bubbleQueue.initExtraBubble()
+        if (doubleShooter) bubbleQueue.initExtraBubble()
         updateBubbleColor()
         show()
         mNextBubble.show()
     }
+
+    fun completeLevel(won: Boolean, elapsedMillis: Long) {
+        strategy.completeLevel(won, elapsedMillis)
+    }
+
+    fun noteNearMiss(color: BubbleColor) = strategy.noteNearMiss(color)
 
     private inner class NextBubble(game: Game) :
         Sprite(game, BubbleColor.BLANK.drawableId) {
@@ -302,8 +332,9 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
         override fun onUpdate(elapsedMillis: Long) {
             if (mBubbleSystem.isMovingLauncher) {
                 val distance = mPixelFactor * 300f
+                val paired = (mGame.level as MyLevel).mLevelType?.hasDoubleShooter == true
                 mX = previewX(distance) - mWidth / 2f
-                mY = mStartY + distance - mHeight / 2f
+                mY = mStartY + (if (paired) 0f else distance) - mHeight / 2f
             }
         }
 

@@ -10,6 +10,7 @@ class MyLevel(level: Int) : Level(level) {
         it.mBubble = mBubble
         it.mPlayer = mPlayer
         it.mTarget = mTarget
+        it.mCollected = 0
         it.mMove = if (mLevelType?.hasDoubleShooter == true) mPlayer.length / 2 else mPlayer.length
         it.mTimeLimitSeconds = mTimeLimitSeconds
         it.mAimPercent = mAimPercent
@@ -22,6 +23,7 @@ class MyLevel(level: Int) : Level(level) {
     @JvmField var mTarget: Int = 0
 
     @JvmField var mScore: Int = 0
+    @JvmField var mCollected: Int = 0
     @JvmField var mStar: Int = 0
     @JvmField var mMove: Int = 0
     @JvmField var mTimeLimitSeconds: Int = 0

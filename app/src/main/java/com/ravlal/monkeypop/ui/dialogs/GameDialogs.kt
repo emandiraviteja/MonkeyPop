@@ -93,7 +93,7 @@ fun StartDialogOverlay(
     LaunchedEffect(data) {
         if (data != null) {
             onShow()
-            delay(BANNER_AUTO_DISMISS_MS)
+            delay(if (data.challenge != null) 2500L else BANNER_AUTO_DISMISS_MS)
             onDismissed()
         }
     }
@@ -108,9 +108,8 @@ fun StartDialogOverlay(
             contentAlignment = Alignment.Center
         ) {
             val cardWidth = compactDialogWidth(
-                minOf(maxWidth * 0.90f, 336.dp)
-                .coerceIn(240.dp.coerceAtMost(maxWidth), 356.dp),
-                dimens.screenWidth, dimens.screenHeight
+                dimens.dialog.width,
+                maxWidth, maxHeight
             )
             val targetIconSize = cardWidth * 0.22f
             val countSize = (cardWidth.value * 0.115f).coerceIn(24f, 36f).sp
@@ -141,6 +140,27 @@ fun StartDialogOverlay(
                         textAlign = TextAlign.Center,
                         maxLines = 4
                     )
+                    if (data.personality.isNotEmpty()) {
+                        Text(
+                            text = data.personality,
+                            fontFamily = BalooFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = objectiveSize * 0.82f,
+                            color = JunglePalette.TextDark,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1
+                        )
+                    }
+                    data.challenge?.let { challenge ->
+                        Text(
+                            text = challenge,
+                            fontFamily = BalooFontFamily,
+                            fontSize = objectiveSize * 0.76f,
+                            color = JunglePalette.TextDark,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2
+                        )
+                    }
                     data.mechanicDescriptionRes?.let { description ->
                         Text(
                             text = stringResource(description),
@@ -233,9 +253,8 @@ fun TutorialDialogOverlay(
             contentAlignment = Alignment.Center
         ) {
             val cardWidth = compactDialogWidth(
-                minOf(maxWidth * 0.90f, 340.dp)
-                .coerceIn(240.dp.coerceAtMost(maxWidth), 360.dp),
-                dimens.screenWidth, dimens.screenHeight
+                dimens.dialog.width,
+                maxWidth, maxHeight
             )
             val tutorialTextSize = (cardWidth.value * 0.064f).coerceIn(15f, 22f).sp
             val tutorialImageSize = cardWidth * 0.54f
@@ -325,9 +344,8 @@ fun PauseDialogOverlay(
             contentAlignment = Alignment.Center
         ) {
             val cardWidth = compactDialogWidth(
-                minOf(maxWidth * 0.88f, 320.dp)
-                .coerceIn(250.dp.coerceAtMost(maxWidth), 340.dp),
-                dimens.screenWidth, dimens.screenHeight
+                dimens.dialog.width,
+                maxWidth, maxHeight
             )
             val stateImageSize = cardWidth * 0.25f
             val resumeHeight = cardWidth * 0.18f
@@ -447,9 +465,8 @@ fun ExtraMoveDialogOverlay(
             contentAlignment = Alignment.Center
         ) {
             val cardWidth = compactDialogWidth(
-                minOf(maxWidth * 0.90f, dimens.dialog.width * 0.92f)
-                .coerceIn(240.dp.coerceAtMost(maxWidth), 380.dp),
-                dimens.screenWidth, dimens.screenHeight
+                dimens.dialog.width,
+                maxWidth, maxHeight
             )
             val bodyTextSize = (cardWidth.value * 0.068f).coerceIn(16f, 22f).sp
             val actionHeight = cardWidth * 0.17f
@@ -614,9 +631,8 @@ fun WinDialogOverlay(
             contentAlignment = Alignment.Center
         ) {
             val cardWidth = compactDialogWidth(
-                minOf(maxWidth * 0.90f, 336.dp)
-                .coerceIn(256.dp.coerceAtMost(maxWidth), 356.dp),
-                dimens.screenWidth, dimens.screenHeight
+                dimens.dialog.wideWidth,
+                maxWidth, maxHeight
             )
             val smallStarSize = cardWidth * 0.23f
             val bigStarSize = cardWidth * 0.295f
@@ -636,6 +652,15 @@ fun WinDialogOverlay(
                 contentHorizontalPadding = cardWidth * 0.09f,
                 modifier = Modifier.popInEntrance(delayIndex = 0)
             ) {
+                if (data.milestoneReached) {
+                    Text(
+                        text = "10-level milestone!",
+                        fontFamily = BalooFontFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = (cardWidth.value * 0.055f).coerceIn(13f, 17f).sp,
+                        color = JunglePalette.TextDark
+                    )
+                }
                 // 3 glossy golden stars (center largest and slightly raised)
                 Row(
                     verticalAlignment = Alignment.Bottom,
@@ -866,9 +891,8 @@ fun LossDialogOverlay(
             contentAlignment = Alignment.Center
         ) {
             val cardWidth = compactDialogWidth(
-                minOf(maxWidth * 0.90f, 336.dp)
-                .coerceIn(256.dp.coerceAtMost(maxWidth), 356.dp),
-                dimens.screenWidth, dimens.screenHeight
+                dimens.dialog.width,
+                maxWidth, maxHeight
             )
             val bodySize = (cardWidth.value * 0.068f).coerceIn(17f, 22f).sp
             val roundBtnSize = cardWidth * 0.205f
@@ -941,9 +965,8 @@ fun QuitGameDialogOverlay(
             contentAlignment = Alignment.Center
         ) {
             val cardWidth = compactDialogWidth(
-                minOf(maxWidth * 0.90f, 336.dp)
-                .coerceIn(256.dp.coerceAtMost(maxWidth), 356.dp),
-                dimens.screenWidth, dimens.screenHeight
+                dimens.dialog.width,
+                maxWidth, maxHeight
             )
             val bodySize = (cardWidth.value * 0.064f).coerceIn(16f, 21f).sp
             val pillHeight = cardWidth * 0.165f

@@ -48,7 +48,7 @@ internal fun ExitDialogContent(
 ) {
     val dimens = MonkeyPopTheme.dimens
     val cardWidth = compactDialogWidth(
-        dimens.dialog.width.coerceAtMost(356.dp),
+        dimens.dialog.width,
         dimens.screenWidth, dimens.screenHeight
     )
     val messageSize = (cardWidth.value * 0.068f).coerceIn(17f, 22f).sp

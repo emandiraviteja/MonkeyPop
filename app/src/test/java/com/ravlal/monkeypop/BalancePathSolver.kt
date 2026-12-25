@@ -4,6 +4,11 @@ import com.ravlal.monkeypop.game.level.BalanceRules
 import com.ravlal.monkeypop.game.level.MyLevel
 import com.ravlal.monkeypop.game.level.LevelType
 import com.ravlal.monkeypop.game.player.LauncherMotion
+import com.ravlal.monkeypop.game.player.SmartBallProvider
+import com.ravlal.monkeypop.game.player.BubbleQueue
+import com.ravlal.monkeypop.game.bubble.BoardSnapshot
+import com.ravlal.monkeypop.game.bubble.BubbleColor
+import com.ravlal.monkeypop.game.bubble.ShotGeometry
 import kotlin.math.sqrt
 
 /**
@@ -40,6 +45,113 @@ internal object BalancePathSolver {
 
     private data class State(val board: String, val queue: String, val last: Char, val path: List<Pair<Int, Boolean>>)
 
+    private data class AdaptiveState(val board: String, val current: BubbleColor?, val next: BubbleColor?)
+
+    /** Bounded reference search, branching on the same adaptive two-slot queue as gameplay. */
+    fun solveAdaptive(level: MyLevel, beamWidth: Int = 12, maxCandidates: Int = 20_000): List<Pair<Int, Boolean>>? {
+        var frontier = listOf(emptyList<Pair<Int, Boolean>>())
+        var examined = 0
+        repeat(level.mMove) {
+            val next = HashMap<String, Pair<List<Pair<Int, Boolean>>, AdaptiveState>>()
+            for (path in frontier) {
+                val state = simulateAdaptive(level, path) ?: continue
+                if (won(level, state.board)) return path
+                if (state.current == null) continue
+                val occupied = state.board.indices.filter { state.board[it] != '0' }
+                val aims = (occupied.flatMap { neighbors[it].toList() } + (0 until WIDTH))
+                    .distinct().filter { valid(it) && state.board[it] == '0' && y(it) < LAUNCH_Y - 1 }
+                for (aim in aims) for (swap in 0..if (state.next != null && state.next != state.current) 1 else 0) {
+                    if (++examined > maxCandidates) return null
+                    val child = path + (aim to (swap == 1))
+                    val result = simulateAdaptive(level, child) ?: continue
+                    if (won(level, result.board)) return child
+                    val key = result.board + result.current?.ordinal + result.next?.ordinal
+                    next.putIfAbsent(key, child to result)
+                }
+            }
+            if (next.isEmpty()) return null
+            frontier = next.values.sortedBy { (_, state) -> state.board.count { it != '0' } }
+                .take(beamWidth).map { it.first }
+        }
+        return null
+    }
+
+    /** Replay a reference-grid route with the same adaptive two-slot queue as gameplay. */
+    fun replayAdaptive(level: MyLevel, path: List<Pair<Int, Boolean>>): Boolean =
+        simulateAdaptive(level, path)?.board?.let { won(level, it) } == true
+
+    private fun won(level: MyLevel, board: String): Boolean =
+        if (level.mLevelType?.isCollect == true) board.none { it == 'x' || it == 'X' }
+        else board.all { it == '0' }
+
+    private fun simulateAdaptive(level: MyLevel, path: List<Pair<Int, Boolean>>): AdaptiveState? {
+        var board = level.mBubble.filterNot(Char::isWhitespace).padEnd(WIDTH * ROWS, '0')
+        if (board.length != WIDTH * ROWS || path.size > level.mMove) return null
+        var rows = level.mBubble.filterNot(Char::isWhitespace).length / WIDTH + 1
+        val provider = SmartBallProvider(level.mLevel, level.mBubble.hashCode(),
+            BubbleColor.entries.take(6)) { snapshot(board, rows) }
+        val queue = BubbleQueue(level.mPlayer.toCharArray(), provider)
+        for ((aim, swap) in path) {
+            if (won(level, board)) break
+            if (swap) queue.switchBubble()
+            val color = queue.popBubble() ?: return null
+            val symbol = when (color) {
+                BubbleColor.BLUE -> 'b'
+                BubbleColor.RED -> 'r'
+                BubbleColor.YELLOW -> 'y'
+                BubbleColor.GREEN -> 'g'
+                BubbleColor.PURPLE -> 'p'
+                BubbleColor.PINK -> 'k'
+                else -> return null
+            }
+            val before = board.count { it != '0' }
+            val occupied = board.indices.filter { board[it] != '0' }
+            val hit = landing(aim, occupied, board, LAUNCH_X) ?: return null
+            val withShot = board.toCharArray().also { it[hit] = symbol }
+            if (flood(listOf(hit), withShot) { it == symbol }.size == 2) {
+                provider.noteNearMiss(color)
+            }
+            board = shoot(board, aim, symbol, LAUNCH_X) ?: return null
+            rows = board.indexOfLast { it != '0' } / WIDTH + 2
+            provider.recordShot((before + 1 - board.count { it != '0' }).coerceAtLeast(0), 1_000L)
+            queue.refreshLauncher()
+        }
+        return AdaptiveState(board, queue.getBubble(), queue.getNextBubble())
+    }
+
+    private fun snapshot(board: String, rows: Int): BoardSnapshot {
+        val counts = IntArray(6)
+        val groups = IntArray(6)
+        val exposed = IntArray(6)
+        val objectives = IntArray(6)
+        val seen = BooleanArray(board.length)
+        val order = "brygpk"
+        for (n in board.indices) {
+            val color = order.indexOf(board[n])
+            if (color < 0) continue
+            counts[color]++
+            if (neighbors[n].any { it / WIDTH >= n / WIDTH && board[it] == '0' }) exposed[color]++
+            if (neighbors[n].any { board[it] == 'x' || board[it] == 'X' }) objectives[color]++
+            if (seen[n]) continue
+            val pending = ArrayDeque<Int>()
+            pending.add(n)
+            seen[n] = true
+            var size = 0
+            while (pending.isNotEmpty()) {
+                size++
+                for (next in neighbors[pending.removeFirst()]) {
+                    if (!seen[next] && board[next] == board[n]) {
+                        seen[next] = true
+                        pending.add(next)
+                    }
+                }
+            }
+            groups[color] = maxOf(groups[color], size)
+        }
+        val occupied = board.count { it != '0' }
+        return BoardSnapshot(counts, groups, exposed, objectives, occupied, rows)
+    }
+
     fun solve(level: MyLevel, beamWidth: Int = 64): List<Pair<Int, Boolean>>? {
         val initial = level.mBubble.filterNot(Char::isWhitespace).padEnd(WIDTH * ROWS, '0')
         require(initial.length == WIDTH * ROWS)
@@ -58,8 +170,10 @@ internal object BalancePathSolver {
                     queue[1] = available.firstOrNull { it != queue[0] } ?: available.first()
                 }
                 val occupied = state.board.indices.filter { state.board[it] != '0' }
+                // Existing balance fixtures use a narrower aim subset to keep this beam search bounded.
                 val slots = (occupied.flatMap { neighbors[it].toList() } + (0 until WIDTH))
-                    .distinct().filter { valid(it) && state.board[it] == '0' && y(it) < LAUNCH_Y - 1 }
+                    .distinct().filter { valid(it) && state.board[it] == '0' && y(it) < LAUNCH_Y - 1 &&
+                        (it / WIDTH % 2 == 0 || it % WIDTH != WIDTH - 1) }
                 for (aim in slots) {
                     val hit = landing(aim, occupied, state.board, launcher.x.toDouble()) ?: continue
                     for (swap in 0..if (queue.size > 1 && queue[0] != queue[1]) 1 else 0) {
@@ -118,7 +232,8 @@ internal object BalancePathSolver {
                 }
                 val occupied = state.board.indices.filter { state.board[it] != '0' }
                 val aims = (occupied + occupied.flatMap { neighbors[it].toList() } + (0 until WIDTH))
-                    .distinct().filter { valid(it) && y(it) < LAUNCH_Y - 1 }
+                    .distinct().filter { valid(it) && y(it) < LAUNCH_Y - 1 &&
+                        (it / WIDTH % 2 == 0 || it % WIDTH != WIDTH - 1) }
                 for (aim in aims) for (swap in 0..if (queue[0] != queue[1]) 1 else 0) {
                     val first = shoot(state.board, aim, queue[swap], launcher.x.toDouble()) ?: continue
                     val second = if (first.all { it == '0' }) first else
@@ -182,15 +297,10 @@ internal object BalancePathSolver {
         var distance = (0.5 - LAUNCH_Y) / dy
         var contact = -1
         for (n in occupied) {
-            val bx = x(n) - launchX
-            val by = y(n) - LAUNCH_Y
-            val along = bx * dx + by * dy
-            val across = bx * dy - by * dx
-            val chord = 1.0 - across * across
-            if (chord < 0) continue
-            val half = sqrt(chord)
-            val entry = (along - half).coerceAtLeast(0.0)
-            if (along + half >= 0 && entry <= distance) {
+            val entry = ShotGeometry.entryDistance(
+                launchX, LAUNCH_Y, dx, dy, distance, x(n), y(n), 1.0
+            )
+            if (entry != null && entry <= distance) {
                 distance = entry
                 contact = n
             }

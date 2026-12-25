@@ -73,29 +73,34 @@ internal class PlayGamesCloudSave(
                 val remoteFingerprint = fingerprint(remote)
                 val localFingerprint = fingerprint(localData)
 
-                if (remote.isNotEmpty()) {
-                    // Refuse to overwrite unknown formats or incompatible future versions.
-                    val remoteProfile = CloudProfileCodec.decode(remote)
-                    if ((previousData == null && isFresh(local)) ||
-                        (previousData != null && localFingerprint == previousData && remoteFingerprint != previousData)) {
-                        if (!repository.restoreCloudProfileDurably(local, remoteProfile)) return@withContext conflict()
+                // Refuse to overwrite unknown formats or incompatible future versions.
+                val remoteProfile = if (remote.isNotEmpty()) CloudProfileCodec.decode(remote) else null
+                when (CloudSavePolicy.decide(
+                    remoteExists = remote.isNotEmpty(),
+                    localIsFresh = isFresh(local),
+                    localFingerprint = localFingerprint,
+                    remoteFingerprint = remoteFingerprint,
+                    lastSyncedFingerprint = previousData
+                )) {
+                    CloudSavePolicy.Decision.ASK_TO_RESTORE -> return@withContext Result.RestoreAvailable
+                    CloudSavePolicy.Decision.RESTORE_REMOTE -> {
+                        val profile = remoteProfile ?: return@withContext conflict()
+                        if (!repository.restoreCloudProfileDurably(local, profile)) return@withContext conflict()
+                        repository.clearActiveGameCheckpoint()
                         preferences.edit().putString("player", playerId)
                             .putString("last_cloud_fingerprint", remoteFingerprint).commit()
                         return@withContext Result.Restored
                     }
-                    if (previousData == null && remote != localData) return@withContext conflict()
-                    if (previousData != null && remoteFingerprint != previousData && remote != localData) {
+                    CloudSavePolicy.Decision.CONFLICT -> {
                         // Both devices may have spent coins. Don't guess which balance is correct.
                         return@withContext conflict()
                     }
-                } else if (previousData != null && previousData.isNotEmpty()) {
-                    return@withContext conflict()
-                }
-
-                if (remote == localData) {
-                    preferences.edit().putString("player", playerId)
-                        .putString("last_cloud_fingerprint", remoteFingerprint).commit()
-                    return@withContext Result.Synced
+                    CloudSavePolicy.Decision.SYNCHRONIZED -> {
+                        preferences.edit().putString("player", playerId)
+                            .putString("last_cloud_fingerprint", remoteFingerprint).commit()
+                        return@withContext Result.Synced
+                    }
+                    CloudSavePolicy.Decision.UPLOAD_LOCAL -> Unit
                 }
 
                 // A sign-in switch while the snapshot was open must not copy profiles across accounts.
@@ -182,6 +187,9 @@ internal class PlayGamesCloudSave(
                     !await(PlayGames.getGamesSignInClient(activity).isAuthenticated).isAuthenticated) {
                     return@withContext null
                 }
+                val playerId = await(PlayGames.getPlayersClient(activity).currentPlayerId)
+                val previousPlayer = preferences.getString("player", null)
+                if (previousPlayer != null && previousPlayer != playerId) return@withContext null
                 val client = PlayGames.getSnapshotsClient(activity)
                 val opened = await(client.open(SAVE_NAME, false))
                 if (opened.isConflict) return@withContext null
@@ -212,6 +220,8 @@ internal class PlayGamesCloudSave(
                     return@withContext Result.Unavailable
                 }
                 val playerId = await(PlayGames.getPlayersClient(activity).currentPlayerId)
+                val previousPlayer = preferences.getString("player", null)
+                if (previousPlayer != null && previousPlayer != playerId) return@withContext Result.Conflict
                 val client = PlayGames.getSnapshotsClient(activity)
                 val opened = await(client.open(SAVE_NAME, false))
                 if (opened.isConflict) return@withContext Result.Conflict
@@ -226,6 +236,7 @@ internal class PlayGamesCloudSave(
                         !repository.restoreCloudProfileDurably(expectedLocal, cloud)) {
                         return@withContext Result.Conflict
                     }
+                    repository.clearActiveGameCheckpoint()
                     preferences.edit().putString("player", playerId)
                         .putString("last_cloud_fingerprint", fingerprint(raw)).commit()
                     Result.Restored
@@ -332,7 +343,8 @@ internal class PlayGamesCloudSave(
             p.colorBalls == UserProfileEntity.STARTING_COLOR_BALLS &&
             p.fireballs == UserProfileEntity.STARTING_FIREBALLS &&
             p.bombs == UserProfileEntity.STARTING_BOMBS && p.completedLevels == 0 && p.levelStarsJson == "{}" &&
-            p.highScoresJson == "{}" && p.seenTutorialsJson == "[]" && p.wheelLastSpinTime == 0L
+            p.highScoresJson == "{}" && p.seenTutorialsJson == "[]" && p.wheelLastSpinTime == 0L &&
+            p.dailyClaimedMask == 0 && p.dailyStartDay == 0L
 
     private fun conflict(): Result {
         if (conflictReported) return Result.Unavailable
@@ -340,7 +352,7 @@ internal class PlayGamesCloudSave(
         return Result.Conflict
     }
 
-    enum class Result { Synced, Restored, Offline, NotSignedIn, Conflict, Unavailable }
+    enum class Result { Synced, Restored, RestoreAvailable, Offline, NotSignedIn, Conflict, Unavailable }
 
     companion object {
         private val syncMutex = Mutex()

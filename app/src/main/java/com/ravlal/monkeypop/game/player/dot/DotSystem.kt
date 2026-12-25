@@ -67,8 +67,9 @@ open class DotSystem(protected val mParent: PlayerBubble, game: Game) : GameObje
                 val distance = (i + 1) * spacing
                 dot.mIsVisible = guideLength > 0f && distance < guideLength
                 if (dot.mIsVisible) {
-                    dot.mX = path.xAt(distance) - dot.mWidth / 2f
-                    dot.mY = path.yAt(distance) - dot.mHeight / 2f
+                    val (pathX, pathY) = path.positionAt(distance)
+                    dot.mX = pathX - dot.mWidth / 2f
+                    dot.mY = pathY - dot.mHeight / 2f
                 }
             }
         } else {

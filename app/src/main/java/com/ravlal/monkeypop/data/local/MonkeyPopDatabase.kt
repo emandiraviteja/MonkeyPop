@@ -8,7 +8,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import com.ravlal.monkeypop.data.security.SecureKeyStoreManager
 
 @Database(
-    entities = [UserProfileEntity::class, LevelProgress::class],
+    entities = [UserProfileEntity::class, LevelProgress::class, EconomyTransaction::class, OfflineAnalytics::class, ActiveGameCheckpoint::class],
     version = UserProfileEntity.CURRENT_SCHEMA_VERSION,
     exportSchema = false
 )
@@ -16,6 +16,9 @@ abstract class MonkeyPopDatabase : RoomDatabase() {
 
     abstract fun userProfileDao(): UserProfileDao
     abstract fun levelProgressDao(): LevelProgressDao
+    abstract fun economyTransactionDao(): EconomyTransactionDao
+    abstract fun offlineAnalyticsDao(): OfflineAnalyticsDao
+    abstract fun activeGameCheckpointDao(): ActiveGameCheckpointDao
 
     companion object {
         const val DB_NAME = "monkeypop_secure.db"
@@ -34,7 +37,9 @@ abstract class MonkeyPopDatabase : RoomDatabase() {
             synchronized(this) {
                 instance?.close()
                 instance = null
-                context.applicationContext.deleteDatabase(DB_NAME)
+                val appContext = context.applicationContext
+                appContext.deleteDatabase(DB_NAME)
+                SecureKeyStoreManager.clearDatabasePassphrase(appContext)
             }
         }
 
@@ -48,8 +53,74 @@ abstract class MonkeyPopDatabase : RoomDatabase() {
                 DB_NAME
             )
                 .openHelperFactory(factory)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                 .fallbackToDestructiveMigrationFrom(true, 1)
                 .build()
+        }
+
+        internal val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS economy_transactions (" +
+                        "transactionId TEXT NOT NULL, operation TEXT NOT NULL, item TEXT NOT NULL, " +
+                        "coinsDelta INTEGER NOT NULL, itemDelta INTEGER NOT NULL, coinsAfter INTEGER NOT NULL, " +
+                        "itemAfter INTEGER NOT NULL, createdAt INTEGER NOT NULL, PRIMARY KEY(transactionId))"
+                )
+            }
+        }
+
+        internal val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE economy_transactions ADD COLUMN status TEXT NOT NULL DEFAULT 'COMMITTED'"
+                )
+            }
+        }
+
+        internal val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN hapticsEnabled INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
+        internal val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS offline_analytics (" +
+                        "id INTEGER NOT NULL, attemptsStarted INTEGER NOT NULL DEFAULT 0, " +
+                        "attemptsFinished INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, " +
+                        "losses INTEGER NOT NULL DEFAULT 0, shots INTEGER NOT NULL DEFAULT 0, " +
+                        "successfulShots INTEGER NOT NULL DEFAULT 0, bubblesPopped INTEGER NOT NULL DEFAULT 0, " +
+                        "PRIMARY KEY(id))"
+                )
+            }
+        }
+
+        internal val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS active_game_checkpoint (" +
+                        "id INTEGER NOT NULL, formatVersion INTEGER NOT NULL, level INTEGER NOT NULL, " +
+                        "payload TEXT NOT NULL, savedAtMillis INTEGER NOT NULL, PRIMARY KEY(id))"
+                )
+            }
+        }
+
+        internal val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN dailyCycle INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN dailyStartDay INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN dailyClaimedMask INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN dailyRecoveriesUsed INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN dailyLastSeenDay INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        internal val MIGRATION_8_9 = object : androidx.room.migration.Migration(8, 9) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN reducedMotionEnabled INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN colorAssistEnabled INTEGER NOT NULL DEFAULT 0")
+            }
         }
     }
 }

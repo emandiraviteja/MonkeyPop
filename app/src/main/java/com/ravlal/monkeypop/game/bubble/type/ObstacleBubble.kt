@@ -24,6 +24,8 @@ class ObstacleBubble(game: Game) : Bubble(game, BubbleColor.OBSTACLE) {
     @JvmField
     var mIsObstacle: Boolean = true
 
+    fun restoreCheckpoint(obstacle: Boolean) { mIsObstacle = obstacle }
+
     fun setGateOpen(open: Boolean) {
         // Preserve a shot attached while this gate was open.
         if (mBubbleColor != BubbleColor.BLANK && mBubbleColor != BubbleColor.OBSTACLE) return

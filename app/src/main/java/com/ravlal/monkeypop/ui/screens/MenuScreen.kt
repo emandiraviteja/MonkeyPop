@@ -72,9 +72,15 @@ interface MenuScreenActions {
     fun onSaveProfileName(name: String): Boolean
     fun getMusicEnabled(): Boolean
     fun getSoundEnabled(): Boolean
+    fun getHapticsEnabled(): Boolean
+    fun getReducedMotionEnabled(): Boolean
+    fun getColorAssistEnabled(): Boolean
     fun getHintEnabled(): Boolean
     fun onToggleMusic(): Boolean
     fun onToggleSound(): Boolean
+    fun onToggleHaptics(): Boolean
+    fun onToggleReducedMotion(): Boolean
+    fun onToggleColorAssist(): Boolean
     fun onToggleHint(): Boolean
     fun onPlayButtonClick()
     fun onDialogShow()
@@ -95,6 +101,9 @@ fun MenuScreen(
 
     var musicEnabled by remember { mutableStateOf(actions.getMusicEnabled()) }
     var soundEnabled by remember { mutableStateOf(actions.getSoundEnabled()) }
+    var hapticsEnabled by remember { mutableStateOf(actions.getHapticsEnabled()) }
+    var reducedMotionEnabled by remember { mutableStateOf(actions.getReducedMotionEnabled()) }
+    var colorAssistEnabled by remember { mutableStateOf(actions.getColorAssistEnabled()) }
     var hintEnabled by remember { mutableStateOf(actions.getHintEnabled()) }
 
     val openExitDialog: () -> Unit = {
@@ -134,6 +143,9 @@ fun MenuScreen(
                 actions.onPlayButtonClick()
                 musicEnabled = actions.getMusicEnabled()
                 soundEnabled = actions.getSoundEnabled()
+                hapticsEnabled = actions.getHapticsEnabled()
+                reducedMotionEnabled = actions.getReducedMotionEnabled()
+                colorAssistEnabled = actions.getColorAssistEnabled()
                 hintEnabled = actions.getHintEnabled()
                 showSettings = true
                 actions.onDialogShow()
@@ -145,6 +157,9 @@ fun MenuScreen(
         visible = showSettings,
         musicEnabled = musicEnabled,
         soundEnabled = soundEnabled,
+        hapticsEnabled = hapticsEnabled,
+        reducedMotionEnabled = reducedMotionEnabled,
+        colorAssistEnabled = colorAssistEnabled,
         hintEnabled = hintEnabled,
         onToggleMusic = {
             musicEnabled = actions.onToggleMusic()
@@ -152,6 +167,11 @@ fun MenuScreen(
         onToggleSound = {
             soundEnabled = actions.onToggleSound()
         },
+        onToggleHaptics = {
+            hapticsEnabled = actions.onToggleHaptics()
+        },
+        onToggleReducedMotion = { reducedMotionEnabled = actions.onToggleReducedMotion() },
+        onToggleColorAssist = { colorAssistEnabled = actions.onToggleColorAssist() },
         onToggleHint = {
             actions.onPlayButtonClick()
             hintEnabled = actions.onToggleHint()
@@ -473,10 +493,12 @@ private fun MenuLogoHero(
             .height(logoWidth * 0.56f),
         contentAlignment = Alignment.Center
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.light_bg),
+        SampledImage(
+            drawableRes = R.drawable.light_bg,
             contentDescription = null,
             contentScale = ContentScale.Fit,
+            maxWidthPx = 600,
+            maxHeightPx = 600,
             modifier = Modifier
                 .requiredSize(raysSize)
                 .popInEntrance(delayIndex = 0)
@@ -485,10 +507,12 @@ private fun MenuLogoHero(
                     alpha = raysAlpha
                 }
         )
-        Image(
-            painter = painterResource(id = R.drawable.logo),
+        SampledImage(
+            drawableRes = R.drawable.logo,
             contentDescription = "Monkey Pop",
             contentScale = ContentScale.Fit,
+            maxWidthPx = 900,
+            maxHeightPx = 450,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 1f)
@@ -507,10 +531,12 @@ private fun MenuMonkeyHero(
     rotation: Float,
     scale: Float
 ) {
-    Image(
-        painter = painterResource(id = R.drawable.home_monkey_catch),
+    SampledImage(
+        drawableRes = R.drawable.home_monkey_catch,
         contentDescription = null,
         contentScale = ContentScale.Fit,
+        maxWidthPx = 640,
+        maxHeightPx = 640,
         modifier = Modifier
             .size(size)
             .graphicsLayer {

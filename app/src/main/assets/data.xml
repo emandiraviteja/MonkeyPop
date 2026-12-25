@@ -2571,1087 +2571,827 @@
             0000gkkpp00
         </bubble>
     </level100>
+    <!-- Collect 1 -->
     <level101>
         <level_type>collect</level_type>
         <level_tutorial>collect_items</level_tutorial>
-        <target>10</target>
-        <player>rbprbprbprbp</player>
+        <target>5</target>
+        <player>bryyrbybrrybybrbryryb</player>
         <bubble>
-            xxxxxgrgr0r
-            x00xxk00000
-            00000ypy000
-            0000000grg0
-            00xkbkbkb00
-            0000pyp0000
-            000000rgr00
-            0xbk0000000
-            00pypypyp00
-            00000grg000
-            0000000kbk0
-            00pyp000000
+            0rryyybbbr0
+            0rryyybbbr0
+            000yyxbxrr0
+            0ryyybxb000
+            00y0bxb0r00
+            000ybbxrr00
+            0yybbbrr0y0
         </bubble>
     </level101>
+    <!-- Collect 2 -->
     <level102>
         <level_type>collect</level_type>
-        <target>11</target>
-        <player>ygkygkygkygk</player>
+        <target>5</target>
+        <player>yrbrbyyrbyrbrybbryryb</player>
         <bubble>
-            0000xpy0000
-            0x0xgrgr0r0
-            0xxbkbkbkb0
-            0xxpypypyp0
-            xxgrgrgrgrg
-            xxkbkbkbkbk
-            0000ypy0000
-            00000000000
-            00000000000
-            00000000000
-            00000000000
-            00000000000
+            0ryyybbbrr0
+            0ryyybbbrr0
+            0yyxbbrxry0
+            0yybxbrrry0
+            0b0brrxy0y0
+            0b0brxry000
+            000rryyy000
         </bubble>
     </level102>
+    <!-- Collect 3 -->
     <level103>
         <level_type>collect</level_type>
-        <target>12</target>
-        <player>bprbprbprbpr</player>
+        <target>5</target>
+        <player>rbyyrbbrybyryrbyrbbyr</player>
         <bubble>
-            x0xx0xb0bk0
-            00x0xy0yp00
-            000xr0rg000
-            00xx0kb0b00
-            00x0py0yp00
-            xx0gr0rg0gr
-            00bk0kb0b00
-            00p0py0yp00
-            000gr0rg000
-            00bk0kb0b00
-            0y000000000
-            00000000000
+            0yyybbbrrr0
+            0yyybbbrrr0
+            0yyxbbxrry0
+            000bbxrrr00
+            0ybbxrxr0y0
+            00bbbrrry00
+            00bbrrr0y00
         </bubble>
     </level103>
+    <!-- Collect 4 -->
     <level104>
         <level_type>collect</level_type>
-        <target>13</target>
-        <player>gkygkygkygky</player>
+        <target>5</target>
+        <player>ybrybrbryyrbbyrbyrryb</player>
         <bubble>
-            0xxxxrgrgr0
-            0x0xk0k0kb0
-            xxxx0000yp0
-            0xx00000gr0
-            000bkbkb000
-            0xy00000yp0
-            0rg00000gr0
-            00000000000
-            0pypypypyp0
-            0rg00000gr0
-            00000000000
-            0py00000yp0
+            0rryyybbbr0
+            0rryyybbbr0
+            0yyxbxbrrr0
+            0y0yxbbrr00
+            0y0bbxrr0y0
+            00bxbrrry00
+            0bb0rry0yb0
         </bubble>
     </level104>
+    <!-- Collect 5 -->
     <level105>
         <level_type>collect</level_type>
-        <target>14</target>
-        <player>prbprbprbprb</player>
+        <target>5</target>
+        <player>byrbrybyrrybrybrbyryb</player>
         <bubble>
-            000x0xpy000
-            0000xxr0000
-            000xxk0kb00
-            00xxx0pypyp
-            0xxx0grg0g0
-            0000bkb0000
-            000ypy0y000
-            00xgr0rgr00
-            00bk0kbk000
-            0xp0pypypyp
-            000gr000000
-            00000000000
+            0ryyybbbrr0
+            0ryyybbbrr0
+            00yybxbxr00
+            0yyxbbxrrr0
+            000bbbr0r00
+            00y0bxrr000
+            0ybbbrrryy0
         </bubble>
     </level105>
+    <!-- Collect 6 -->
     <level106>
         <level_type>collect</level_type>
-        <target>15</target>
-        <player>kygkygkygkyg</player>
+        <target>6</target>
+        <player>byrrbyrbyybrrybrybbry</player>
         <bubble>
-            x0xxxbkbkb0
-            0xx0000py0y
-            xx0x000r0rg
-            x0xb0000kb0
-            0xy0000py0y
-            xx0rgrgr0rg
-            x0kb0000kb0
-            0py0000py0y
-            gr0r000r0rg
-            k0k00000000
-            00000000000
-            00000000000
+            0yyybbbrrr0
+            0yyybbbrrr0
+            0ybbxrxryy0
+            0ybxbxrr0y0
+            0bb0rrxy000
+            0b0rrxyy0b0
+            00rryyy0bb0
         </bubble>
     </level106>
+    <!-- Collect 7 -->
     <level107>
         <level_type>collect</level_type>
-        <target>16</target>
-        <player>rbprbprbprbp</player>
+        <target>6</target>
+        <player>ybrybrrybbyryrbybrbry</player>
         <bubble>
-            x0xx0g0gr0r
-            xxxxxkbk0kb
-            0xx0pypypy0
-            0x0xr0r0rg0
-            xxxk0k00b00
-            0x0yp0py0y0
-            00r00g00r00
-            00000000000
-            00p00y00p00
-            0g0gr0rg0g0
-            00b00k00b00
-            00000000000
+            0rryyybbbr0
+            0rryyybbbr0
+            0ryxybbxrr0
+            00yyxbbbr00
+            0yyxbxbxr00
+            0y0ybbbr000
+            00y0bbr0r00
         </bubble>
     </level107>
+    <!-- Collect 8 -->
     <level108>
         <level_type>collect</level_type>
-        <target>17</target>
-        <player>ygkygkygkygk</player>
+        <target>6</target>
+        <player>byryrbyrbbrybrybyrrby</player>
         <bubble>
-            0xxxxxypyp0
-            0xxxxrgrgr0
-            0xxxxbkbkb0
-            00x00p00y00
-            00x00r00g00
-            00xbkbkbk00
-            00x00p00y00
-            00g00r00g00
-            00k00b00k00
-            00y00p00y00
-            00grgrgrg00
-            00000000000
+            0ryyybbbrr0
+            0ryyybbbrr0
+            0yybxbrrr00
+            00yxbxrxry0
+            0bbbxrryy00
+            00b0rrxyy00
+            00r0ryyy000
         </bubble>
     </level108>
+    <!-- Collect 9 -->
     <level109>
         <level_type>collect</level_type>
-        <target>18</target>
-        <player>bprbprbprbpr</player>
+        <target>6</target>
+        <player>brybyrybrbyrybryrbryb</player>
         <bubble>
-            0xxxxxxkbk0
-            0x0xx0p0py0
-            xx0x0xr0rgr
-            000x00000k0
-            00xxxypyp00
-            000000r00g0
-            000x00000k0
-            000y00p0000
-            00rgrgrgrg0
-            000k00000k0
-            000y00p0000
-            000000r00g0
-            00bkbkbkbk0
+            0yyybbbrrr0
+            0yyybbbrrr0
+            000bxbxrry0
+            0y0bbxrxr00
+            00bbxrr0y00
+            000bbxrry00
+            00bbrrr0yy0
         </bubble>
     </level109>
+    <!-- Collect 10 -->
     <level110>
         <level_type>collect</level_type>
-        <target>19</target>
-        <player>gyygpygbygry</player>
+        <target>6</target>
+        <player>rbyrybbyrrybbrybyrrby</player>
         <bubble>
-            0x0xxxxrgr0
-            xx0x0000000
-            00xxxxypy00
-            000xxrgr000
-            0x0000000b0
-            000xypyp000
-            000xgrgr000
-            00000000000
-            0xxpypypyp0
-            000rgrgr000
-            00000000000
-            000pypyp000
-            0r0rgrgr0r0
+            0rryyybbbr0
+            0rryyybbbr0
+            0yyxbxbrrr0
+            0yyyxbbxrr0
+            0y0bbrxr0y0
+            0y0bbxrr0y0
+            0b0rrryy0b0
         </bubble>
     </level110>
+    <!-- Collect 11 -->
     <level111>
         <level_type>collect</level_type>
-        <target>20</target>
-        <player>prbprbprbprb</player>
+        <target>7</target>
+        <player>ybrbryrbybryyrbyrbrby</player>
         <bubble>
-            xxxxxxxyp0p
-            x0xx00rgr00
-            0xxx0000000
-            000xxy00000
-            00xxxgrgr00
-            0000000kbk0
-            00xyp000000
-            0000rgr0000
-            00bkbkbkb00
-            0xpy0000000
-            000grg00000
-            00000kbk000
-            00pypypypy0
+            0ryyybbbrr0
+            0ryyybbbrr0
+            0yyxbxbxrr0
+            00yyxbbr000
+            0yyxbxr0ry0
+            000bxbr0r00
+            00bbbrrr000
         </bubble>
     </level111>
+    <!-- Collect 12 -->
     <level112>
         <level_type>collect</level_type>
-        <target>21</target>
-        <player>kygkygkygkyg</player>
+        <target>7</target>
+        <player>yrbybrbyrrbybrybyrbry</player>
         <bubble>
-            0000xxk0000
-            0x0xxpyp0p0
-            0xxxxrgrgr0
-            0xxxkbkbkb0
-            xxxxypypypy
-            xxxrgrgrgrg
-            0000kbk0000
-            0x0pypyp0p0
-            0xgr0000000
-            00000000000
-            00000000000
-            00000000000
-            00000000000
+            0yyybbbrrr0
+            0yyybbbrrr0
+            0ybbbxrxyy0
+            0ybxbrxr000
+            0b0rrxyy0b0
+            00brxrxyy00
+            00r0yyybbb0
         </bubble>
     </level112>
+    <!-- Collect 13 -->
     <level113>
         <level_type>collect</level_type>
-        <target>22</target>
-        <player>rbprbprbprbpr</player>
+        <target>7</target>
+        <player>yrbrybyrbyrbybrbyrby</player>
         <bubble>
-            0xx0xx0gr0r
-            000xx0xk000
-            00xx0xp0p00
-            00x0xx0gr00
-            000xx0bk000
-            x0xx0yp0py0
-            00x0rg0gr00
-            000kb0bk000
-            00xy0yp0p00
-            00r0rg0gr00
-            xx0kb0bk0kb
-            00py0yp0p00
-            00000000000
+            0rryyybbbr0
+            0rryyybbbr0
+            00yxybxbr00
+            00yyyxbxr00
+            00yyxbxrr00
+            00y0bxbrr00
+            00ybbbrr0y0
         </bubble>
     </level113>
+    <!-- Collect 14 -->
     <level114>
         <level_type>collect</level_type>
-        <target>23</target>
-        <player>ygkygkygkygky</player>
+        <target>7</target>
+        <player>bryyrbrbyybrrbyyrbby</player>
         <bubble>
-            0xxxxxxpyp0
-            0x0xx0g0gr0
-            xxxx0x00kb0
-            0xx00000yp0
-            000xgrgr000
-            0xx00000kb0
-            0xx00000yp0
-            00000000000
-            0xkbkbkbkb0
-            0xy00000yp0
-            00000000000
-            0bk00000kb0
-            0pypypypyp0
+            0ryyybbbrr0
+            0ryyybbbrr0
+            0yyxbxrrry0
+            0yybbbrxry0
+            0bb0rrxy0y0
+            0b0brxr0y00
+            000rxyxy0b0
+            000rryyyb00
         </bubble>
     </level114>
+    <!-- Collect 15 -->
     <level115>
         <level_type>collect</level_type>
-        <target>24</target>
-        <player>bprbprbprbprb</player>
+        <target>7</target>
+        <player>ybryrbrbybyrbryrbybr</player>
         <bubble>
-            000xxx0x000
-            000xx0xy000
-            00xx0xxg000
-            00x0xxbkbkb
-            0x0xxx0ypy0
-            000xx0rg000
-            000x0kbk000
-            00x0pyp0p00
-            000xrg0gr00
-            00xkb0bkbkb
-            000y0ypy000
-            0000rgr0000
-            000kbk0kb00
+            0yyybbbrrr0
+            0yyybbbrrr0
+            0yyxbbxrry0
+            0y0bxbrrry0
+            00b0brxr000
+            0yb0bxrr000
+            00bbxrxyy00
+            0bbbrrry000
         </bubble>
     </level115>
+    <!-- Collect 16 -->
     <level116>
         <level_type>collect</level_type>
-        <target>25</target>
-        <player>gkygkygkygkyg</player>
+        <target>8</target>
+        <player>byrrbyrbyyrbyrbybrby</player>
         <bubble>
-            0xxxxxgrg0g
-            xx0x000b0bk
-            x0xx0000yp0
-            0xx0000rg0g
-            xx0x000b0bk
-            x0xxypypyp0
-            0xx0000rg0g
-            xx0b000b0bk
-            x0yp0000yp0
-            0rg0000rg0g
-            xb0bkbk0000
-            00000000000
-            00000000000
+            0rryyybbbr0
+            0rryyybbbr0
+            0yyxbxbrr00
+            00yyxbxrrr0
+            0ybxbrr0y00
+            00bbbxr0y00
+            0bbxrrxyy00
+            00b0rryyyb0
         </bubble>
     </level116>
+    <!-- Collect 17 -->
     <level117>
         <level_type>collect</level_type>
-        <target>26</target>
-        <player>prbprbprbprbp</player>
+        <target>8</target>
+        <player>yrbbyrrbybyrrbyrbyyb</player>
         <bubble>
-            x0xx0x0yp0p
-            xxxxxxrg0gr
-            0xx0xxbkbk0
-            0x0xx0p0py0
-            xxxx0gr0r00
-            0x0xb0bk0k0
-            00x00y00p00
-            00000000000
-            00x00k00b00
-            0x0yp0py0y0
-            00r00g00r00
-            00000000000
-            00p00y00p00
-            0g0gr0rg0g0
+            0ryyybbbrr0
+            0ryyybbbrr0
+            000ybbxrrr0
+            0yyybxbxr00
+            00yxbbxr000
+            000bbxrxr00
+            00bbxrr0yy0
+            00b0brr0y00
         </bubble>
     </level117>
+    <!-- Collect 18 -->
     <level118>
         <level_type>collect</level_type>
-        <target>27</target>
-        <player>kygkygkygkygk</player>
+        <target>8</target>
+        <player>yrbgrygbrbygyrbgrgyb</player>
         <bubble>
-            xxxxxxxbkb0
-            0xxxxxxpyp0
-            0xxxxxgrgr0
-            00x00x00k00
-            00x00p00y00
-            00xxxrgrg00
-            00x00b00k00
-            00x00p00y00
-            00x00r00g00
-            00k00b00k00
-            00ypypypy00
-            00g00r00g00
-            00k00b00k00
-            00y00p00y00
+            0yyybbbggg0
+            0yyybbbggg0
+            0ybxbgxgrr0
+            0y0bxggxr00
+            0b0ggxrr0y0
+            0b0gxgxr0y0
+            0g0grxry0y0
+            000grrry000
         </bubble>
     </level118>
+    <!-- Collect 19 -->
     <level119>
         <level_type>collect</level_type>
-        <target>28</target>
-        <player>rbprbprbprbpr</player>
+        <target>8</target>
+        <player>gyrbybrgbrgybgryybgr</player>
         <bubble>
-            0xxxxxxgrg0
-            0x0xx0xkbk0
-            xx0x0xpyp0p
-            xxxxxx0gr0r
-            00xxxkbkb00
-            0x00000y000
-            0x00r000000
-            0000b00k000
-            0xxypypyp00
-            0x00r000000
-            0000b00k000
-            0y00000y000
-            0grgrgrgr00
-            0000b00k000
+            0rryyybbbg0
+            0rryyybbbg0
+            0ryxxbxbgg0
+            00yxxbbb000
+            0yy0bbbxg00
+            000ybxb0g00
+            00ybxbg0g00
+            00ybbbggg00
         </bubble>
     </level119>
+    <!-- Collect 20 -->
     <level120>
         <level_type>collect</level_type>
-        <target>29</target>
-        <player>ygkygkygkygky</player>
+        <target>8</target>
+        <player>yrbgrybgrgybbgyrbrgy</player>
         <bubble>
-            0x0xxxxxyp0
-            xx0x0xx0g0g
-            x0xxxxxbk0k
-            x0xxxxyp0py
-            0x0000000r0
-            000xxbkb000
-            000xxpyp000
-            00000000000
-            0xxbkbkbkb0
-            000pypyp000
-            00000000000
-            000bkbkb000
-            0p0pypyp0p0
-            00000000000
+            0ryyybbbgg0
+            0ryyybbbgg0
+            0yybxbxggr0
+            0yybbxgg0r0
+            00bxggxrrr0
+            00bbxgg0r00
+            0bgxgxr00y0
+            000ggrrry00
         </bubble>
     </level120>
+    <!-- Collect 21 -->
     <level121>
         <level_type>collect</level_type>
-        <target>30</target>
-        <player>bprbprbprbprb</player>
+        <target>9</target>
+        <player>bgrybrgyrgybbgrybrgy</player>
         <bubble>
-            xxxxxxxxbkb
-            x0xxxx0xp0p
-            x0x0xxxg0g0
-            000000xkb00
-            0xxxxxpyp00
-            000xxg00000
-            00000kbk000
-            0000000ypy0
-            00xxrgrgr00
-            0000bkb0000
-            000000pyp00
-            0xrg0000000
-            00bkbkbkb00
-            00000ypy000
+            0yyybbbggg0
+            0yyybbbggg0
+            00ybxbgxg00
+            0yyxbxgg000
+            00b0bgxgr00
+            00bbxggxr00
+            00bxgxg00r0
+            000bgggrr00
         </bubble>
     </level121>
+    <!-- Collect 22 -->
     <level122>
         <level_type>collect</level_type>
-        <target>31</target>
-        <player>gkygkygkygkyg</player>
+        <target>9</target>
+        <player>ygrbyrbgygbrbgyrbryg</player>
         <bubble>
-            0000xxx0000
-            0x0xxxxb0b0
-            0xxxxxypyp0
-            0xxxxxgrgr0
-            xxxxxbkbkbk
-            xxxxypypypy
-            0000grg0000
-            0x0bkbkb0b0
-            0xxpypypyp0
-            0xgrg000000
-            00000000000
-            00000000000
-            00000000000
-            00000000000
+            0rryyybbbg0
+            0rryyybbbg0
+            0yyxbxbxgg0
+            0yyyxbxg0g0
+            0y0bbxgxr00
+            0y0bxgg00r0
+            00b0gxrrry0
+            000gggrrr00
         </bubble>
     </level122>
+    <!-- Collect 23 -->
     <level123>
         <level_type>collect</level_type>
-        <target>32</target>
-        <player>prbprbprbprbp</player>
+        <target>9</target>
+        <player>gyrbgbryybgrybrgrbgy</player>
         <bubble>
-            xxxxx0xx0yp
-            00xx0xx0r00
-            00x0xx0kb00
-            000xx0xy000
-            00xx0xr0r00
-            0xx0xx0kb0b
-            000xx0py000
-            00xx0gr0r00
-            00x0bk0kb00
-            000xp0py000
-            x0xg0gr0rg0
-            00b0bk0kb00
-            000yp0py000
-            00rg0gr0r00
+            0ryyybbbgg0
+            0ryyybbbgg0
+            0yyybxbxgg0
+            0yyxbbbxg00
+            0yy0bxggg00
+            0y0bxbxg000
+            00bxbxg0r00
+            0y0bbggg000
         </bubble>
     </level123>
+    <!-- Collect 24 -->
     <level124>
         <level_type>collect</level_type>
-        <target>33</target>
-        <player>kygkygkygkygk</player>
+        <target>9</target>
+        <player>rygbrybggyrbygbrgybr</player>
         <bubble>
-            0xxxxxxxkb0
-            0x0xx0x0yp0
-            xxxx0xg0grg
-            xxxx0x0bkbk
-            x0xxxpyp0p0
-            0xx00000gr0
-            0xx00000kb0
-            00000000000
-            0xxrgrgrgr0
-            0xx00000kb0
-            00000000000
-            0rg00000gr0
-            0bkbkbkbkb0
-            00000000000
+            0yyybbbggg0
+            0yyybbbggg0
+            0ybxbgxgr00
+            00bbxggxrr0
+            00bxgxr0r00
+            00bxxgr0r00
+            00g0rrxyy00
+            00ggrrry000
         </bubble>
     </level124>
+    <!-- Collect 25 -->
     <level125>
         <level_type>collect</level_type>
-        <target>34</target>
-        <player>rbprbprbprbprb</player>
+        <target>9</target>
+        <player>grbyygrbrybgbrgybyr</player>
         <bubble>
-            000x0xxx000
-            0000xxx0000
-            000xxx0xp00
-            00xxx0xgrgr
-            0xxx0xxk0k0
-            0000xxp0000
-            000xxx0g000
-            00xxx0bkb00
-            00xx0ypy000
-            0xx0rgrgrgr
-            000xbk0k000
-            000yp0py000
-            00xg0grg000
-            00b0bkb0b00
-            0y0ypy00000
+            0rryyybbbg0
+            0rryyybbbg0
+            000yxbxbgg0
+            0ryxyxbxg00
+            00y0bbb0g00
+            000yxbxg000
+            0yyxbbgxgr0
+            00y0bbggg00
         </bubble>
     </level125>
+    <!-- Collect 26 -->
     <level126>
         <level_type>collect</level_type>
-        <target>35</target>
-        <player>ygkygkygkygkyg</player>
+        <target>10</target>
+        <player>gyrbgyrbbgrygybrybr</player>
         <bubble>
-            xx0xxxxx0py
-            x0xx0000gr0
-            0xx0000bk0k
-            xx0x000p0py
-            x0xx0000gr0
-            0xxxxbkbk0k
-            xx0x000p0py
-            x0xx0000gr0
-            0xx0000bk0k
-            xx0p000p0py
-            x0grgrgrgr0
-            0xk0000bk0k
-            xp000000000
-            00000000000
-            00000000000
+            0ryyybbbgg0
+            0ryyybbbgg0
+            0yyxbxxggr0
+            0yyxbxxxgr0
+            0b0bxggr0r0
+            0b0bggxr0r0
+            0b0ggxrr0y0
+            000ggrrr000
         </bubble>
     </level126>
+    <!-- Collect 27 -->
     <level127>
         <level_type>collect</level_type>
-        <target>36</target>
-        <player>bprbprbprbprbp</player>
+        <target>10</target>
+        <player>yrbgybrggybryrbgbgy</player>
         <bubble>
-            x0xx0x0xb0b
-            xxxxxxxx0yp
-            0xx0xxxgrg0
-            0x0xx0b0bk0
-            xxxx0xp0p0p
-            xxxxxgrgrgr
-            x0x00k00b00
-            00000000000
-            00x00g00r00
-            0x0kb0bk0k0
-            00x00y00p00
-            00000000000
-            00b00k00b00
-            0y0yp0py0y0
-            00r00g00r00
+            0yyybbbggg0
+            0yyybbbggg0
+            0yyxbbxggr0
+            00ybbxgg000
+            0ybbxgg0rr0
+            00bxxgxgr00
+            000bgxgrr00
+            00bxgggxr00
+            0bbgggr00y0
         </bubble>
     </level127>
+    <!-- Collect 28 -->
     <level128>
         <level_type>collect</level_type>
-        <target>37</target>
-        <player>gkygkygkygkygk</player>
+        <target>10</target>
+        <player>rybgbgryyrgbrbygryg</player>
         <bubble>
-            xxxxxxxxgrg
-            0xxxxxxxkb0
-            0xxxxxxpyp0
-            xxxx0xg0g0g
-            x0x00x00k00
-            00xxxpypy00
-            00x00r00g00
-            00x00b00k00
-            00x00p00y00
-            00x00r00g00
-            00xbkbkbk00
-            00y00p00y00
-            00g00r00g00
-            00k00b00k00
-            00y00p00y00
+            0rryyybbbg0
+            0rryyybbbg0
+            0yyyxbbxgg0
+            0yyxbxbgg00
+            00bxxgg0rr0
+            00bxbxggr00
+            00bgxgrr0y0
+            00b0ggxrr00
+            0gggrrry0y0
         </bubble>
     </level128>
+    <!-- Collect 29 -->
     <level129>
         <level_type>collect</level_type>
-        <target>38</target>
-        <player>prbprbprbprbpr</player>
+        <target>10</target>
+        <player>ybgrgbyrgrybgbryrby</player>
         <bubble>
-            0xxxxxxxxy0
-            0x0xxxx0rg0
-            xxxx0xx0b0b
-            x0xx0x0yp0p
-            x0xxxxrgrgr
-            0xx0x0bkbk0
-            0xxxxyp0000
-            00000g00r00
-            00xxbkbkb00
-            00x00y00000
-            00000g00r00
-            00b00000b00
-            00pypypyp00
-            00000g00r00
-            00b00000b00
+            0ryyybbbgg0
+            0ryyybbbgg0
+            00yyxbxgg00
+            00yxbxbxg00
+            00ybbbxg000
+            000bbxgxg00
+            0ybxbgg00r0
+            00b0bgxgr00
+            00bbgggrr00
         </bubble>
     </level129>
+    <!-- Collect 30 -->
     <level130>
         <level_type>collect</level_type>
-        <target>39</target>
-        <player>kygkygkygkygky</player>
+        <target>10</target>
+        <player>rbygygrbbrgyybrgrby</player>
         <bubble>
-            0x0xxxxxxb0
-            xx0x0xx0y0y
-            x0xxxxxxg0g
-            x0xxxxxb0bk
-            0xx0x0x00p0
-            000xxxgr000
-            000xxbkb000
-            00000000000
-            0xxxgrgrgr0
-            000xkbkb000
-            00000000000
-            000rgrgr000
-            0x0bkbkb0b0
-            00000000000
-            00grgrgrg00
+            0yyybbbggg0
+            0yyybbbggg0
+            0ybxbxgxrr0
+            0y0bbgggrr0
+            0bbgxgrr0y0
+            000ggxrxr00
+            00ggxrxyy00
+            000grxrxy00
+            000rryy00b0
         </bubble>
     </level130>
+    <!-- Collect 31 -->
     <level131>
         <level_type>collect</level_type>
-        <target>40</target>
-        <player>rbprbprbprbprb</player>
+        <target>11</target>
+        <player>ybgryrgbgrybybgrrgb</player>
         <bubble>
-            xxxxxxxxx0r
-            x0xx0xxxb0b
-            x0x0xx0xpyp
-            0xxxx0xg0g0
-            0xxxxxbkbk0
-            xx0000pyp00
-            0xxx0000000
-            000xxk00000
-            00xxpypyp00
-            0000000grg0
-            00xkb000000
-            0000pyp0000
-            00rgrgrgr00
-            0kbk0000000
-            000ypy00000
+            0rryyybbbg0
+            0rryyybbbg0
+            0ryyxbbxgg0
+            0ryxxxbbgg0
+            0y0ybbxgg00
+            0y0yxbbg000
+            00yxbxg0g00
+            0y0bxbxg000
+            0y00bggg000
         </bubble>
     </level131>
+    <!-- Collect 32 -->
     <level132>
         <level_type>collect</level_type>
-        <target>41</target>
-        <player>ygkygkygkygkyg</player>
+        <target>11</target>
+        <player>rygbrbygrygbbrygbyr</player>
         <bubble>
-            0000xxx0000
-            0x0xxxxr0r0
-            0xxxxxxbkb0
-            0xxxxxypyp0
-            xxxxxxgrgrg
-            xxxxxbkbkbk
-            0000xpy0000
-            0x0xgrgr0r0
-            0xxxkbkbkb0
-            0xxpypypyp0
-            xxxrg000000
-            00000000000
-            00000000000
-            00000000000
-            00000000000
+            0ryyybbbgg0
+            0ryyybbbgg0
+            0yyxbxgxg00
+            00ybxbgxgr0
+            0bbxgxg0r00
+            000bxgxrr00
+            0bg0gxr0y00
+            00g0grxryy0
+            0ggrrryy000
         </bubble>
     </level132>
+    <!-- Collect 33 -->
     <level133>
         <level_type>collect</level_type>
-        <target>42</target>
-        <player>bprbprbprbprbp</player>
+        <target>11</target>
+        <player>gbryyrbggbyrbygryrb</player>
         <bubble>
-            x0xx0xx0xx0
-            00x0xx0xx00
-            000xx0xx000
-            00xx0xx0b00
-            00x0xx0yp00
-            xx0xx0xg0gr
-            00xx0xb0b00
-            00x0xx0yp00
-            000xx0rg000
-            00xx0kb0b00
-            0xx0py0yp0p
-            000gr0rg000
-            00xk0kb0b00
-            00p0py0yp00
-            000gr0rg000
-            x0bk0kb0b00
+            0yyybbbggg0
+            0yyybbbggg0
+            000bxxxggr0
+            0yyxbxgg000
+            000bbgxgr00
+            000bxgg0r00
+            00bxgxg00r0
+            00bbxgxr000
+            000gggr0r00
         </bubble>
     </level133>
+    <!-- Collect 34 -->
     <level134>
         <level_type>collect</level_type>
-        <target>43</target>
-        <player>gkygkygkygkygk</player>
+        <target>11</target>
+        <player>brygbgyrygrbygbrrbg</player>
         <bubble>
-            0xxxxxxxxr0
-            0x0xx0x0kb0
-            xxxx0xx0ypy
-            xxxx0x0rgrg
-            x0xxxxxb0bk
-            0xx0x000yp0
-            0xx00000gr0
-            00000000000
-            0xxxxpypyp0
-            0xx00000gr0
-            00000000000
-            0xx00000yp0
-            0xgrgrgrgr0
-            00000000000
-            0py00000yp0
-            0rg00000gr0
+            0rryyybbbg0
+            0rryyybbbg0
+            0yyxbbxggg0
+            0yyyxbbxgg0
+            0y0bxxxg0r0
+            0y0bbxgg0r0
+            0b0gxgxr000
+            000ggxrr000
+            000grrry000
         </bubble>
     </level134>
+    <!-- Collect 35 -->
     <level135>
         <level_type>collect</level_type>
-        <target>44</target>
-        <player>prbprbprbprbpr</player>
+        <target>11</target>
+        <player>yprgbgbprygypbrrgpy</player>
         <bubble>
-            000xxx0x000
-            000xx0xx000
-            00xx0xxx000
-            00x0xxxxxyp
-            0x0xxx0xrg0
-            000xx0xk000
-            000x0xxy000
-            00x0xxr0r00
-            000xxx0kb00
-            00xxx0pypyp
-            000x0grg000
-            0000bkb0000
-            000xpy0yp00
-            00xgr0rgr00
-            0xbk0kbk0k0
-            0000pypypyx
+            0ryyybbbgg0
+            0ryyybbbgg0
+            0yyyxbxxgg0
+            00yxbxbxg00
+            0yyxxbgg0p0
+            00y0bbxgg00
+            00b0bggg000
+            00bbbxgxp00
+            0bbbgggp0p0
         </bubble>
     </level135>
+    <!-- Collect 36 -->
     <level136>
         <level_type>collect</level_type>
-        <target>45</target>
-        <player>kygkygkygkygky</player>
+        <target>12</target>
+        <player>ygrbpbyrgppbrygpbyg</player>
         <bubble>
-            x0xxxxxxxb0
-            0xx0000xx0y
-            xx0x000x0rg
-            x0xx0000kb0
-            0xx0000py0y
-            xx0xxxgr0rg
-            x0xx0000kb0
-            0xx0000py0y
-            xx0x000r0rg
-            x0xx0000kb0
-            0xxxypypy0y
-            xx0r000r0rg
-            x0kb0000kb0
-            0xy0000py0y
-            xr000000000
-            00000000000
+            0yyybbbggg0
+            0yyybbbggg0
+            0ybxbgxgpp0
+            00bbxxxg000
+            0bbxggxp0r0
+            00b0gxpxp00
+            0gggpxpxrr0
+            00g0pxp0r00
+            0gp0prrr0y0
         </bubble>
     </level136>
+    <!-- Collect 37 -->
     <level137>
         <level_type>collect</level_type>
-        <target>46</target>
-        <player>rbprbprbprbprbp</player>
+        <target>12</target>
+        <player>brpygygbrprygpbrbg</player>
         <bubble>
-            x0xx0x0xx0r
-            xxxxxxxx0kb
-            0xx0xxxxpy0
-            0x0xx0x0rg0
-            xxxx0xb0b0b
-            xxxxxxpypyp
-            x0x0xg0grgr
-            0xx0x0bk0k0
-            00x00y00p00
-            0x0xr0rg0g0
-            00x00k00b00
-            00000000000
-            00r00g00r00
-            0x0kb0bk0k0
-            00p00y00p00
-            00000000000
+            0rryyybbbg0
+            0rryyybbbg0
+            00yxxbxxg00
+            0r0yxxxbgg0
+            00y0bxbg000
+            00yyxbbxg00
+            0yy0bbxgg00
+            00y0bxg0g00
+            00bbbgggp00
         </bubble>
     </level137>
+    <!-- Collect 38 -->
     <level138>
         <level_type>collect</level_type>
-        <target>47</target>
-        <player>ygkygkygkygkygk</player>
+        <target>12</target>
+        <player>byrgpygrbpbyrgprpg</player>
         <bubble>
-            xxxxxxxxxpy
-            0xxxxxxxxr0
-            0xxxxxxxkb0
-            xxxx0xx0y0y
-            x0xx0x0rg0g
-            00xxxxkbk00
-            00x00x00y00
-            00x00r00g00
-            00x00b00k00
-            00x00p00y00
-            00xxgrgrg00
-            00x00b00k00
-            00x00p00y00
-            00g00r00g00
-            00k00b00k00
-            00ypypypy00
+            0ryyybbbgg0
+            0ryyybbbgg0
+            0yyxbxgxgp0
+            0y0bxbxg0p0
+            00bxgxg0pp0
+            0b0bxggp000
+            00g0gpxp0r0
+            000gxpxxr00
+            000pppr00y0
         </bubble>
     </level138>
+    <!-- Collect 39 -->
     <level139>
         <level_type>collect</level_type>
-        <target>48</target>
-        <player>bprbprbprbprbpr</player>
+        <target>12</target>
+        <player>bgpygbypygpbpybgby</player>
         <bubble>
-            0xxxxxxxxk0
-            0x0xx0x0xy0
-            xx0x0xx0rgr
-            x0xx0xxxb0b
-            x0xxxxxypyp
-            0xxxx0xg0g0
-            0x0xx0b0bk0
-            xx0x0yp0pyp
-            x0xxxgrgrg0
-            000x00b0000
-            000000p00y0
-            000g00000g0
-            00xkbkbkb00
-            000000p00y0
-            000g00000x0
-            000k00b0000
+            0yyybbbggg0
+            0yyybbbggg0
+            0yyxbxgggp0
+            0yybxbxxgp0
+            0ybxbgxxp00
+            0y0bbxgg000
+            00bxxggp000
+            0bb0ggxp000
+            00b0ggp0p00
         </bubble>
     </level139>
+    <!-- Collect 40 -->
     <level140>
         <level_type>collect</level_type>
-        <target>49</target>
-        <player>gkygkygkygkygky</player>
+        <target>12</target>
+        <player>bpgyrrpygbrbgyppyb</player>
         <bubble>
-            0x0xxxxxxx0
-            xx0x0xx0x0k
-            x0xxxxxxy0y
-            x0xxxxxx0rg
-            0xx0x0xb0b0
-            0x0xxxxpyp0
-            x00xxxgr000
-            00000000000
-            0xxxxpypyp0
-            000xxrgr000
-            00000000000
-            000xypyp000
-            0x0rgrgr0r0
-            00000000000
-            00ypypypy00
-            000rgrgr000
+            0rryyybbbg0
+            0rryyybbbg0
+            0yyyxbxgg00
+            00yxbxxxg00
+            0yb0bgxgp00
+            00bbxggxp00
+            00b0gxp0p00
+            00b0ggppp00
+            00ggxpxr000
+            000gppprr00
         </bubble>
     </level140>
+    <!-- Collect 41 -->
     <level141>
         <level_type>collect</level_type>
-        <target>50</target>
-        <player>prbprbprbprbprb</player>
+        <target>13</target>
+        <player>pbyrgrbygpyprgbygr</player>
         <bubble>
-            xxxxxxxxx0p
-            xxxx0x0xx0r
-            x0xxxx0x0kb
-            0xx0xxxx0y0
-            0xxxxxxgrg0
-            x0xxx000000
-            0000xxp0000
-            000000rgr00
-            0xxxxkbkb00
-            000xxy00000
-            00000grg000
-            0000000kbk0
-            00xypypyp00
-            0000rgr0000
-            000000bkx00
-            0ypy0000000
-            00rgrgrxx00
+            0ryyybbbgg0
+            0ryyybbbgg0
+            000yxbbxgg0
+            0yyxbbxgg00
+            00y0bbxxg00
+            000bbxgg000
+            0ybbxgg0pp0
+            00bxbxxg000
+            000bxxg0p00
+            00bbggg0p00
         </bubble>
     </level141>
+    <!-- Collect 42 -->
     <level142>
         <level_type>collect</level_type>
-        <target>51</target>
-        <player>kygkygkygkygkyg</player>
+        <target>13</target>
+        <player>pygbrgpyrbrygpbrpb</player>
         <bubble>
-            0000xxx0000
-            0x0xxxxx0p0
-            0xxxxxxxgr0
-            0xxxxxxbkb0
-            xxxxxxypypy
-            xxxxxxgrgrg
-            0000xbk0000
-            0x0xxpyp0p0
-            0xxxgrgrgr0
-            0xxxkbkbkb0
-            xxxpypypypx
-            xxxr0000000
-            00000000000
-            00000000000
-            00000000000
-            00000000000
-            00000000000
+            0yyybbbggg0
+            0yyybbbggg0
+            0ybbbxggpp0
+            0ybxbggxpp0
+            0b0gxgpp0r0
+            0b0gggxp0r0
+            0g0gxxxr0r0
+            000gxxxr000
+            000pxrxr000
+            000pprrr000
         </bubble>
     </level142>
+    <!-- Collect 43 -->
     <level143>
         <level_type>collect</level_type>
-        <target>52</target>
-        <player>rbprbprbprbprbp</player>
+        <target>13</target>
+        <player>pybrgrgybpyrpbgbgr</player>
         <bubble>
-            xxx0xx0xxxr
-            0xxxx0xx0k0
-            00xx0xx0p00
-            00x0xx0xr00
-            000xx0xk000
-            x0xx0xx0py0
-            00x0xx0gr00
-            000xx0bk000
-            00xx0yp0p00
-            00x0xg0gr00
-            xx0xb0bk0kx
-            00xy0yp0p00
-            00x0rg0gx00
-            000kb0bk000
-            00py0yp0x00
-            0gr0rg0xx0x
-            000kb0xx000
+            0rryyybbbg0
+            0rryyybbbg0
+            0ryyxbxxgg0
+            00yxyxbbg00
+            0yy0bbbg0g0
+            00yybbxgg00
+            000bxxggg00
+            000bbxgxg00
+            0ybxbxxg0p0
+            00bbbgg0p00
         </bubble>
     </level143>
+    <!-- Collect 44 -->
     <level144>
         <level_type>collect</level_type>
-        <target>53</target>
-        <player>ygkygkygkygkygk</player>
+        <target>13</target>
+        <player>bpgrygrbpyygrbpybr</player>
         <bubble>
-            0xxxxxxxxp0
-            0x0xx0x0gr0
-            xxxx0xx0kbk
-            xxxx0x0pypy
-            x0xxxxxr0rg
-            0xx0x0kbkb0
-            0xxxx0y0yp0
-            00000000000
-            0xxxkbkbkb0
-            0xx00000yp0
-            00000000000
-            0xx00000kx0
-            0xypypypxx0
-            00000000000
-            0bk00000xx0
-            0py00000xx0
-            000rgrxx000
+            0ryyybbbgg0
+            0ryyybbbgg0
+            0yyxxxgxgp0
+            0yybxbxg0p0
+            0b0bgxgpp00
+            000bxggxp00
+            0bg0gxp0rr0
+            00ggxpxp000
+            00g0ppxrry0
+            00g0pprr000
         </bubble>
     </level144>
+    <!-- Collect 45 -->
     <level145>
         <level_type>collect</level_type>
-        <target>54</target>
-        <player>bprbprbprbprbpr</player>
+        <target>13</target>
+        <player>pbgyypgbpybgpgybpy</player>
         <bubble>
-            0x0xxxxxxk0
-            xx00xxx0000
-            000xxx0xr00
-            00xxx0xxbkb
-            0xxx0xxy0y0
-            0000xxr0000
-            000xxx0k000
-            00xxx0pyp00
-            00xx0grg000
-            0xx0bkbkbxx
-            000xpy0y000
-            000gr0rg000
-            00xk0kbk000
-            00p0pyp0x00
-            0g0grg0xxx0
-            000kb0xxxxx
-            000y0xxx000
+            0yyybbbggg0
+            0yyybbbggg0
+            00yxbxgxg00
+            0yybxbxgg00
+            00b0bxg0p00
+            00bbxgxg000
+            0bbxgxgxpp0
+            00bbggg0p00
+            00bgxgxpp00
+            0b0gggp0p00
         </bubble>
     </level145>
+    <!-- Collect 46 -->
     <level146>
         <level_type>collect</level_type>
-        <target>55</target>
-        <player>gkygkygkygkygky</player>
+        <target>14</target>
+        <player>bypgrbgryppgybrbgr</player>
         <bubble>
-            0xxxxxxxg0g
-            xx0x000x0bk
-            x0xx0000yp0
-            0xx0000rg0g
-            xx0x000b0bk
-            x0xxxpypyp0
-            0xx0000rg0x
-            xx0x000b0bx
-            x0xx0000yx0
-            0xx0000rg0x
-            xx0bkbkb0xx
-            x0yp0000xx0
-            0xg0000xx0x
-            xb0b000x0xx
-            y0yp0000xx0
-            0rgrgrx0000
-            00000000000
+            0rryyybbbg0
+            0rryyybbbg0
+            0yyxxxxxgg0
+            0y0ybbxggg0
+            0y0bxxg0pp0
+            0y0bxgxgp00
+            00b0ggp0pr0
+            000gxxp0p00
+            00ggxxp0rr0
+            000gpppr0r0
         </bubble>
     </level146>
+    <!-- Collect 47 -->
     <level147>
         <level_type>collect</level_type>
-        <target>56</target>
-        <player>prbprbprbprbprb</player>
+        <target>14</target>
+        <player>rbypgybpgrbrpgygpr</player>
         <bubble>
-            x0xx0x0xp0p
-            xxxxxxxx0gr
-            0xx0xxxkbk0
-            0x0xx0x0py0
-            xxxx0xr0r0r
-            xxxxxxbkbkb
-            x0x0xy0ypyx
-            0xx0x0rg0g0
-            0xxxbkb0bx0
-            xx0ypypy0x0
-            00x00g00x00
-            00000000000
-            00p00y00x00
-            0g0gr0xx0x0
-            00b00k00x00
-            00000000000
-            00r00x00x00
+            0ryyybbbgg0
+            0ryyybbbgg0
+            0yyxbxbxgg0
+            0yyxbbxg000
+            0y0bxxgxg00
+            0yybxxxg000
+            00b0bxg0p00
+            000bxggg000
+            0b00ggxp000
+            0bbbgggp000
         </bubble>
     </level147>
+    <!-- Collect 48 -->
     <level148>
         <level_type>collect</level_type>
-        <target>57</target>
-        <player>kygkygkygkygkyg</player>
+        <target>14</target>
+        <player>gpybrgrypbbrpygprb</player>
         <bubble>
-            xxxxxxxxkbk
-            0xxxxxxxyp0
-            0xxxxxxrgr0
-            xxxx0xx0k0k
-            x0xx0x0py0y
-            x0xxxrgrgrx
-            0xx0xbkbk00
-            00x00p00y00
-            00x00r00g00
-            00x00b00x00
-            00xpypyxx00
-            00g00r00x00
-            00k00b00x00
-            00y00p00x00
-            00g00x00x00
-            00kbkxxxx00
-            00y00x00x00
+            0yyybbbggg0
+            0yyybbbggg0
+            0ybxxgxgp00
+            00bxbxggpp0
+            00b0gxpxp00
+            00bgxgxpp00
+            0ggxpxpxr00
+            00ggxpp0r00
+            00p0pxr0y00
+            00p0prrry00
         </bubble>
     </level148>
+    <!-- Collect 49 -->
     <level149>
         <level_type>collect</level_type>
-        <target>58</target>
-        <player>rbprbprbprbprbpr</player>
+        <target>14</target>
+        <player>rbgpyrgypbybprgby</player>
         <bubble>
-            0xxxxxxxrg0
-            0x0xx0xkbk0
-            xx0xxxx0p0p
-            x0xxxx0gr0r
-            xxxxxxbkbkx
-            0xx0x0py0y0
-            0x0xx0rgrx0
-            xx0x0kbkb00
-            0xxxpypyx00
-            0000r00g000
-            0x00000x000
-            0x00p000000
-            00rgrgxxx00
-            0k00000x000
-            0y00p000000
-            0000x00x000
-            0kbkxxxxx00
-            0y00x000000
+            0rryyybbbg0
+            0rryyybbbg0
+            000yyxxbgg0
+            0r0yxxbb000
+            00yxxxbg000
+            000yxbb0g00
+            0yy0bxgg0p0
+            00y0bxxgg00
+            000bxxgxp00
+            0yb0bgggp00
         </bubble>
     </level149>
+    <!-- Collect 50 -->
     <level150>
         <level_type>collect</level_type>
-        <target>59</target>
-        <player>ygkygkygkygkygky</player>
+        <target>14</target>
+        <player>rpybgbpgrybprgygb</player>
         <bubble>
-            0x0xxxxxyp0
-            xx0x0xx0g0g
-            x0xxxxxbk0k
-            x0xxxxyp0px
-            0xx0x0gr0r0
-            0x0xxbkbkx0
-            xx0xypypy0x
-            00000000000
-            0xxbkbkbxx0
-            000pypyx000
-            00000000000
-            000bkbxx000
-            0p0pypxx0x0
-            00000000000
-            00kbxxxxx00
-            000pxxxx000
-            0r0000000x0
-            000xxxxx000
+            0ryyybbbgg0
+            0ryyybbbgg0
+            0yybxbxxgp0
+            0yyxbxgg0p0
+            0b0bxxxp0p0
+            0b0bxggp0p0
+            0b0ggxpp0r0
+            000ggxxp000
+            000pxpxr000
+            000ppprr000
         </bubble>
     </level150>
     <level151>

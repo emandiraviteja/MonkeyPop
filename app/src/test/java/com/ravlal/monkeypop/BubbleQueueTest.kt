@@ -18,12 +18,11 @@ class BubbleQueueTest {
     @Test
     fun repeatedSwitchesFireTheDisplayedColor() {
         val queue = BubbleQueue("rby".toCharArray())
-        val colors = listOf(BubbleColor.RED, BubbleColor.BLUE, BubbleColor.YELLOW)
-        queue.refreshLauncher(colors, null)
+        queue.refreshLauncher()
         repeat(11) {
             val preview = queue.getNextBubble()
             queue.switchBubble()
-            queue.refreshLauncher(colors, null)
+            queue.refreshLauncher()
             assertEquals(preview, queue.getBubble())
         }
         val displayed = queue.getBubble()

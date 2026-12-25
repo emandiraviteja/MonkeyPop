@@ -41,6 +41,7 @@ class MyGame(
         setLevel(gameActivity.levelManager.getLevel(level))
 
         val myLevel = getLevel() as MyLevel
+        hudState.colorAssistEnabled = (activity as? MainActivity)?.userProfileRepository?.isColorAssistEnabled == true
         val levelType = requireNotNull(myLevel.mLevelType) { "LevelType missing for level ${myLevel.mLevel}" }
         hudState.level = myLevel.mLevel
         hudState.isTimedLevel = myLevel.isTimed
@@ -77,6 +78,8 @@ class MyGame(
         if (quitToMapRequested) return
         quitToMapRequested = true
         hudState.showPause = false
+        gameController.discardCheckpoint()
+        gameController.cancelUnconsumedRecoveryPurchase()
         stopOnce()
         mOnExitToMap.run()
     }
@@ -120,10 +123,16 @@ class MyGame(
         }
     }
 
+    @Volatile private var interruptionPausePending = false
+
     fun pauseForInterruption() {
-        if (stopRequested.get() || !gameController.playing) return
-        hudState.requiresResumeTap = true
-        pause()
+        if (stopRequested.get() || !gameController.playing || gameEngine.isPaused) return
+        interruptionPausePending = true
+        try {
+            pause()
+        } finally {
+            interruptionPausePending = false
+        }
     }
 
     fun resumeFromDialog() {
@@ -147,9 +156,15 @@ class MyGame(
 
     override fun onPause() {
         inputController.cancelGesture()
+        val requireTap = interruptionPausePending
+        interruptionPausePending = false
         hudState.postOnMain {
-            if (gameController.playing) showPauseDialog()
-            else if (!backgroundPaused && !stopRequested.get()) resume()
+            if (gameController.playing) {
+                if (requireTap) hudState.requiresResumeTap = true
+                showPauseDialog()
+            } else if (!backgroundPaused && !stopRequested.get()) {
+                resume()
+            }
         }
     }
 

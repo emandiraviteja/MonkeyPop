@@ -24,15 +24,15 @@ This README describes the checked-in implementation. Historical plans and previo
 | Setting | Current implementation |
 |---|---|
 | Application ID | `com.ravlal.monkeypop` |
-| Version | `1.0.0.7`, version code `7` |
+| Version | `1.0.0.9`, version code `9` |
 | Android SDK | Minimum 24; target 36; compile 37 |
 | Language / UI | Kotlin, Jetpack Compose, custom RavLal game engine |
-| Levels | 150 bundled XML levels; no million-level generator |
-| Modes | Levels 1–100: pop bubbles; 101–150: collect items |
+| Levels | 2,230 authored XML levels; higher levels use deterministic generation |
+| Modes | Pop, collect, timed, and multiple special-mechanic combinations |
 | Lives | Disabled for current gameplay; legacy fields and timer code retained |
-| Advertising | **Disabled in debug and release** with `AdManager.ADS_ENABLED = false` |
+| Advertising | **Disabled by default** in debug and release; release opt-in is build-property controlled |
 | Cloud save | Google Play Games Saved Games integration; requires configuration, sign-in, and network |
-| Local database | Room + SQLCipher, schema version 1 |
+| Local database | Room + SQLCipher, schema version 9 |
 | Orientation | Portrait requested in manifest; actual OS/device behavior can differ |
 
 ## Player flow
@@ -103,7 +103,8 @@ The UI presents the wallet as **bananas**; the code and database still call it `
 | Completed levels, stars, scores | None / 0 |
 | Seen tutorials | None |
 | Daily wheel | Ready (`wheelLastSpinTime = 0`) |
-| Music / sound / stored hint preference | On |
+| Music / sound | On |
+| Hints / vibration | Disabled during current testing; controls hidden |
 | Legacy stored lives | 5, but not an active gameplay limit |
 | Profile name | `Player`, name entry still required |
 
@@ -111,16 +112,7 @@ A fresh installation that restores a cloud profile uses the restored balance and
 
 ### First-completion reward
 
-| Levels | Bananas per first win | Number of levels | Total available |
-|---|---:|---:|---:|
-| 1–15 | 2 | 15 | 30 |
-| 16–30 | 3 | 15 | 45 |
-| 31–45 | 4 | 15 | 60 |
-| 46–100 | 5 | 55 | 275 |
-| 101–150 | 5 | 50 | 250 |
-| **All 150** | — | **150** | **660** |
-
-Formula: `2 + min((level - 1) / 15, 3)` using integer division. The first 100 levels award 410 bananas in total. Starting balance plus every first-win reward is 710 before spending, wheel prizes, or ad rewards.
+Every newly completed level awards **2 bananas**, including milestone levels. Replays award 0 bananas. A first clear on each multiple of 10 shows a milestone celebration; it does not add coins. The first 100 levels therefore award 200 bananas. Starting balance plus these first-win rewards is 250 before spending, wheel prizes, or ad rewards.
 
 **Replay reward: 0 bananas**, even if the replay improves stars or score. Completion is tracked by a recorded level result, including a zero-star win. Duplicate completion callbacks must not grant repeated currency.
 
@@ -239,11 +231,13 @@ Updates occur on resume, time ticks, clock changes, and timezone changes. Backgr
 | Wallet / inventory | Bananas, color bubbles, fireballs, bombs |
 | Progress | Current unlocked level, per-level stars, per-level high scores, aggregate stars/score |
 | Tutorials | Seen level tutorial IDs |
-| Preferences | Music, sound, hint preference |
+| Preferences | Music, sound, accessibility settings |
+| Active attempt | Settled-turn board checkpoint, queue state, moves, score, objective, and timer |
+| Offline metrics | Aggregate attempt and shot-accuracy counters |
 | Timers | Wheel last-spin timestamp; retained lives state/timing |
 | Integrity | Local integrity hash |
 
-Level definitions stay in assets, not in each player's profile. The schema is version 1; there is no `MIGRATION_1_2` requirement in this current testing setup. Future schema changes for shipped users need a migration plan.
+Level definitions stay in assets, not in each player's profile. Room schema version 9 includes encrypted economy receipts, recovery state, offline attempt metrics, active-game checkpoints, and accessibility preferences. Migrations preserve wallet, inventory, and progress and are covered by encrypted database device tests. Version 1 still uses the existing destructive fallback.
 
 ### Cloud behavior
 
@@ -266,9 +260,9 @@ If reset fails, inspect the reported state; do not assume both copies were repla
 
 ## Advertising
 
-**All seven placements are currently disabled in both build variants.** The implementation and identifiers remain for later use.
+**All seven placements are currently disabled in both build variants.** Debug is always off. Release stays off by default; enable it only for a publishing build with `-PmonkeypopReleaseAds=true`. The implementation and identifiers remain configured.
 
-Switch: `AdManager.ADS_ENABLED` in `app/src/main/java/com/ravlal/monkeypop/services/ads/AdManager.kt`.
+The generated `BuildConfig.ADS_ENABLED` flag controls the SDK, fullscreen ads, banners, and native ads. Debug resources use Google test unit IDs; release resources use the supplied production IDs.
 
 The switch prevents explicit SDK initialization, requests, fullscreen display, banner composition, and native composition. Ad offer buttons/dialogs are still present: pressing Watch Ad can enter the unavailable/retry flow. Rewards are not granted merely because ads are disabled.
 
@@ -600,3 +594,13 @@ Targets, shots, rows, colors, and pattern labels below are read from the bundled
 | 2,141–2,160 | 20 | Moving Launcher + Balance |
 | 2,161–2,200 | 40 | Double Shooter + Balance |
 | 2,201–2,230 | 30 | Moving Launcher + Double Shooter + Balance |
+
+## v1.0.0.9 changelog
+
+- Added encrypted settled-turn game checkpoints and resume after an app restart, including board state, special bubbles, queue strategy, moves, score, objectives, timer, and recovery-offer limits.
+- Hardened coin, booster, level-reward, and recovery transactions against duplicate grants, negative balances, interrupted writes, and replayed results.
+- Added local offline attempt and shot-accuracy metrics; no remote analytics collection.
+- Added persistent reduced-motion and color-label support. Their Settings controls are currently hidden for testing; hints and vibration are disabled.
+- Added a deterministic five-mission-per-day generator. Debug builds log the generated mission preview to Logcat under `DailyMissionPreview`; this is a generator preview, not a completed daily-challenge UI or reward flow.
+- Ads remain disabled by default in both build variants.
+- Verification: 99 unit tests passed; 10 connected tests passed on both the emulator and Samsung S23; debug APK build passed. The latest Logcat-preview change was build-verified.

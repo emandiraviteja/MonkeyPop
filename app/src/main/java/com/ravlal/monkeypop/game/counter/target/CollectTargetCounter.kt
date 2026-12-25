@@ -6,13 +6,25 @@ import com.ravlal.ravlal_gameengine.event.GameEvent
 
 class CollectTargetCounter(game: Game) : TargetCounter(game) {
 
+    private val level = game.level as com.ravlal.monkeypop.game.level.MyLevel
+
     private val targetText = "/$target"
 
     override fun isTargetReach(): Boolean = points >= target
 
     override fun onStart() {
-        points = 0
+        points = level.mCollected.coerceIn(0, target)
         super.onStart()
+    }
+
+    override fun onUpdate(elapsedMillis: Long) {
+        val synced = level.mCollected.coerceIn(0, target)
+        if (synced != points) {
+            points = synced
+            drawUI()
+            if (isTargetReach()) targetHaveReached = true
+        }
+        super.onUpdate(elapsedMillis)
     }
 
     override fun onDrawUI() {
@@ -23,6 +35,7 @@ class CollectTargetCounter(game: Game) : TargetCounter(game) {
         super.onGameEvent(gameEvents)
         if (gameEvents as MyGameEvent == MyGameEvent.COLLECT_ITEM) {
             points = (points + 1).coerceAtMost(target)
+            level.mCollected = points
             drawUI()
             if (isTargetReach()) {
                 targetHaveReached = true

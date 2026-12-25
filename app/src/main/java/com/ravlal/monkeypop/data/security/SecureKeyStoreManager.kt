@@ -36,14 +36,10 @@ object SecureKeyStoreManager {
         val ivB64 = prefs.getString(KEY_WRAPPED_IV, null)
 
         if (wrappedB64 != null && ivB64 != null) {
-            try {
-                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                val iv = Base64.decode(ivB64, Base64.NO_WRAP)
-                cipher.init(Cipher.DECRYPT_MODE, getOrCreateAesKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
-                return cipher.doFinal(Base64.decode(wrappedB64, Base64.NO_WRAP))
-            } catch (_: Exception) {
-                // Fall through and regenerate if keystore entry was invalidated after restore.
-            }
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            val iv = Base64.decode(ivB64, Base64.NO_WRAP)
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateAesKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+            return cipher.doFinal(Base64.decode(wrappedB64, Base64.NO_WRAP))
         }
 
         val passphrase = ByteArray(PASSPHRASE_BYTES).also { SecureRandom().nextBytes(it) }
@@ -59,6 +55,15 @@ object SecureKeyStoreManager {
         return passphrase
     }
 
+    /** Removes the wrapped DB passphrase only during an explicit destructive DB reset. */
+    fun clearDatabasePassphrase(context: Context) {
+        context.applicationContext.getSharedPreferences(META_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_WRAPPED_PASSPHRASE)
+            .remove(KEY_WRAPPED_IV)
+            .commit()
+    }
+
     fun computeIntegrityHash(profile: UserProfileEntity): String {
         val payload = buildString {
             append(profile.id).append('|')
@@ -69,6 +74,11 @@ object SecureKeyStoreManager {
             append(profile.lives).append('|')
             append(profile.livesEndTime).append('|')
             append(profile.wheelLastSpinTime).append('|')
+            append(profile.dailyCycle).append('|')
+            append(profile.dailyStartDay).append('|')
+            append(profile.dailyClaimedMask).append('|')
+            append(profile.dailyRecoveriesUsed).append('|')
+            append(profile.dailyLastSeenDay).append('|')
             append(profile.currentLevel).append('|')
             append(profile.levelStarsJson).append('|')
             append(profile.highScoresJson).append('|')

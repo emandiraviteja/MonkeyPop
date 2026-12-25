@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -123,9 +124,23 @@ internal enum class MonkeyMood {
     SURPRISED
 }
 
-/** Keep every dialog proportional to the current device, including large phones/tablets. */
+/** Keep every dialog proportional and legible across small phones, landscape, and tablets. */
 internal fun compactDialogWidth(preferred: Dp, screenWidth: Dp, screenHeight: Dp): Dp {
-    return minOf(preferred, screenWidth * 0.80f, screenHeight * 0.44f)
+    val isLandscape = screenWidth > screenHeight
+    val smallest = minOf(screenWidth, screenHeight)
+    val isTablet = smallest >= 600.dp
+    return when {
+        isTablet -> minOf(maxOf(preferred, 380.dp), screenWidth * 0.68f, 460.dp)
+        isLandscape && screenHeight < 520.dp -> minOf(screenWidth * 0.56f, 400.dp)
+            .coerceAtLeast(minOf(272.dp, screenWidth * 0.90f))
+        isLandscape -> minOf(maxOf(preferred, 340.dp), screenWidth * 0.58f, 420.dp)
+        else -> {
+            val maxPhone = minOf(screenWidth * 0.89f, 400.dp)
+            maxOf(preferred, 300.dp)
+                .coerceAtMost(maxPhone)
+                .coerceAtLeast(minOf(272.dp, screenWidth * 0.92f))
+        }
+    }
 }
 
 internal enum class JungleButtonStyle(
@@ -221,6 +236,7 @@ internal fun OutlinedBalooText(
                 ),
                 maxLines = maxLines,
                 softWrap = maxLines > 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.offset(y = 2.dp)
             )
             Text(
@@ -234,14 +250,16 @@ internal fun OutlinedBalooText(
                     )
                 ),
                 maxLines = maxLines,
-                softWrap = maxLines > 1
+                softWrap = maxLines > 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
         Text(
             text = text,
             style = baseStyle.copy(color = fillColor),
             maxLines = maxLines,
-            softWrap = maxLines > 1
+            softWrap = maxLines > 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -257,21 +275,25 @@ internal fun JungleDialogCard(
     showCloseButton: Boolean = false,
     onCloseClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
-    contentTopPadding: Dp = 44.dp,
-    contentBottomPadding: Dp = 22.dp,
-    contentHorizontalPadding: Dp = 24.dp,
+    contentTopPadding: Dp = cardWidth * 0.14f,
+    contentBottomPadding: Dp = cardWidth * 0.08f,
+    contentHorizontalPadding: Dp = cardWidth * 0.085f,
+    scrollable: Boolean = true,
+    plaqueHeight: Dp = (cardWidth * 0.195f).coerceIn(44.dp, 74.dp),
+    closeSize: Dp = (cardWidth * 0.135f).coerceIn(40.dp, 52.dp),
+    maxBodyHeight: Dp? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val monkeyHeight = if (monkeyMood != MonkeyMood.NONE) cardWidth * 0.34f else 0.dp
-    val plaqueWidth = cardWidth * 0.84f
-    val plaqueHeight = cardWidth * 0.21f
+    val plaqueWidth = (cardWidth * 0.84f).coerceAtMost(plaqueHeight * 5.2f)
     val plaqueTopOffset = if (monkeyMood != MonkeyMood.NONE) monkeyHeight * 0.62f else 0.dp
     val frameTopOffset = plaqueTopOffset + plaqueHeight * 0.42f
-    val closeSize = cardWidth * 0.145f
-    val bodyMaxHeight = (MonkeyPopTheme.dimens.screenHeight * 0.76f - frameTopOffset)
-        .coerceAtLeast(100.dp)
-    val titleFontSize = (cardWidth.value * (if (title.length > 11) 0.078f else 0.091f))
-        .coerceIn(17f, 27f).sp
+    val bodyMaxHeight = maxBodyHeight
+        ?: (MonkeyPopTheme.dimens.screenHeight * 0.82f - frameTopOffset).coerceAtLeast(100.dp)
+    val titleFontSize = minOf(
+        cardWidth.value * (if (title.length > 11) 0.074f else 0.088f),
+        plaqueHeight.value * 0.44f
+    ).coerceIn(15f, 30f).sp
 
     Box(
         modifier = modifier.width(cardWidth),
@@ -289,11 +311,16 @@ internal fun JungleDialogCard(
             }
 
             // Inner dialog body content
+            val scrollModifier = if (scrollable) {
+                Modifier.verticalScroll(rememberScrollState())
+            } else {
+                Modifier
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = bodyMaxHeight)
-                    .verticalScroll(rememberScrollState())
+                    .then(scrollModifier)
                     .padding(
                         top = contentTopPadding,
                         bottom = contentBottomPadding,
@@ -380,17 +407,19 @@ internal fun JungleDialogCard(
 private fun DrawScope.drawWoodenCardFrame(size: Size) {
     val w = size.width
     val h = size.height
-    val inset = w * 0.025f
-    val borderThick = w * 0.048f
+    // Keep border thickness balanced on wide landscape cards without affecting portrait cards.
+    val dim = minOf(w, h * 1.15f)
+    val inset = dim * 0.025f
+    val borderThick = dim * 0.048f
 
     // Soft drop shadow beneath frame
     val shadowPath = buildOrganicCardPath(
         left = inset + 2f,
-        top = inset + h * 0.025f,
+        top = inset + h * 0.022f,
         right = w - inset + 2f,
-        bottom = h - inset + h * 0.025f,
-        cornerRadius = w * 0.13f,
-        bulge = w * 0.014f
+        bottom = h - inset + h * 0.022f,
+        cornerRadius = dim * 0.13f,
+        bulge = dim * 0.014f
     )
     drawPath(shadowPath, color = Color.Black.copy(alpha = 0.28f))
 
@@ -400,8 +429,8 @@ private fun DrawScope.drawWoodenCardFrame(size: Size) {
         top = inset,
         right = w - inset,
         bottom = h - inset,
-        cornerRadius = w * 0.13f,
-        bulge = w * 0.014f
+        cornerRadius = dim * 0.13f,
+        bulge = dim * 0.014f
     )
     drawPath(
         path = outerPath,
@@ -453,7 +482,7 @@ private fun DrawScope.drawWoodenCardFrame(size: Size) {
     drawPath(
         path = outerPath,
         color = JunglePalette.OutlineDark,
-        style = Stroke(width = w * 0.014f, join = StrokeJoin.Round)
+        style = Stroke(width = dim * 0.014f, join = StrokeJoin.Round)
     )
 
     // Inner cream parchment panel
@@ -462,8 +491,8 @@ private fun DrawScope.drawWoodenCardFrame(size: Size) {
         top = inset + borderThick * 0.85f,
         right = w - inset - borderThick,
         bottom = h - inset - borderThick * 0.95f,
-        cornerRadius = w * 0.095f,
-        bulge = w * 0.010f
+        cornerRadius = dim * 0.095f,
+        bulge = dim * 0.010f
     )
     drawPath(
         path = innerPath,
@@ -481,12 +510,12 @@ private fun DrawScope.drawWoodenCardFrame(size: Size) {
     drawPath(
         path = innerPath,
         color = JunglePalette.CreamInnerShadow.copy(alpha = 0.75f),
-        style = Stroke(width = w * 0.016f, join = StrokeJoin.Round)
+        style = Stroke(width = dim * 0.016f, join = StrokeJoin.Round)
     )
     drawPath(
         path = innerPath,
         color = JunglePalette.OutlineDark.copy(alpha = 0.7f),
-        style = Stroke(width = w * 0.008f, join = StrokeJoin.Round)
+        style = Stroke(width = dim * 0.008f, join = StrokeJoin.Round)
     )
 }
 
@@ -685,17 +714,18 @@ private fun DrawScope.drawPlaqueLeaves(size: Size) {
 private fun DrawScope.drawBottomCornerLeaves(size: Size) {
     val w = size.width
     val h = size.height
-    val len = w * 0.14f
+    val dim = minOf(w, h * 1.15f)
+    val len = dim * 0.125f
 
-    // Bottom-left tuft
-    drawJungleLeaf(Offset(w * 0.08f, h * 0.94f), len * 0.92f, len * 0.40f, -142f)
-    drawJungleLeaf(Offset(w * 0.10f, h * 0.95f), len * 0.98f, len * 0.40f, -92f)
-    drawJungleLeaf(Offset(w * 0.11f, h * 0.95f), len * 0.85f, len * 0.36f, -38f)
+    // Bottom-left tuft hugging outer wood corner (keeps inner cream area clear)
+    drawJungleLeaf(Offset(dim * 0.06f, h - dim * 0.05f), len * 0.92f, len * 0.38f, 168f)
+    drawJungleLeaf(Offset(dim * 0.065f, h - dim * 0.055f), len * 0.95f, len * 0.38f, -148f)
+    drawJungleLeaf(Offset(dim * 0.07f, h - dim * 0.06f), len * 0.82f, len * 0.34f, -112f)
 
-    // Bottom-right tuft
-    drawJungleLeaf(Offset(w * 0.92f, h * 0.94f), len * 0.92f, len * 0.40f, -38f)
-    drawJungleLeaf(Offset(w * 0.90f, h * 0.95f), len * 0.98f, len * 0.40f, -88f)
-    drawJungleLeaf(Offset(w * 0.89f, h * 0.95f), len * 0.84f, len * 0.36f, -142f)
+    // Bottom-right tuft hugging outer wood corner (keeps inner cream area clear)
+    drawJungleLeaf(Offset(w - dim * 0.06f, h - dim * 0.05f), len * 0.92f, len * 0.38f, 12f)
+    drawJungleLeaf(Offset(w - dim * 0.065f, h - dim * 0.055f), len * 0.95f, len * 0.38f, -32f)
+    drawJungleLeaf(Offset(w - dim * 0.07f, h - dim * 0.06f), len * 0.82f, len * 0.34f, -68f)
 }
 
 private fun DrawScope.drawPeekingMonkey(
@@ -1022,6 +1052,7 @@ internal fun JungleCloseButton(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
+                onClickLabel = "Close",
                 onClick = onClick
             ),
         contentAlignment = Alignment.Center
@@ -1089,6 +1120,7 @@ internal fun JungleGlossyPillButton(
         label = "pillScale"
     )
 
+    val faceHeight = height.coerceAtLeast(44.dp)
     Box(
         modifier = modifier
             .height(height.coerceAtLeast(48.dp))
@@ -1107,11 +1139,11 @@ internal fun JungleGlossyPillButton(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(height),
+                .height(faceHeight),
             contentAlignment = Alignment.Center
         ) {
             JunglePillFace(style)
-            Box(modifier = Modifier.fillMaxSize().padding(bottom = height * 0.07f),
+            Box(modifier = Modifier.fillMaxSize().padding(bottom = faceHeight * 0.07f),
                 contentAlignment = Alignment.Center, content = content)
         }
     }

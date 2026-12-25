@@ -19,6 +19,16 @@ class LargeItemBubble(game: Game) : CompositeBubble(game, BubbleColor.LARGE_ITEM
     private var mTotalTime: Long = 0L
     private var mIsItem: Boolean = true
     private var mCollected: Boolean = false
+    fun checkpointFlags(): Int = (if (mIsItem) 1 else 0) or (if (mCollected) 2 else 0)
+    fun restoreCheckpoint(flags: Int) {
+        mIsItem = flags and 1 != 0
+        mCollected = flags and 2 != 0
+        if (!mIsItem) {
+            setCollisionShape(CircleCollisionShape(mWidth, mHeight))
+            clearDummyBubble()
+            mLayer--
+        }
+    }
 
     init {
         repeat(ITEMS_PER_BUBBLE) {

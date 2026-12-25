@@ -4,9 +4,15 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
+import com.ravlal.monkeypop.services.ads.AdManager
 import org.junit.Test
 
 class AdConfigurationTest {
+    @Test fun adsAreOffDuringTestingBuilds() {
+        assertFalse(AdManager.ADS_ENABLED)
+    }
+
     private fun resources(path: String): Map<String, String> {
         val file = listOf(File(path), File("app/$path")).first { it.exists() }
         val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)

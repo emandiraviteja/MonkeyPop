@@ -48,4 +48,34 @@ class GeneratedLevelsTest {
         assertEquals(3, generated.mTarget)
         assertEquals(3, generated.mBubble.count { it == 'x' })
     }
+
+    @Test fun generatedTimedBoardsGainTimeForTheirExtraRows() {
+        val source = template().apply {
+            mLevelType = LevelType.TIMED
+            mTimeLimitSeconds = 15
+        }
+        for (number in listOf(2001, 10_000, 1_000_000)) {
+            val seed = number.toLong() * 6364136223846793005L + 1442695040888963407L
+            val generated = GeneratedLevels.create(number, source, Random(seed))
+            val extraRows = (generated.mBubble.length - source.mBubble.length) / 11
+            assertEquals(15 + extraRows * 10, generated.mTimeLimitSeconds)
+            assertTrue(generated.mPlayer.length > source.mPlayer.length)
+        }
+    }
+
+    @Test fun generatedRowsHaveVariedConnectedOutlines() {
+        val outlines = HashSet<String>()
+        for (number in 2001..2500) {
+            val level = generate(number)
+            val addedRows = (level.mBubble.length - template().mBubble.length) / 11
+            val rows = level.mBubble.take(addedRows * 11).chunked(11)
+            val mask = rows.map { row -> row.indices.filter { row[it] != '0' }.toSet() }
+            assertTrue(rows.last().take(10).all { it != '0' })
+            assertTrue(mask.all { it.size >= 7 })
+            assertTrue(mask.zipWithNext().all { (a, b) -> a.intersect(b).size >= 4 })
+            outlines.add(rows.joinToString("") { row -> row.map { if (it == '0') '0' else '1' }.joinToString("") })
+        }
+        assertTrue("Generated silhouettes repeat too often", outlines.size >= 100)
+    }
+
 }

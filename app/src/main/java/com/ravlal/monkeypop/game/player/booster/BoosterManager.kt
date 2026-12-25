@@ -5,6 +5,7 @@ import com.ravlal.monkeypop.data.repository.UserProfileRepository
 import com.ravlal.monkeypop.ui.state.ActiveBooster
 import com.ravlal.monkeypop.ui.state.GameHudState
 import com.ravlal.monkeypop.game.MyGame
+import java.util.UUID
 import com.ravlal.monkeypop.game.bubble.BubbleSystem
 import com.ravlal.monkeypop.shop.Item
 import com.ravlal.ravlal_gameengine.Game
@@ -15,9 +16,10 @@ class BoosterManager(
     private val canActivateBetweenShots: () -> Boolean
 ) {
 
-    private val mProfileRepo: UserProfileRepository =
-        (game.gameActivity as MainActivity).userProfileRepository
-    private val mHudState: GameHudState = (game as MyGame).hudState
+    private val activity: MainActivity = game.gameActivity as MainActivity
+    private val myGame: MyGame = game as MyGame
+    private val mProfileRepo: UserProfileRepository = activity.userProfileRepository
+    private val mHudState: GameHudState = myGame.hudState
 
     private val mColorBubble: ColorBubble = ColorBubble(bubbleSystem, game)
     private val mFireBubble: FireBubble = FireBubble(bubbleSystem, game)
@@ -27,7 +29,7 @@ class BoosterManager(
     private var mFireBubbleNum: Int = 0
     private var mBombBubbleNum: Int = 0
 
-    private var mActiveBooster: ActiveBooster = ActiveBooster.NONE
+    private val useState = BoosterUseState()
 
     init {
         initBoosterText()
@@ -42,57 +44,27 @@ class BoosterManager(
 
     fun toggleBooster(booster: ActiveBooster) {
         // A queued shot owns the launcher until its collision has resolved.
-        if (mActiveBooster == ActiveBooster.NONE && !canActivateBetweenShots()) return
-        if (mActiveBooster == ActiveBooster.NONE) initBoosterText()
+        if (useState.active == ActiveBooster.NONE) initBoosterText()
 
         if (mColorBubble.isShotPendingOrInFlight || mFireBubble.isShotPendingOrInFlight ||
             mBombBubble.isShotPendingOrInFlight) return
-        when (booster) {
-            ActiveBooster.COLOR_BUBBLE -> {
-                if (mColorBubbleNum <= 0 || !mColorBubble.enable) return
-                when (mActiveBooster) {
-                    ActiveBooster.NONE -> {
-                        mColorBubble.addToGame()
-                        mActiveBooster = ActiveBooster.COLOR_BUBBLE
-                    }
-                    ActiveBooster.COLOR_BUBBLE -> {
-                        mColorBubble.removeFromGame()
-                        mActiveBooster = ActiveBooster.NONE
-                    }
-                    else -> {}
-                }
-            }
-            ActiveBooster.FIRE_BUBBLE -> {
-                if (mFireBubbleNum <= 0 || !mFireBubble.enable) return
-                when (mActiveBooster) {
-                    ActiveBooster.NONE -> {
-                        mFireBubble.addToGame()
-                        mActiveBooster = ActiveBooster.FIRE_BUBBLE
-                    }
-                    ActiveBooster.FIRE_BUBBLE -> {
-                        mFireBubble.removeFromGame()
-                        mActiveBooster = ActiveBooster.NONE
-                    }
-                    else -> {}
-                }
-            }
-            ActiveBooster.BOMB_BUBBLE -> {
-                if (mBombBubbleNum <= 0 || !mBombBubble.enable) return
-                when (mActiveBooster) {
-                    ActiveBooster.NONE -> {
-                        mBombBubble.addToGame()
-                        mActiveBooster = ActiveBooster.BOMB_BUBBLE
-                    }
-                    ActiveBooster.BOMB_BUBBLE -> {
-                        mBombBubble.removeFromGame()
-                        mActiveBooster = ActiveBooster.NONE
-                    }
-                    else -> {}
-                }
-            }
+        val (stock, enabled, bubble) = when (booster) {
+            ActiveBooster.COLOR_BUBBLE -> Triple(mColorBubbleNum, mColorBubble.enable, mColorBubble)
+            ActiveBooster.FIRE_BUBBLE -> Triple(mFireBubbleNum, mFireBubble.enable, mFireBubble)
+            ActiveBooster.BOMB_BUBBLE -> Triple(mBombBubbleNum, mBombBubble.enable, mBombBubble)
             ActiveBooster.NONE -> return
         }
-        val current = mActiveBooster
+        val result = useState.toggle(
+            booster,
+            hasStock = stock > 0 && enabled,
+            canStart = useState.active != ActiveBooster.NONE || canActivateBetweenShots()
+        )
+        when (result) {
+            BoosterToggleResult.ACTIVATE -> bubble.addToGame()
+            BoosterToggleResult.CANCEL -> bubble.removeFromGame()
+            BoosterToggleResult.IGNORE -> return
+        }
+        val current = useState.active
         mHudState.postOnMain { mHudState.activeBooster = current }
     }
 
@@ -104,22 +76,26 @@ class BoosterManager(
     }
 
     fun consumeBooster() {
-        val consumed = mActiveBooster
+        val consumed = useState.consume()
         if (consumed == ActiveBooster.NONE) return
-        mActiveBooster = ActiveBooster.NONE
-        when (consumed) {
-            ActiveBooster.COLOR_BUBBLE -> {
-                mProfileRepo.addItem(Item.COLOR_BALL, -1)
-            }
-            ActiveBooster.FIRE_BUBBLE -> {
-                mProfileRepo.addItem(Item.FIREBALL, -1)
-            }
-            ActiveBooster.BOMB_BUBBLE -> {
-                mProfileRepo.addItem(Item.BOMB, -1)
-            }
-            ActiveBooster.NONE -> {}
+        val item = when (consumed) {
+            ActiveBooster.COLOR_BUBBLE -> Item.COLOR_BALL
+            ActiveBooster.FIRE_BUBBLE -> Item.FIREBALL
+            ActiveBooster.BOMB_BUBBLE -> Item.BOMB
+            ActiveBooster.NONE -> return
         }
-        initBoosterText()
+        mProfileRepo.enqueueDurableItemTransaction(
+            name = item,
+            delta = -1,
+            transactionId = "booster:${UUID.randomUUID()}",
+            operation = "booster-consume"
+        ) {
+            if (!activity.isFinishing && !activity.isDestroyed) {
+                myGame.inputController.postToGameThread {
+                    initBoosterText()
+                }
+            }
+        }
         mHudState.postOnMain { mHudState.activeBooster = ActiveBooster.NONE }
     }
 }

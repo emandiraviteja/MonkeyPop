@@ -60,6 +60,7 @@ class BubbleSystem(private val mGame: Game) {
     var onBoardBubbleCountChanged: ((Int) -> Unit)? = null
     var onBoardCleared: (() -> Unit)? = null
     var onBalanceResolved: ((Int, Int) -> Unit)? = null
+    var onNearMiss: ((BubbleColor) -> Unit)? = null
 
     /** Fixed grid columns keep the score stable while the board scrolls. */
     fun currentBalance(): Pair<Int, Int> {
@@ -107,6 +108,52 @@ class BubbleSystem(private val mGame: Game) {
             CharArray(col) { j ->
                 array[j + i * col]
             }
+        }
+    }
+
+    fun checkpoint(): BubbleSystemCheckpoint = BubbleSystemCheckpoint(
+        rows = mBubbleList.map { row -> row.map { it.checkpointCell() } },
+        root = mRoot, mechanicShots = mechanicShots, gravityMovesDown = gravityMovesDown,
+        gravityOffset = gravityOffset, gateOpenIndex = gateOpenIndex, relayOffset = relayOffset,
+        keysRemaining = keysRemaining, keyGateOpened = keyGateOpened,
+        launcherStop = launcherMotion.checkpointStop()
+    )
+
+    fun restoreCheckpoint(state: BubbleSystemCheckpoint) {
+        require(state.rows.isNotEmpty() && state.rows.all { it.size == TOTAL_COLUMN })
+        require(state.root in -64..state.rows.size && state.mechanicShots >= 0 &&
+            state.gateOpenIndex in -1..64 && state.relayOffset in 0..5 &&
+            state.keysRemaining >= 0 && state.gravityOffset.isFinite() && state.launcherStop in 0..5)
+        while (mTotalRow < state.rows.size) addRow()
+        while (mTotalRow > state.rows.size) {
+            val last = mBubbleList.removeAt(mBubbleList.lastIndex)
+            last.forEach { it.removeFromGame(); returnToPool(it) }
+            mTotalRow--
+        }
+        state.rows.forEachIndexed { row, cells ->
+            cells.forEachIndexed { col, cell ->
+                val bubble = mBubbleList[row][col]
+                bubble.restoreCheckpointCell(cell)
+                bubble.setPosition(cellX(row, col), (row - state.root) * gridHeight + state.gravityOffset, row, col)
+                if (bubble.mBubbleColor == BubbleColor.BLANK) bubble.removeFromGame() else bubble.addToGame()
+            }
+        }
+        mRoot = state.root
+        mechanicShots = state.mechanicShots
+        gravityMovesDown = state.gravityMovesDown
+        gravityOffset = state.gravityOffset
+        gateOpenIndex = state.gateOpenIndex
+        relayOffset = state.relayOffset
+        keysRemaining = state.keysRemaining
+        keyGateOpened = state.keyGateOpened
+        launcherMotion.restoreStop(state.launcherStop)
+        mLastShotColorCacheCalculated = false
+        val remainingCount = mBubbleList.asSequence().flatten()
+            .count { it.mBubbleColor != BubbleColor.BLANK && it.mBubbleColor != BubbleColor.DUMMY }
+        onBoardBubbleCountChanged?.invoke(remainingCount)
+        if (levelType?.isBalance == true && levelType.hasDoubleShooter) {
+            val (left, right) = currentBalance()
+            onBalanceResolved?.invoke(left, right)
         }
     }
 
@@ -284,23 +331,28 @@ class BubbleSystem(private val mGame: Game) {
     ): Contact? {
         var nearest = length
         var hit: Bubble? = null
+        // Most flight frames are below the board. Skip whole grid rows that
+        // cannot touch this short movement segment, including large obstacles.
+        val padding = radius + gridWidth * 3f
+        val lowY = minOf(y, y + dy * length) - padding
+        val highY = maxOf(y, y + dy * length) + padding
         for (row in mBubbleList) {
+            val rowY = row.firstOrNull()?.mY ?: continue
+            if (rowY < lowY || rowY > highY) continue
             for (bubble in row) {
                 if (bubble.mBubbleColor == BubbleColor.BLANK || bubble.mBubbleColor == BubbleColor.DUMMY) continue
                 val by = bubble.mY + bubble.mHeight * 0.5f - y
                 val reach = radius + bubble.mWidth * 0.5f
                 if (by > reach || by < dy * length - reach) continue
-                val bx = bubble.mX + bubble.mWidth * 0.5f - x
-                val along = bx * dx + by * dy
-                val across = bx * dy - by * dx
-                val chord = reach * reach - across * across
-                if (chord < 0f) continue
-                val half = kotlin.math.sqrt(chord)
-                if (along + half < 0f || along - half > nearest) continue
+                val entry = ShotGeometry.entryDistance(
+                    x.toDouble(), y.toDouble(), dx.toDouble(), dy.toDouble(), nearest.toDouble(),
+                    (bubble.mX + bubble.mWidth * 0.5f).toDouble(),
+                    (bubble.mY + bubble.mHeight * 0.5f).toDouble(), reach.toDouble()
+                ) ?: continue
                 if (fire) {
                     bubble.popBubble()
                 } else {
-                    nearest = (along - half).coerceAtLeast(0f)
+                    nearest = entry.toFloat()
                     hit = bubble
                 }
             }
@@ -314,15 +366,20 @@ class BubbleSystem(private val mGame: Game) {
         cell.mBubbleColor == BubbleColor.BLANK && cell.mX >= 0f &&
             cell.mX + gridWidth <= mGame.screenWidth + 0.5f
 
-    internal fun nearestSlot(bubble: Bubble, x: Float, y: Float): Bubble? =
-        (if (bubble.mBubbleColor == BubbleColor.LARGE_ITEM) {
+    internal fun nearestSlot(bubble: Bubble, x: Float, y: Float): Bubble? {
+        val candidates = if (bubble.mBubbleColor == BubbleColor.LARGE_ITEM) {
             // The six adjacent slots belong to the nut. Aim and attach on its perimeter.
             bubble.mEdges.filterNotNull().flatMap { it.mEdges.filterNotNull() }
-        } else bubble.mEdges.filterNotNull()).filter(::canAttach).minByOrNull {
-            val dx = it.mX + gridWidth / 2f - x
-            val dy = it.mY + gridWidth / 2f - y
-            dx * dx + dy * dy
         }
+        else bubble.mEdges.filterNotNull()
+        return BubbleResolution.nearestAvailable(
+            candidates = candidates,
+            x = x,
+            y = y,
+            isAvailable = ::canAttach,
+            center = { it.mX + gridWidth / 2f to it.mY + gridWidth / 2f }
+        )
+    }
 
     fun getCollidedBubble(playerBubble: PlayerBubble, bubble: Bubble): Bubble? {
         val special = if (bubble is LargeObstacleBubble) {
@@ -365,7 +422,7 @@ class BubbleSystem(private val mGame: Game) {
     /** Attach a regular shot to the nearest open cell in the ceiling row. */
     fun addCeilingBubble(basicBubble: BasicBubble, onAttached: () -> Unit): Boolean {
         val bubbleCenterX = basicBubble.mX + basicBubble.mWidth / 2f
-        val candidates = if (mRoot == 0) mBubbleList.first().asSequence() else
+        val candidates = if (mRoot <= 0) mBubbleList.first().asSequence() else
             mBubbleList.asSequence().drop(mRoot).take(3).flatten()
                 .filter { candidate -> candidate.mEdges.any { it != null && it.mBubbleColor != BubbleColor.BLANK } }
         val target = candidates.filter(::canAttach).minByOrNull {
@@ -383,7 +440,7 @@ class BubbleSystem(private val mGame: Game) {
     private fun attachBubble(basicBubble: BasicBubble, newBubble: Bubble) {
         newBubble.setBubbleColor(basicBubble.mBubbleColor)
         reduceRow()
-        popBubble(newBubble)
+        popBubble(newBubble, playerShot = true)
         popFloater()
         shiftBubble()
         revealDecoysNear(newBubble)
@@ -391,6 +448,9 @@ class BubbleSystem(private val mGame: Game) {
     }
 
     private fun applyLevelMechanicShot() {
+        // A winning clear can happen on the same shot that would trigger a
+        // periodic mechanic. Resolve the win first and don't mutate the board.
+        if (isCleared) return
         mechanicShots++
         when (levelType) {
             LevelType.GRAVITY_FLIP -> if (mechanicShots % 3 == 0) {
@@ -399,7 +459,7 @@ class BubbleSystem(private val mGame: Game) {
                 shift(distance)
                 gravityMovesDown = !gravityMovesDown
             }
-            LevelType.RISING_TIDE -> if (mechanicShots % 2 == 0) {
+            LevelType.RISING_TIDE -> if (mechanicShots % 2 == 0 && mRoot > 0) {
                 mRoot--
                 shift(gridHeight * 0.35f)
             }
@@ -464,7 +524,8 @@ class BubbleSystem(private val mGame: Game) {
     private fun pulseRow() {
         val candidates = mBubbleList.withIndex()
             .filter { (_, row) -> row.any { it.mBubbleColor != BubbleColor.BLANK } }
-        val row = candidates.getOrNull((mechanicShots / 4 - 1) % candidates.size)?.value ?: return
+        val rowIndex = BubbleResolution.pulseRowIndex(candidates.size, mechanicShots / 4 - 1) ?: return
+        val row = candidates[rowIndex].value
         row.filter { it.mBubbleColor != BubbleColor.BLANK }.forEach { it.popBubble() }
         popFloater()
     }
@@ -530,37 +591,65 @@ class BubbleSystem(private val mGame: Game) {
         .distinct()
         .toList()
 
+    /** One linear board scan plus connected groups; never called from a frame update. */
+    fun strategySnapshot(): BoardSnapshot {
+        val counts = IntArray(6)
+        val groups = IntArray(6)
+        val exposed = IntArray(6)
+        val objectives = IntArray(6)
+        val seen = HashSet<Bubble>()
+        val pending = ArrayDeque<Bubble>()
+        var occupied = 0
+        for (row in mBubbleList) for (cell in row) {
+            if (cell.mBubbleColor != BubbleColor.BLANK && cell.mBubbleColor != BubbleColor.DUMMY) occupied++
+            val color = cell.mBubbleColor.ordinal
+            if (color !in 0..5) continue
+            counts[color]++
+            if (cell.mEdges.any { it != null && it.mRow >= cell.mRow && it.mBubbleColor == BubbleColor.BLANK }) exposed[color]++
+            if (cell.mEdges.any { it?.mBubbleColor == BubbleColor.ITEM || it?.mBubbleColor == BubbleColor.LARGE_ITEM || it is KeyPieceBubble }) objectives[color]++
+            if (!seen.add(cell)) continue
+            pending.addLast(cell)
+            var size = 0
+            while (pending.isNotEmpty()) {
+                val current = pending.removeFirst()
+                size++
+                for (neighbor in current.mEdges) {
+                    if (neighbor != null && neighbor.mBubbleColor == cell.mBubbleColor && seen.add(neighbor)) pending.addLast(neighbor)
+                }
+            }
+            groups[color] = maxOf(groups[color], size)
+        }
+        return BoardSnapshot(counts, groups, exposed, objectives, occupied, mBubbleList.size)
+    }
+
     private fun isPlayerBubbleColor(color: BubbleColor): Boolean = when (color) {
         BubbleColor.BLUE, BubbleColor.RED, BubbleColor.YELLOW, BubbleColor.GREEN,
         BubbleColor.PURPLE, BubbleColor.PINK -> true
         else -> false
     }
 
-    private fun popBubble(bubble: Bubble) {
-        bfs(bubble, bubble.mBubbleColor)
-
+    private fun popBubble(bubble: Bubble, playerShot: Boolean = false) {
+        mRemovedList.clear()
         if (levelType == LevelType.COLOR_CHAIN) {
-            val frontier = ArrayDeque<Bubble>()
-            mRemovedList.forEach { matched -> matched.mEdges.filterNotNull().forEach(frontier::addLast) }
-            val inspected = HashSet<Bubble>()
-            while (frontier.isNotEmpty()) {
-                val candidate = frontier.removeFirst()
-                val color = candidate.mBubbleColor
-                if (!isPlayerBubbleColor(color) || candidate.mDepth != -1 || !inspected.add(candidate)) continue
-                val start = mRemovedList.size
-                bfs(candidate, color)
-                if (mRemovedList.size - start >= 3) {
-                    for (i in start until mRemovedList.size) {
-                        mRemovedList[i].mEdges.filterNotNull().forEach(frontier::addLast)
-                    }
-                } else {
-                    for (i in start until mRemovedList.size) mRemovedList[i].mDepth = -1
-                    while (mRemovedList.size > start) mRemovedList.removeAt(mRemovedList.lastIndex)
+            BubbleResolution.colorChainGroups(
+                root = bubble,
+                neighbors = { it.mEdges.filterNotNull() },
+                colorOf = { it.mBubbleColor },
+                isMatchColor = ::isPlayerBubbleColor
+            ).forEach { group ->
+                group.forEach { (cell, depth) ->
+                    cell.mDepth = depth
+                    mRemovedList.add(cell)
                 }
             }
+        } else {
+            bfs(bubble, bubble.mBubbleColor)
         }
 
         val size = mRemovedList.size
+        if (playerShot && size == 2 && isPlayerBubbleColor(bubble.mBubbleColor)) {
+            onNearMiss?.invoke(bubble.mBubbleColor)
+        }
         if (size >= 3) rotateAfterPop = true
         val adjacentKeys = if (size >= 3) mRemovedList.asSequence()
             .flatMap { it.mEdges.asSequence().filterNotNull() }
@@ -617,24 +706,14 @@ class BubbleSystem(private val mGame: Game) {
         }
         rotateAfterPop = false
         // Mark the complete ceiling-connected component before dropping anything.
-        val connected = ArrayDeque<Bubble>()
-        for (row in mBubbleList) for (cell in row) cell.mDiscover = false
-        for (cell in mBubbleList.first()) {
-            if (cell.mBubbleColor == BubbleColor.BLANK) continue
-            cell.mDiscover = true
-            connected.addLast(cell)
-        }
-        while (connected.isNotEmpty()) {
-            for (neighbor in connected.removeFirst().mEdges) {
-                if (neighbor == null || neighbor.mDiscover || neighbor.mBubbleColor == BubbleColor.BLANK) continue
-                neighbor.mDiscover = true
-                connected.addLast(neighbor)
-            }
-        }
+        val connected = BubbleResolution.connectedFrom(
+            mBubbleList.first(),
+            neighbors = { cell -> cell.mEdges.filterNotNull() },
+            isOccupied = { cell -> cell.mBubbleColor != BubbleColor.BLANK }
+        )
         for (row in mBubbleList) {
             for (cell in row) {
-                if (!cell.mDiscover && cell.mBubbleColor != BubbleColor.BLANK) cell.popFloater()
-                cell.mDiscover = false
+                if (cell !in connected && cell.mBubbleColor != BubbleColor.BLANK) cell.popFloater()
             }
         }
         if (keyGateOpened) {
@@ -667,6 +746,8 @@ class BubbleSystem(private val mGame: Game) {
     }
 
     fun shiftBubble() {
+        val safeRoot = mRoot.coerceAtLeast(0)
+        mRoot = safeRoot
         var rowAdd = visibleRows - getRowOnScreen()
         if (rowAdd > mRoot) {
             rowAdd = mRoot

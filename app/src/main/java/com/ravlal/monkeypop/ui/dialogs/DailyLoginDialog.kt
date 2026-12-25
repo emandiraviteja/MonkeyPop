@@ -1,0 +1,681 @@
+package com.ravlal.monkeypop.ui.dialogs
+
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ravlal.monkeypop.R
+import com.ravlal.monkeypop.data.local.UserProfileEntity
+import com.ravlal.monkeypop.data.repository.DailyDayEntry
+import com.ravlal.monkeypop.data.repository.DailyDayState
+import com.ravlal.monkeypop.data.repository.DailyLoginPolicy
+import com.ravlal.monkeypop.data.repository.DailyLoginStatus
+import com.ravlal.monkeypop.shop.Item
+import com.ravlal.monkeypop.ui.components.GameDialogOverlay
+import com.ravlal.monkeypop.ui.components.popInEntrance
+import com.ravlal.monkeypop.ui.theme.BalooFontFamily
+import com.ravlal.monkeypop.ui.theme.MonkeyPopTheme
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.seconds
+
+private val TightTextStyle = TextStyle(
+    fontFamily = BalooFontFamily,
+    platformStyle = PlatformTextStyle(includeFontPadding = false)
+)
+
+@Composable
+fun DailyLoginDialogOverlay(
+    visible: Boolean,
+    status: DailyLoginStatus,
+    claimInFlight: Boolean,
+    onClaimToday: () -> Unit,
+    onClaimToday2xAd: () -> Unit,
+    onRecoverMissedAd: (Int) -> Unit,
+    onCountdownFinished: () -> Unit = {},
+    onDismiss: () -> Unit
+) {
+    var selectedMissedDay by remember(visible, status.claimedMask, status.recoveriesUsed) {
+        mutableStateOf<DailyDayEntry?>(null)
+    }
+    var remainingMs by remember(visible, status.effectiveToday, status.millisUntilNextUnlock) {
+        mutableLongStateOf(status.millisUntilNextUnlock)
+    }
+
+    LaunchedEffect(visible, status.canClaimToday, status.effectiveToday, status.millisUntilNextUnlock) {
+        if (!visible || status.canClaimToday) return@LaunchedEffect
+        remainingMs = status.millisUntilNextUnlock
+        while (remainingMs > 0L) {
+            delay(1.seconds)
+            remainingMs = (remainingMs - 1_000L).coerceAtLeast(0L)
+        }
+        onCountdownFinished()
+    }
+
+    GameDialogOverlay(visible = visible, onDismissRequest = onDismiss) {
+        val dimens = MonkeyPopTheme.dimens
+        val isPreview = LocalInspectionMode.current
+        val todayPulse = if (isPreview || !status.canClaimToday) {
+            1f
+        } else {
+            val infinite = rememberInfiniteTransition(label = "dailyTodayPulse")
+            val animated by infinite.animateFloat(
+                initialValue = 1f,
+                targetValue = 1.045f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "dailyTodayScale"
+            )
+            animated
+        }
+
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = dimens.spacing.sm),
+            contentAlignment = Alignment.Center
+        ) {
+            val isLandscape = maxWidth > maxHeight
+            val isCompactHeight = maxHeight < 640.dp && !isLandscape
+
+            // Balanced card width aligned with shared responsive dialog sizing.
+            val cardWidth = compactDialogWidth(
+                dimens.dialog.wideWidth,
+                maxWidth,
+                maxHeight
+            )
+
+            val scale = if (isLandscape) {
+                0.84f
+            } else {
+                (cardWidth.value / 342f).coerceIn(0.84f, 1.15f)
+            }
+
+            // Cap plaque & close button on short landscape viewports.
+            val plaqueHeight = if (isLandscape) 46.dp else (cardWidth * 0.20f).coerceAtMost(72.dp)
+            val closeSize = if (isLandscape) 38.dp else (cardWidth * 0.132f).coerceAtMost(46.dp)
+            val frameTopOffset = plaqueHeight * 0.42f
+
+            // Safe insets clearing wood bezel and plaque overhang.
+            val innerPadH = if (isLandscape) 32.dp else cardWidth * 0.095f
+            val innerPadTop = plaqueHeight * 0.58f + (if (isLandscape) 6.dp else (10f * scale).dp)
+            val innerPadBottom = if (isLandscape) 26.dp else cardWidth * 0.096f
+            val maxBodyHeight = (maxHeight * (if (isLandscape) 0.88f else 0.84f) - frameTopOffset)
+                .coerceAtLeast(180.dp)
+
+            val chipHeight = if (isLandscape) 21.dp else (24f * scale).dp
+            val chipFont = (if (isLandscape) 9.5f else (11f * scale).coerceIn(9.5f, 13f)).sp
+            val gapAfterChips = if (isLandscape) 5.dp else (8f * scale).dp
+            val gapBeforeCta = if (isLandscape) 6.dp else (10f * scale).dp
+            val ctaHeight = if (isLandscape) 36.dp else if (isCompactHeight) 42.dp else (46f * scale).dp
+            val ctaFont = (if (isLandscape) 13.5f else (15.5f * scale).coerceIn(13.5f, 18.5f)).sp
+
+            val missed = selectedMissedDay
+            val footerReserve = if (missed != null && missed.state == DailyDayState.MISSED_RECOVERABLE) {
+                ctaHeight + 36.dp
+            } else {
+                ctaHeight
+            }
+            val tileGap = if (isLandscape) 6.dp else (8f * scale).dp
+            val trayPad = if (isLandscape) 6.dp else (8f * scale).dp
+            val availableTrayHeight = (
+                maxBodyHeight - innerPadTop - innerPadBottom -
+                    chipHeight - gapAfterChips - gapBeforeCta - footerReserve
+                ).coerceAtLeast(120.dp)
+            // Compute plump square-ish 3×3 tile height guaranteed to fit ALL 9 tiles with zero scrolling.
+            val idealTileHeight = if (isLandscape) 54.dp else if (isCompactHeight) 74.dp else (86f * scale).dp
+            val tileHeight = ((availableTrayHeight - trayPad * 2 - tileGap * 2) / 3f)
+                .coerceAtMost(idealTileHeight)
+                .coerceAtLeast(44.dp)
+            val trayShape = RoundedCornerShape((14f * scale).dp)
+
+            JungleDialogCard(
+                title = "Daily Login",
+                cardWidth = cardWidth,
+                showCloseButton = true,
+                onCloseClick = onDismiss,
+                contentTopPadding = innerPadTop,
+                contentBottomPadding = innerPadBottom,
+                contentHorizontalPadding = innerPadH,
+                scrollable = false,
+                plaqueHeight = plaqueHeight,
+                closeSize = closeSize,
+                maxBodyHeight = maxBodyHeight,
+                modifier = Modifier.popInEntrance(delayIndex = 0)
+            ) {
+                // Pinned day progress pill (recovery prompt only appears when tapping a missed AD tile)
+                StatusChip(
+                    text = "Day ${status.todayIndex + 1}/${DailyLoginPolicy.TOTAL_DAYS} • ${status.claimedCount} done",
+                    textColor = JunglePalette.TextDark,
+                    bgColor = JunglePalette.RecessedPillBg,
+                    borderColor = JunglePalette.CreamInnerShadow.copy(alpha = 0.7f),
+                    fontSize = chipFont,
+                    height = chipHeight,
+                    modifier = Modifier.fillMaxWidth(0.62f)
+                )
+
+                Spacer(modifier = Modifier.height(gapAfterChips))
+
+                // Recessed 3 × 3 calendar tray (all 9 days always visible, zero scrolling)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(trayShape)
+                        .background(JunglePalette.RecessedPillBg.copy(alpha = 0.62f))
+                        .border(
+                            width = 1.5.dp,
+                            color = JunglePalette.CreamInnerShadow.copy(alpha = 0.7f),
+                            shape = trayShape
+                        )
+                        .padding(trayPad),
+                    verticalArrangement = Arrangement.spacedBy(tileGap)
+                ) {
+                    status.entries.chunked(3).forEach { rowEntries ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(tileGap)
+                        ) {
+                            rowEntries.forEach { entry ->
+                                DailyDayTile(
+                                    entry = entry,
+                                    isToday = entry.dayIndex == status.todayIndex,
+                                    selected = selectedMissedDay?.dayIndex == entry.dayIndex,
+                                    height = tileHeight,
+                                    scale = scale,
+                                    compact = isLandscape,
+                                    pulseScale = if (entry.state == DailyDayState.TODAY) todayPulse else 1f,
+                                    onClick = {
+                                        if (entry.state == DailyDayState.MISSED_RECOVERABLE && !claimInFlight) {
+                                            selectedMissedDay = entry
+                                        } else if (entry.state == DailyDayState.TODAY) {
+                                            selectedMissedDay = null
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(gapBeforeCta))
+
+                // Footer action zone
+                when {
+                    missed != null && missed.state == DailyDayState.MISSED_RECOVERABLE -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape((12f * scale).dp))
+                                .background(JunglePalette.RecessedPillBg)
+                                .border(1.5.dp, Color(0xFFD86C00), RoundedCornerShape((12f * scale).dp))
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "Recover Day ${missed.reward.day} with Ad? (1 max/cycle)",
+                                style = TightTextStyle.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = (11f * scale).coerceIn(9.5f, 13f).sp,
+                                    color = JunglePalette.TextDark,
+                                    textAlign = TextAlign.Center
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(5.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                JungleGlossyPillButton(
+                                    style = JungleButtonStyle.CREAM,
+                                    height = (ctaHeight - 4.dp).coerceAtLeast(34.dp),
+                                    onClick = { selectedMissedDay = null },
+                                    modifier = Modifier.weight(0.9f)
+                                ) {
+                                    Text(
+                                        text = "Cancel",
+                                        style = TightTextStyle.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = (ctaFont.value * 0.88f).sp,
+                                            color = JunglePalette.TextDark
+                                        ),
+                                        maxLines = 1
+                                    )
+                                }
+                                JungleGlossyPillButton(
+                                    style = JungleButtonStyle.ORANGE,
+                                    height = (ctaHeight - 4.dp).coerceAtLeast(34.dp),
+                                    onClick = {
+                                        if (!claimInFlight) {
+                                            selectedMissedDay = null
+                                            onRecoverMissedAd(missed.dayIndex)
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1.3f)
+                                ) {
+                                    OutlinedBalooText(
+                                        text = if (claimInFlight) "..." else "Watch Ad",
+                                        fontSize = (ctaFont.value * 0.88f).sp,
+                                        fillColor = Color.White,
+                                        outlineColor = JungleButtonStyle.ORANGE.textOutline,
+                                        outlineWidthDp = 2.dp
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    status.canClaimToday -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy((8f * scale).dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            JungleGlossyPillButton(
+                                style = JungleButtonStyle.GREEN,
+                                height = ctaHeight,
+                                onClick = { if (!claimInFlight) onClaimToday() },
+                                modifier = Modifier.weight(0.95f)
+                            ) {
+                                OutlinedBalooText(
+                                    text = if (claimInFlight) "..." else "Claim",
+                                    fontSize = ctaFont,
+                                    fillColor = Color.White,
+                                    outlineColor = JungleButtonStyle.GREEN.textOutline,
+                                    outlineWidthDp = 2.2.dp
+                                )
+                            }
+                            JungleGlossyPillButton(
+                                style = JungleButtonStyle.ORANGE,
+                                height = ctaHeight,
+                                onClick = { if (!claimInFlight) onClaimToday2xAd() },
+                                modifier = Modifier.weight(1.25f)
+                            ) {
+                                OutlinedBalooText(
+                                    text = if (claimInFlight) "..." else "2× Claim (Ad)",
+                                    fontSize = (ctaFont.value * 0.88f).sp,
+                                    fillColor = Color.White,
+                                    outlineColor = JungleButtonStyle.ORANGE.textOutline,
+                                    outlineWidthDp = 2.2.dp
+                                )
+                            }
+                        }
+                    }
+
+                    else -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(percent = 50))
+                                .background(JunglePalette.RecessedPillBg)
+                                .border(1.2.dp, JunglePalette.CreamInnerShadow, RoundedCornerShape(percent = 50))
+                                .padding(vertical = 6.dp, horizontal = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "Next reward in ${DailyLoginPolicy.formatCountdown(remainingMs)}",
+                                style = TightTextStyle.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = (12.5f * scale).coerceIn(10.5f, 15f).sp,
+                                    color = JunglePalette.TextDark
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val hasRecoverable = status.entries.any { it.state == DailyDayState.MISSED_RECOVERABLE }
+                            if (hasRecoverable) {
+                                Spacer(modifier = Modifier.height(1.dp))
+                                Text(
+                                    text = "Tap an AD day to recover (1 max)",
+                                    style = TightTextStyle.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = (9.5f * scale).coerceIn(8.5f, 11f).sp,
+                                        color = Color(0xFFB35300)
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusChip(
+    text: String,
+    textColor: Color,
+    bgColor: Color,
+    borderColor: Color,
+    fontSize: TextUnit,
+    height: Dp,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .height(height)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(bgColor)
+            .border(1.dp, borderColor, RoundedCornerShape(percent = 50))
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            style = TightTextStyle.copy(
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = fontSize,
+                color = textColor,
+                textAlign = TextAlign.Center
+            ),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun DailyDayTile(
+    entry: DailyDayEntry,
+    isToday: Boolean,
+    selected: Boolean,
+    height: Dp,
+    scale: Float,
+    compact: Boolean,
+    pulseScale: Float,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isMilestone = entry.reward.isMilestone
+    val isGrand = entry.reward.day == DailyLoginPolicy.TOTAL_DAYS
+
+    // Clean state colors: all normal days share 1 color, Today is 1 color, Claimed is 1 color.
+    val bgBrush = when (entry.state) {
+        DailyDayState.TODAY -> Brush.verticalGradient(listOf(Color(0xFFFFF8B0), Color(0xFFFFB800)))
+        DailyDayState.CLAIMED -> Brush.verticalGradient(listOf(Color(0xFFD6F7C2), Color(0xFF8CD964)))
+        DailyDayState.MISSED_RECOVERABLE -> Brush.verticalGradient(listOf(Color(0xFFFFDFC2), Color(0xFFFFA764)))
+        DailyDayState.MISSED_LOCKED -> Brush.verticalGradient(listOf(Color(0xFFE0D7CA), Color(0xFFC0B19D)))
+        DailyDayState.UPCOMING -> Brush.verticalGradient(listOf(Color(0xFFFFFAF0), Color(0xFFF3DAA9)))
+    }
+    val borderColor = when {
+        selected -> Color(0xFFB83B00)
+        entry.state == DailyDayState.TODAY -> Color(0xFFD86C00)
+        entry.state == DailyDayState.CLAIMED -> Color(0xFF1B7A0D)
+        entry.state == DailyDayState.MISSED_RECOVERABLE -> Color(0xFFB83B00)
+        entry.state == DailyDayState.MISSED_LOCKED -> Color(0xFF8B7D6B)
+        else -> Color(0xFFC69C62)
+    }
+    val headerBg = when (entry.state) {
+        DailyDayState.TODAY -> Color(0xFFD86C00)
+        DailyDayState.CLAIMED -> Color(0xFF1B7A0D)
+        DailyDayState.MISSED_RECOVERABLE -> Color(0xFFB83B00)
+        DailyDayState.MISSED_LOCKED -> Color(0xFF8B7D6B)
+        DailyDayState.UPCOMING -> Color(0xFF9C7240)
+    }
+    val labelText = if (isToday) "Today" else "Day ${entry.reward.day}"
+    val amountText = when {
+        isGrand -> "+${entry.reward.amount} +3★"
+        else -> "+${entry.reward.amount}"
+    }
+    val amountColor = when (entry.state) {
+        DailyDayState.TODAY -> Color(0xFF6B2B00)
+        DailyDayState.CLAIMED -> Color(0xFF145C08)
+        else -> JunglePalette.TextDark
+    }
+
+    val fontScaleClamp = LocalDensity.current.fontScale.let { if (it > 1.25f) 1.25f / it else 1f }
+    val corner = (if (compact) 9f else 12f * scale).dp
+    val headerFont = ((if (compact) 8f else (10.5f * scale).coerceIn(9f, 12.5f)) * fontScaleClamp).sp
+    val amtFont = ((if (compact) 10f else (12.5f * scale).coerceIn(10.5f, 15f)) * fontScaleClamp).sp
+    val iconSize = (height.value * (if (compact) 0.42f else 0.46f)).coerceIn(20f, 44f).dp
+    val headerHeight = (if (compact) 14f else 19f * scale).dp
+
+    Box(
+        modifier = modifier
+            .height(height)
+            .graphicsLayer {
+                scaleX = pulseScale
+                scaleY = pulseScale
+            }
+            .clip(RoundedCornerShape(corner))
+            .background(bgBrush)
+            .border(
+                width = if (entry.state == DailyDayState.TODAY || selected || isGrand) 2.4.dp else 1.6.dp,
+                color = borderColor,
+                shape = RoundedCornerShape(corner)
+            )
+            .clickable(
+                enabled = entry.state == DailyDayState.MISSED_RECOVERABLE || entry.state == DailyDayState.TODAY,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            )
+            .alpha(if (entry.state == DailyDayState.MISSED_LOCKED) 0.60f else 1f)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Color-coded top ribbon with centered label and optional right badge
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(headerHeight)
+                    .background(headerBg)
+                    .padding(horizontal = 5.dp)
+            ) {
+                Text(
+                    text = labelText,
+                    style = TightTextStyle.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = headerFont,
+                        color = Color.White,
+                        textAlign = TextAlign.Center
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.Center)
+                )
+                when {
+                    entry.state == DailyDayState.CLAIMED -> {
+                        Text(
+                            text = "✓",
+                            style = TightTextStyle.copy(
+                                fontSize = headerFont,
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold
+                            ),
+                            modifier = Modifier.align(Alignment.CenterEnd)
+                        )
+                    }
+
+                    entry.state == DailyDayState.MISSED_RECOVERABLE -> {
+                        Text(
+                            text = "AD",
+                            style = TightTextStyle.copy(
+                                fontSize = (headerFont.value * 0.84f).sp,
+                                color = Color(0xFFFFF2B8),
+                                fontWeight = FontWeight.ExtraBold
+                            ),
+                            modifier = Modifier.align(Alignment.CenterEnd)
+                        )
+                    }
+
+                    isGrand || isMilestone -> {
+                        Text(
+                            text = "★",
+                            style = TightTextStyle.copy(
+                                fontSize = headerFont,
+                                color = Color(0xFFFFF099),
+                                fontWeight = FontWeight.ExtraBold
+                            ),
+                            modifier = Modifier.align(Alignment.CenterEnd)
+                        )
+                    }
+                }
+            }
+
+            Image(
+                painter = painterResource(id = rewardDrawableRes(entry.reward.item)),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(iconSize)
+            )
+
+            Text(
+                text = amountText,
+                style = TightTextStyle.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = amtFont,
+                    color = amountColor
+                ),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 2.dp, vertical = if (compact) 1.dp else 3.dp)
+            )
+        }
+    }
+}
+
+private fun rewardDrawableRes(item: String): Int = when (item) {
+    Item.COIN -> R.drawable.coin
+    Item.COLOR_BALL -> R.drawable.product_color_ball
+    Item.FIREBALL -> R.drawable.product_fireball
+    Item.BOMB -> R.drawable.product_bomb
+    else -> R.drawable.coin
+}
+
+private fun sampleDailyStatus(): DailyLoginStatus {
+    val startDay = 20_000L
+    val nowMs = (startDay + 3) * DailyLoginPolicy.MILLIS_PER_DAY
+    val sampleProfile = UserProfileEntity(
+        dailyCycle = 1,
+        dailyStartDay = startDay,
+        dailyClaimedMask = 0b0011, // Days 1 & 2 claimed; Day 3 missed (AD); Day 4 TODAY
+        dailyRecoveriesUsed = 0,
+        dailyLastSeenDay = startDay + 3
+    )
+    return DailyLoginPolicy.evaluate(sampleProfile, nowMs)
+}
+
+@Preview(name = "Daily Login - Phone", device = "spec:width=360dp,height=800dp,dpi=420")
+@Composable
+private fun DailyLoginDialogPreview() {
+    MonkeyPopTheme {
+        DailyLoginDialogOverlay(
+            visible = true,
+            status = sampleDailyStatus(),
+            claimInFlight = false,
+            onClaimToday = {},
+            onClaimToday2xAd = {},
+            onRecoverMissedAd = {},
+            onDismiss = {}
+        )
+    }
+}
+
+@Preview(name = "Daily Login - Small Phone", device = "spec:width=320dp,height=568dp,dpi=320")
+@Composable
+private fun DailyLoginSmallPhonePreview() {
+    MonkeyPopTheme {
+        DailyLoginDialogOverlay(
+            visible = true,
+            status = sampleDailyStatus(),
+            claimInFlight = false,
+            onClaimToday = {},
+            onClaimToday2xAd = {},
+            onRecoverMissedAd = {},
+            onDismiss = {}
+        )
+    }
+}
+
+@Preview(name = "Daily Login - Tablet", device = "spec:width=800dp,height=1280dp,dpi=240")
+@Composable
+private fun DailyLoginTabletPreview() {
+    MonkeyPopTheme {
+        DailyLoginDialogOverlay(
+            visible = true,
+            status = sampleDailyStatus(),
+            claimInFlight = false,
+            onClaimToday = {},
+            onClaimToday2xAd = {},
+            onRecoverMissedAd = {},
+            onDismiss = {}
+        )
+    }
+}
+
+@Preview(name = "Daily Login - Landscape", device = "spec:width=800dp,height=360dp,dpi=320")
+@Composable
+private fun DailyLoginLandscapePreview() {
+    MonkeyPopTheme {
+        DailyLoginDialogOverlay(
+            visible = true,
+            status = sampleDailyStatus(),
+            claimInFlight = false,
+            onClaimToday = {},
+            onClaimToday2xAd = {},
+            onRecoverMissedAd = {},
+            onDismiss = {}
+        )
+    }
+}

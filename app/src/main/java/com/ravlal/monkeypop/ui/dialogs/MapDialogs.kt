@@ -64,6 +64,7 @@ import com.ravlal.monkeypop.data.local.UserProfileEntity
 import com.ravlal.monkeypop.ui.components.GameDialogOverlay
 import com.ravlal.monkeypop.ui.components.ShopNativeAd
 import com.ravlal.monkeypop.ui.components.popInEntrance
+import com.ravlal.monkeypop.ui.compactCount
 import com.ravlal.monkeypop.ui.theme.BalooFontFamily
 import com.ravlal.monkeypop.ui.theme.Brown
 import com.ravlal.monkeypop.ui.theme.MonkeyPopTheme
@@ -76,6 +77,115 @@ data class ShopProductUi(
     val price: Int,
     @DrawableRes val imageRes: Int
 )
+
+@Composable
+fun CloudRestoreDialogOverlay(
+    localLevel: Int,
+    localCoins: Int,
+    cloudLevel: Int,
+    cloudCoins: Int,
+    onNotNow: () -> Unit,
+    onLoadCloud: () -> Unit
+) {
+    GameDialogOverlay(visible = true, onDismissRequest = onNotNow) {
+        val dimens = MonkeyPopTheme.dimens
+        val cardWidth = compactDialogWidth(
+            dimens.dialog.wideWidth, dimens.screenWidth, dimens.screenHeight
+        )
+        val bodySize = (cardWidth.value * 0.060f).coerceIn(16f, 20f).sp
+        val buttonSize = (cardWidth.value * 0.056f).coerceIn(15f, 19f).sp
+        val buttonHeight = (cardWidth * 0.17f).coerceAtLeast(48.dp)
+
+        JungleDialogCard(
+            title = "Cloud Save Found",
+            cardWidth = cardWidth,
+            contentTopPadding = cardWidth * 0.18f,
+            contentBottomPadding = cardWidth * 0.10f,
+            contentHorizontalPadding = cardWidth * 0.075f,
+            modifier = Modifier.popInEntrance(delayIndex = 0)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(cardWidth * 0.045f)
+            ) {
+                CloudProgressRow("This device", localLevel, localCoins, bodySize)
+                CloudProgressRow("Cloud save", cloudLevel, cloudCoins, bodySize)
+                Text(
+                    text = "Load cloud progress on this device?",
+                    modifier = Modifier.fillMaxWidth().padding(top = cardWidth * 0.015f),
+                    fontFamily = BalooFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = bodySize,
+                    color = JunglePalette.TextDark,
+                    textAlign = TextAlign.Center
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.035f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    JungleGlossyPillButton(
+                        style = JungleButtonStyle.BLUE,
+                        onClick = onNotNow,
+                        height = buttonHeight,
+                        modifier = Modifier.weight(1f).popInEntrance(delayIndex = 0)
+                    ) {
+                        OutlinedBalooText(
+                            text = "Not Now",
+                            fontSize = buttonSize,
+                            fillColor = JungleButtonStyle.BLUE.textColor,
+                            outlineColor = JungleButtonStyle.BLUE.textOutline,
+                            outlineWidthDp = 2.dp
+                        )
+                    }
+                    JungleGlossyPillButton(
+                        style = JungleButtonStyle.GREEN,
+                        onClick = onLoadCloud,
+                        height = buttonHeight,
+                        modifier = Modifier.weight(1f).popInEntrance(delayIndex = 1)
+                    ) {
+                        OutlinedBalooText(
+                            text = "Load Cloud",
+                            fontSize = buttonSize,
+                            fillColor = JungleButtonStyle.GREEN.textColor,
+                            outlineColor = JungleButtonStyle.GREEN.textOutline,
+                            outlineWidthDp = 2.dp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CloudProgressRow(label: String, level: Int, coins: Int, fontSize: androidx.compose.ui.unit.TextUnit) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.fillMaxWidth(),
+            fontFamily = BalooFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = (fontSize.value * 0.92f).sp,
+            color = JunglePalette.TextDark,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = "Level ${level.coerceAtLeast(1)}\n${compactCount(coins.coerceAtLeast(0))} bananas",
+            modifier = Modifier.fillMaxWidth(),
+            fontFamily = BalooFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = fontSize,
+            color = JunglePalette.TextDark,
+            textAlign = TextAlign.Center
+        )
+    }
+}
 
 @Composable
 fun PlayerNameDialogOverlay(
@@ -97,7 +207,7 @@ fun PlayerNameDialogOverlay(
     ) {
         val dimens = MonkeyPopTheme.dimens
         val cardWidth = compactDialogWidth(
-            minOf(dimens.dialog.width, 356.dp),
+            dimens.dialog.width,
             dimens.screenWidth, dimens.screenHeight
         )
         val nameTextSize = (cardWidth.value * 0.085f).coerceIn(22f, 30f).sp
@@ -254,8 +364,7 @@ fun LevelDialogOverlay(
             contentAlignment = Alignment.Center
         ) {
             val cardWidth = compactDialogWidth(
-                minOf(dimens.screenWidth * 0.90f, 340.dp)
-                .coerceIn(240.dp.coerceAtMost(dimens.screenWidth), 360.dp),
+                dimens.dialog.width,
                 dimens.screenWidth, dimens.screenHeight
             )
             val starSize = cardWidth * 0.17f
@@ -347,8 +456,7 @@ fun ShopDialogOverlay(
             contentAlignment = Alignment.Center
         ) {
             val cardWidth = compactDialogWidth(
-                minOf(dimens.screenWidth * 0.92f, 360.dp)
-                .coerceIn(280.dp.coerceAtMost(dimens.screenWidth), 380.dp),
+                dimens.dialog.wideWidth,
                 dimens.screenWidth, dimens.screenHeight
             )
             JungleDialogCard(
@@ -456,8 +564,7 @@ fun ConfirmDialogOverlay(
             contentAlignment = Alignment.Center
         ) {
             val cardWidth = compactDialogWidth(
-                minOf(dimens.screenWidth * 0.88f, 330.dp)
-                .coerceIn(250.dp.coerceAtMost(dimens.screenWidth), 350.dp),
+                dimens.dialog.width,
                 dimens.screenWidth, dimens.screenHeight
             )
             val iconSize = cardWidth * 0.31f
@@ -546,8 +653,7 @@ fun AdCoinDialogOverlay(
             contentAlignment = Alignment.Center
         ) {
             val cardWidth = compactDialogWidth(
-                minOf(dimens.screenWidth * 0.88f, 330.dp)
-                .coerceIn(250.dp.coerceAtMost(dimens.screenWidth), 350.dp),
+                dimens.dialog.width,
                 dimens.screenWidth, dimens.screenHeight
             )
             val iconSize = cardWidth * 0.30f
@@ -608,8 +714,7 @@ fun AdLivesDialogOverlay(
             contentAlignment = Alignment.Center
         ) {
             val cardWidth = compactDialogWidth(
-                minOf(dimens.screenWidth * 0.88f, 330.dp)
-                .coerceIn(250.dp.coerceAtMost(dimens.screenWidth), 350.dp),
+                dimens.dialog.width,
                 dimens.screenWidth, dimens.screenHeight
             )
             val iconSize = cardWidth * 0.30f
@@ -672,8 +777,7 @@ fun ErrorDialogOverlay(
             contentAlignment = Alignment.Center
         ) {
             val cardWidth = compactDialogWidth(
-                minOf(dimens.screenWidth * 0.88f, 330.dp)
-                .coerceIn(250.dp.coerceAtMost(dimens.screenWidth), 350.dp),
+                dimens.dialog.width,
                 dimens.screenWidth, dimens.screenHeight
             )
             val textSize = (cardWidth.value * 0.068f).coerceIn(17f, 22f).sp
@@ -747,7 +851,7 @@ fun NewBoosterDialogOverlay(
             label = "boosterRaysRot"
         )
         val cardWidth = compactDialogWidth(
-            dimens.dialog.width.coerceAtMost(356.dp),
+            dimens.dialog.width,
             dimens.screenWidth, dimens.screenHeight
         )
         val nextButtonHeight = cardWidth * 0.17f

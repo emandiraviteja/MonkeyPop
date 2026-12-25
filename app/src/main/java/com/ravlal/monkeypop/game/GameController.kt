@@ -1,14 +1,21 @@
 package com.ravlal.monkeypop.game
 
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import com.ravlal.monkeypop.services.ads.AdManager
 import com.ravlal.monkeypop.MainActivity
 import com.ravlal.monkeypop.R
 import com.ravlal.monkeypop.data.local.UserProfileEntity
 import com.ravlal.monkeypop.data.repository.UserProfileRepository
+import com.ravlal.monkeypop.data.repository.RecoveryPurchaseOutcome
+import com.ravlal.monkeypop.data.repository.LevelResultReceipt
 import com.ravlal.monkeypop.game.bonus.BonusSystem
 import com.ravlal.monkeypop.game.bubble.BubbleSystem
+import com.ravlal.monkeypop.game.bubble.BubbleColor
 import com.ravlal.monkeypop.game.effect.WinTextEffect
 import com.ravlal.monkeypop.game.player.BasicBubble
 import com.ravlal.monkeypop.game.player.booster.BoosterManager
@@ -17,6 +24,8 @@ import com.ravlal.monkeypop.game.level.BalanceRules
 import com.ravlal.monkeypop.game.level.LevelTutorial
 import com.ravlal.monkeypop.game.level.LevelType
 import com.ravlal.monkeypop.game.level.MyLevel
+import com.ravlal.monkeypop.game.level.ColorChallenge
+import com.ravlal.monkeypop.game.level.LevelPersonality
 import com.ravlal.monkeypop.services.sound.MySoundEvent
 import com.ravlal.ravlal_gameengine.Game
 import com.ravlal.ravlal_gameengine.entity.GameObject
@@ -51,11 +60,23 @@ class GameController(
     private var coinOfferAvailable = true
     @Volatile private var adOfferAvailable = true
     @Volatile private var purchaseRequested = false
+    @Volatile private var recoveryPurchasePending = false
+    @Volatile private var recoveryPurchaseResult: RecoveryPurchaseOutcome? = null
+    @Volatile private var recoveryTransactionId: String? = null
+    @Volatile private var recoveryTransactionAwaitingUse: String? = null
+    @Volatile private var recoveryTransactionIsTime = false
+    @Volatile private var recoverySettlementPending = false
     @Volatile private var winStarted: Boolean = false
     @Volatile private var winDialogShown: Boolean = false
     @Volatile private var lossLifeCharged: Boolean = false
     @Volatile private var startDialogPending: Boolean = false
     @Volatile private var exitRequested: Boolean = false
+    private var earlyWinSave: Deferred<LevelResultReceipt>? = null
+    private val offlineMetrics = OfflineAttemptMetrics()
+    @Volatile private var checkpointLoadComplete = false
+    @Volatile private var pendingCheckpointRestore: GameAttemptCheckpoint? = null
+    @Volatile private var checkpointSaveRequested = false
+    private val checkpointGeneration = AtomicInteger(0)
 
     init {
         val confettiId = intArrayOf(
@@ -95,6 +116,19 @@ class GameController(
     }
 
     override fun onStart() {
+        val level = mGame.level as MyLevel
+        challenge = LevelPersonality.challenge(level, mBubbleSystem.strategySnapshot())
+        challengeInitialMoves = level.mMove
+        mHudState.postOnMain { mHudState.challengeText = challenge?.let { "${it.color.name.lowercase()} • ${it.shotLimit}" } }
+        mBubbleSystem.onNearMiss = { color ->
+            mBasicBubble.noteNearMiss(color)
+        }
+        val activity = mParent as MainActivity
+        activity.lifecycleScope.launch {
+            val best = try { activity.userProfileRepository.getLevelHighScore(level.mLevel) }
+                catch (_: Exception) { 0 }
+            mHudState.postOnMain { mHudState.personalBest = best }
+        }
         val balanceLimit = (mGame.level as MyLevel).mLevelType?.balanceLimit ?: 0
         if (balanceLimit > 0) {
             fun publish(left: Int, right: Int) {
@@ -115,6 +149,18 @@ class GameController(
         mTotalMillis = 0L
         mLeftConfetti.addToGame()
         mRightConfetti.addToGame()
+        activity.lifecycleScope.launch {
+            val saved = runCatching { activity.userProfileRepository.getActiveGameCheckpoint() }.getOrNull()
+            if (saved != null && saved.level == level.mLevel) {
+                pendingCheckpointRestore = runCatching {
+                    GameAttemptCheckpointCodec.decode(saved.payload, level.mLevel)
+                }.getOrNull()
+                if (pendingCheckpointRestore == null) activity.userProfileRepository.clearActiveGameCheckpoint()
+            } else if (saved != null) {
+                activity.userProfileRepository.clearActiveGameCheckpoint()
+            }
+            checkpointLoadComplete = true
+        }
     }
 
     val isFinishing: Boolean
@@ -125,7 +171,8 @@ class GameController(
             !winStarted && !exitRequested && !lossLifeCharged && !balanceFailed && !mBubbleSystem.isCleared &&
             !mBubbleSystem.isLauncherMoving &&
             mHudState.showMoves && mHudState.tutorialDialog == null && !mHudState.showLoss &&
-            !mHudState.showAdExtraMove && !mHudState.showError && !awaitingMoves && !timerExpiryPending
+            !mHudState.showAdExtraMove && !mHudState.showExtraTime && !mHudState.showError &&
+            !awaitingMoves && !timerExpiryPending
 
     private var balanceFailed = false
     @Volatile private var awaitingMoves = false
@@ -138,6 +185,11 @@ class GameController(
     @Volatile private var timerExpiryPending = false
     private var expirySettleFrames = 0
     private var publishedTime = -1
+    private var activePlayMillis = 0L
+    private var nearMissMillis = 0L
+    private var challenge: ColorChallenge? = null
+    private var challengeResolved = false
+    private var challengeInitialMoves = 0
 
     @Synchronized private fun publishTime(seconds: Int) {
         if (publishedTime != seconds) {
@@ -147,6 +199,23 @@ class GameController(
     }
 
     override fun onUpdate(elapsedMillis: Long) {
+        if (!checkpointLoadComplete) return
+        pendingCheckpointRestore?.let { saved ->
+            pendingCheckpointRestore = null
+            restoreCheckpoint(saved)
+            return
+        }
+        if (nearMissMillis > 0L) {
+            nearMissMillis = (nearMissMillis - elapsedMillis).coerceAtLeast(0L)
+            if (nearMissMillis == 0L) mHudState.postOnMain { mHudState.nearMissText = null }
+        }
+        if (playing) activePlayMillis += elapsedMillis
+        if (checkpointSaveRequested && !mBasicBubble.isShotPendingOrInFlight &&
+            !mBubbleSystem.isShifting && !mBubbleSystem.isLauncherMoving && !winStarted &&
+            !lossLifeCharged && !awaitingMoves && !startDialogPending) {
+            checkpointSaveRequested = false
+            persistCheckpoint()
+        }
         if (mState == GameControllerState.WAITING && !mHudState.showPause && !exitRequested &&
             !winStarted && !lossLifeCharged && !mBubbleSystem.isShifting) {
             if (mBubbleSystem.animateLauncher(elapsedMillis)) blockedCheckFrames = 2
@@ -163,6 +232,9 @@ class GameController(
                 timedRunning = false
                 timerExpiryPending = true
                 expirySettleFrames = 2
+                if (recoveryTransactionAwaitingUse != null && recoveryTransactionIsTime) {
+                    settleRecoveryPurchaseAfterUse()
+                }
             }
         }
         // Resolve an already fired shot before deciding whether time ran out.
@@ -188,9 +260,26 @@ class GameController(
         // Purchases must resolve on the engine thread even while shot input is blocked.
         if (purchaseRequested) {
             purchaseRequested = false
+            if (!recoveryPurchasePending && awaitingMoves && !exitRequested && !winStarted && !mBubbleSystem.isCleared) {
+                recoveryPurchasePending = true
+                val activity = mParent as MainActivity
+                val transactionId = recoveryTransactionId ?: UUID.randomUUID().toString()
+                recoveryTransactionId = transactionId
+                recoveryTransactionIsTime = timedExtraOffer
+                activity.lifecycleScope.launch {
+                    recoveryPurchaseResult = activity.userProfileRepository.beginRecoveryPurchase(
+                        UserProfileEntity.EXTRA_MOVES_PRICE, transactionId
+                    )
+                }
+            }
+        }
+        recoveryPurchaseResult?.let { purchased ->
+            recoveryPurchaseResult = null
+            recoveryPurchasePending = false
             if (awaitingMoves && !exitRequested && !winStarted && !mBubbleSystem.isCleared) {
-                val repo = (mParent as MainActivity).userProfileRepository
-                if (repo.spendCoins(UserProfileEntity.EXTRA_MOVES_PRICE)) {
+                if (purchased == RecoveryPurchaseOutcome.PURCHASED) {
+                    recoveryTransactionAwaitingUse = recoveryTransactionId
+                    recoveryTransactionId = null
                     if ((mGame.level as? MyLevel)?.isTimed == true) {
                         val wasTimeOffer = timedExtraOffer
                         timedExtraOffer = false
@@ -211,8 +300,13 @@ class GameController(
                     } else {
                         gameEvent(MyGameEvent.ADD_EXTRA_MOVE)
                     }
+                } else if (purchased == RecoveryPurchaseOutcome.INSUFFICIENT_COINS) {
+                    val wasTimeOffer = recoveryTransactionIsTime
+                    recoveryTransactionId = null
+                    recoveryTransactionIsTime = false
+                    offerAdMoves(extraTime = wasTimeOffer)
                 } else {
-                    offerAdMoves()
+                    mHudState.postOnMain { mHudState.showError = true }
                 }
             }
         }
@@ -241,7 +335,7 @@ class GameController(
                 }
                 mTotalMillis += elapsedMillis
                 if (mTotalMillis >= 1000L) {
-                    mBasicBubble.removeFromGame()
+                    mBasicBubble.hideForBonus()
                     mBubbleSystem.clearBubble()
                     mHudState.postOnMain { mHudState.showBoosterBar = false }
                     mWinText.activate()
@@ -263,33 +357,32 @@ class GameController(
                         showLossDialog(balanceLost = true)
                         return
                     }
-                    if (timedExtraOffer) {
-                        val balance = (mParent as MainActivity).userProfileRepository
-                            .getItemNum(Item.COIN)
-                        if (coinOfferAvailable && balance >= UserProfileEntity.EXTRA_MOVES_PRICE) {
-                            coinOfferAvailable = false
-                            mHudState.postOnMain {
-                                mHudState.moveOfferBalance = balance
-                            }
-                        } else if (adOfferAvailable) {
+                    val balance = (mParent as MainActivity).userProfileRepository.getItemNum(Item.COIN)
+                    val offer = RecoveryOfferPolicy.next(
+                        timerExpired = timedExtraOffer,
+                        coinOfferAvailable = coinOfferAvailable,
+                        adOfferAvailable = adOfferAvailable,
+                        coinBalance = balance,
+                        coinPrice = UserProfileEntity.EXTRA_MOVES_PRICE
+                    )
+                    coinOfferAvailable = false
+                    when (offer) {
+                        RecoveryOffer.COIN_MOVES, RecoveryOffer.COIN_TIME -> {
+                            mHudState.postOnMain { mHudState.moveOfferBalance = balance }
+                        }
+                        RecoveryOffer.AD_MOVES -> {
+                            offerAdMoves(extraTime = false)
+                        }
+                        RecoveryOffer.AD_TIME -> {
                             adOfferAvailable = false
                             timedExtraOffer = false
                             mHudState.postOnMain { mHudState.showExtraTime = true }
-                        } else {
+                        }
+                        RecoveryOffer.LOSS -> {
                             timedExtraOffer = false
                             showLossDialog()
                         }
-                        return
                     }
-                    if (coinOfferAvailable) {
-                        coinOfferAvailable = false
-                        val balance = (mParent as MainActivity).userProfileRepository.getItemNum(Item.COIN)
-                        if (balance >= UserProfileEntity.EXTRA_MOVES_PRICE) {
-                            mHudState.postOnMain { mHudState.moveOfferBalance = balance }
-                            return
-                        }
-                    }
-                    offerAdMoves()
                 }
             }
             GameControllerState.BONUS_TIME -> {
@@ -313,21 +406,45 @@ class GameController(
             // Give the target counter an update to award a simultaneous win first.
             MyGameEvent.BOARD_BLOCKED -> blockedCheckFrames = 2
             MyGameEvent.BUBBLE_SHOT, MyGameEvent.BOOSTER_SHOT -> {
+                // Bonus fireworks also emit BUBBLE_SHOT; keep accuracy limited to player play.
+                if (mState != GameControllerState.BONUS_TIME) offlineMetrics.shotStarted()
                 launcherTurnPending = true
                 (mGame as MyGame).inputController.shotInFlight = true
             }
-            MyGameEvent.BUBBLE_RETURNED -> launcherTurnPending = false
+            MyGameEvent.BUBBLE_POP -> {
+                if (mState != GameControllerState.BONUS_TIME) offlineMetrics.bubblePopped()
+            }
+            MyGameEvent.BUBBLE_RETURNED -> {
+                offlineMetrics.shotSettled()
+                launcherTurnPending = false
+            }
             MyGameEvent.BUBBLE_CONSUMED, MyGameEvent.BOOSTER_CONSUMED -> {
+                offlineMetrics.shotSettled()
+                if (gameEvent == MyGameEvent.BUBBLE_CONSUMED) checkChallenge()
                 if (launcherTurnPending && !winStarted && !lossLifeCharged) mBubbleSystem.advanceLauncherTurn()
                 launcherTurnPending = false
                 mBubbleSystem.finishBalanceTurn()
                 (mGame as MyGame).inputController.shotInFlight = false
                 if (gameEvent == MyGameEvent.BOOSTER_CONSUMED) boosterManager.consumeBooster()
+                if (gameEvent == MyGameEvent.BUBBLE_CONSUMED ||
+                    (gameEvent == MyGameEvent.BOOSTER_CONSUMED && recoveryTransactionIsTime)) {
+                    settleRecoveryPurchaseAfterUse()
+                }
+                checkpointSaveRequested = true
             }
             MyGameEvent.EMIT_CONFETTI -> createConfetti(800L)
             MyGameEvent.GAME_WIN -> {
                 if (winStarted || exitRequested || lossLifeCharged) return
                 winStarted = true
+                clearCheckpoint()
+                finishOfflineAttempt(won = true)
+                // Commit the unlock before bonus animation. A crash during the animation
+                // must not erase a completed level; the final save updates score/stars.
+                val level = mGame.level as MyLevel
+                val activity = mParent as MainActivity
+                earlyWinSave = activity.lifecycleScope.async {
+                    activity.userProfileRepository.recordLevelResult(level.mLevel, level.mStar, level.mScore)
+                }
                 timerExpiryPending = false
                 timedRunning = false
                 mTotalMillis = 0L
@@ -337,8 +454,14 @@ class GameController(
                 mState = GameControllerState.PLAYER_WIN
             }
             MyGameEvent.GAME_OVER -> {
-                if (winStarted || exitRequested || lossLifeCharged || mState == GameControllerState.PLAYER_LOSS) return
-                if (mBubbleSystem.isCleared && (mGame.level as MyLevel).mLevelType?.isCollect != true) return
+                if (GameOverPolicy.shouldIgnoreLoss(
+                        winStarted = winStarted,
+                        exitRequested = exitRequested,
+                        lossAlreadyCommitted = lossLifeCharged,
+                        lossAnimationPending = mState == GameControllerState.PLAYER_LOSS,
+                        boardCleared = mBubbleSystem.isCleared,
+                        isCollectLevel = (mGame.level as MyLevel).mLevelType?.isCollect == true
+                    )) return
                 if (timerExpiryPending) {
                     timerExpiryPending = false
                     timedExtraOffer = true
@@ -359,6 +482,8 @@ class GameController(
             MyGameEvent.SHOW_WIN_DIALOG -> {
                 if (winDialogShown) return
                 winDialogShown = true
+                mBasicBubble.completeLevel(true, activePlayMillis)
+                mBasicBubble.removeFromGame()
                 mHudState.postOnMain {
                     mHudState.showStateBar = false
                     mHudState.showMoves = false
@@ -374,14 +499,39 @@ class GameController(
                 mState = GameControllerState.WAITING
                 mBasicBubble.enable = true
                 boosterManager.setEnable(true)
+                checkpointSaveRequested = true
             }
             else -> {}
         }
     }
 
     private fun createConfetti(duration: Long) {
+        if ((mParent as MainActivity).userProfileRepository.isReducedMotionEnabled) return
         mLeftConfetti.setDuration(duration).emit()
         mRightConfetti.setDuration(duration).emit()
+    }
+
+    private fun checkChallenge() {
+        val objective = challenge ?: return
+        if (challengeResolved || winStarted || lossLifeCharged) return
+        val used = challengeInitialMoves - (mGame.level as MyLevel).mMove
+        val cleared = mBubbleSystem.strategySnapshot().counts[objective.color.ordinal] == 0
+        if (cleared && used <= objective.shotLimit) {
+            challengeResolved = true
+            gameEvent(MyGameEvent.CHALLENGE_COMPLETED)
+            nearMissMillis = 1800L
+            mHudState.postOnMain {
+                mHudState.challengeText = null
+                mHudState.nearMissText = "+100"
+            }
+        } else if (used >= objective.shotLimit) {
+            challengeResolved = true
+            mHudState.postOnMain { mHudState.challengeText = null }
+        } else {
+            mHudState.postOnMain {
+                mHudState.challengeText = "${objective.color.name.lowercase()} • ${objective.shotLimit - used}"
+            }
+        }
     }
 
     private fun showStartDialog() {
@@ -404,7 +554,9 @@ class GameController(
                 LevelType.BALANCE_SCALES, LevelType.BALANCE_SCALES_TIGHT -> R.string.txt_balance_description
                 else -> null
             },
-            showTimedObjective = level.isTimed && levelType != LevelType.TIMED
+            showTimedObjective = level.isTimed && levelType != LevelType.TIMED,
+            personality = LevelPersonality.name(level),
+            challenge = challenge?.description
         )
         startDialogPending = true
         mHudState.postOnMain {
@@ -420,6 +572,9 @@ class GameController(
     fun onStartDialogDismissed() {
         if (!startDialogPending) return
         startDialogPending = false
+        if (offlineMetrics.start()) {
+            (mParent as MainActivity).userProfileRepository.recordOfflineAttemptStarted()
+        }
         mParent.soundManager.playSound(MySoundEvent.SWEEP_OUT)
         mHudState.startDialog = null
         val timedLevel = mGame.level as MyLevel
@@ -430,10 +585,94 @@ class GameController(
         }
         mBasicBubble.enable = true
         boosterManager.setEnable(true)
+        checkpointSaveRequested = true
         if ((mGame.level as MyLevel).mLevelTutorial != null) {
             showTutorialDialog()
         }
     }
+
+    private fun restoreCheckpoint(saved: GameAttemptCheckpoint) {
+        val level = mGame.level as MyLevel
+        if (saved.level != level.mLevel || saved.moves <= 0) {
+            clearCheckpoint()
+            return
+        }
+        runCatching {
+            mBubbleSystem.restoreCheckpoint(saved.board)
+            mBasicBubble.bubbleQueue.restore(saved.queue)
+            level.mMove = saved.moves
+            level.mScore = saved.score
+            level.mCollected = saved.collected
+            offlineMetrics.start()
+            activePlayMillis = saved.activePlayMillis
+            timedRemainingMillis = saved.remainingMillis
+            timedRunning = saved.timedRunning && level.isTimed
+            challengeResolved = saved.challengeResolved
+            challengeInitialMoves = saved.challengeInitialMoves
+            challenge = saved.challengeColor.takeIf { it >= 0 }?.let {
+                ColorChallenge(BubbleColor.entries[it], saved.challengeShotLimit)
+            }
+            coinOfferAvailable = saved.coinOfferAvailable
+            adOfferAvailable = saved.adOfferAvailable
+            if (!mBasicBubble.isActive) mBasicBubble.addToGame()
+            mBasicBubble.restoreQueueVisuals()
+            boosterManager.setEnable(true)
+            mHudState.postOnMain { mHudState.showBoosterBar = true }
+            mState = GameControllerState.WAITING
+            startDialogPending = false
+            mHudState.showMoves = true
+            mHudState.updateMoves(level.mMove)
+            mHudState.updateScore(level.mScore)
+            mHudState.updateTime(if (level.isTimed) ((timedRemainingMillis + 999L) / 1000L).toInt() else 0)
+            mHudState.keysRemaining = saved.board.keysRemaining
+            mHudState.challengeText = challenge?.takeUnless { challengeResolved }?.description
+            if (level.isTimed && timedRunning && activePlayMillis > 0L) {
+                (mGame as MyGame).pauseForInterruption()
+            }
+        }.onFailure {
+            clearCheckpoint()
+            mState = GameControllerState.SHIFT_BUBBLE
+        }
+    }
+
+    private fun persistCheckpoint() {
+        val level = mGame.level as MyLevel
+        val challengeState = challenge
+        val snapshot = runCatching {
+            GameAttemptCheckpoint(
+                level = level.mLevel,
+                board = mBubbleSystem.checkpoint(),
+                queue = mBasicBubble.bubbleQueue.checkpoint(),
+                moves = level.mMove,
+                score = level.mScore,
+                collected = level.mCollected,
+                remainingMillis = timedRemainingMillis,
+                timedRunning = timedRunning,
+                activePlayMillis = activePlayMillis,
+                challengeResolved = challengeResolved,
+                challengeInitialMoves = challengeInitialMoves,
+                challengeColor = challengeState?.color?.ordinal ?: -1,
+                challengeShotLimit = challengeState?.shotLimit ?: 0,
+                coinOfferAvailable = coinOfferAvailable,
+                adOfferAvailable = adOfferAvailable
+            )
+        }.getOrNull() ?: return
+        val generation = checkpointGeneration.get()
+        (mParent as MainActivity).lifecycleScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            val payload = runCatching { GameAttemptCheckpointCodec.encode(snapshot) }.getOrNull() ?: return@launch
+            if (checkpointGeneration.get() != generation) return@launch
+            (mParent as MainActivity).userProfileRepository.saveActiveGameCheckpoint(level.mLevel, payload)
+        }
+    }
+
+    private fun clearCheckpoint() {
+        checkpointGeneration.incrementAndGet()
+        (mParent as MainActivity).lifecycleScope.launch {
+            (mParent as MainActivity).userProfileRepository.clearActiveGameCheckpoint()
+        }
+    }
+
+    fun discardCheckpoint() = clearCheckpoint()
 
     private fun showTutorialDialog() {
         val repo: UserProfileRepository = (mParent as MainActivity).userProfileRepository
@@ -508,10 +747,12 @@ class GameController(
         val score = level.mScore
         val stars = level.mStar
         activity.lifecycleScope.launch {
-            val reward = activity.userProfileRepository.recordLevelResult(
+            val earlyReceipt = try { earlyWinSave?.await() ?: LevelResultReceipt(saved = true) }
+                catch (_: Exception) { LevelResultReceipt(saved = false) }
+            val finalReceipt = activity.userProfileRepository.recordLevelResult(
                 number, stars, score
             )
-            if (reward < 0) {
+            if (!finalReceipt.saved) {
                 if (!exitRequested) android.app.AlertDialog.Builder(activity)
                     .setTitle("Progress could not be saved")
                     .setMessage("Retry saving this level?")
@@ -521,10 +762,12 @@ class GameController(
                     .show()
                 return@launch
             }
-            val data = WinDialogData(number, score, stars, reward)
+            val reward = maxOf(earlyReceipt.coinReward, finalReceipt.coinReward)
+            val milestoneReached = earlyReceipt.milestoneReached || finalReceipt.milestoneReached
+            val data = WinDialogData(number, score, stars, reward, milestoneReached)
             mParent.soundManager.playSound(MySoundEvent.GAME_COMPLETE)
             val showResult = { if (!exitRequested) mHudState.winDialog = data }
-            if (reward > 0 && number % 10 == 0) {
+            if (milestoneReached && reward > 0) {
                 activity.adManager.showLevelInterstitial(showResult)
             } else showResult()
         }
@@ -539,14 +782,56 @@ class GameController(
         mOnExitToMap.run()
     }
 
+    /** Cancel an unused paid recovery when the player deliberately leaves the attempt. */
+    fun cancelUnconsumedRecoveryPurchase() {
+        if (recoveryTransactionId == null && recoveryTransactionAwaitingUse == null && !recoveryPurchasePending) return
+        val activity = mParent as MainActivity
+        activity.lifecycleScope.launch {
+            activity.userProfileRepository.recoverInterruptedRecoveryPurchases()
+            recoveryTransactionId = null
+            recoveryTransactionAwaitingUse = null
+            recoveryTransactionIsTime = false
+            recoveryPurchaseResult = null
+            recoveryPurchasePending = false
+        }
+    }
+
+    private fun settleRecoveryPurchaseAfterUse() {
+        val transactionId = recoveryTransactionAwaitingUse ?: return
+        if (recoverySettlementPending) return
+        recoverySettlementPending = true
+        val activity = mParent as MainActivity
+        activity.lifecycleScope.launch {
+            val settled = activity.userProfileRepository.settleRecoveryPurchase(transactionId)
+            if (settled && recoveryTransactionAwaitingUse == transactionId) {
+                recoveryTransactionAwaitingUse = null
+                recoveryTransactionIsTime = false
+            }
+            recoverySettlementPending = false
+        }
+    }
+
     private fun showLossDialog(boardBlocked: Boolean = false, balanceLost: Boolean = false) {
         if (lossLifeCharged) return
         lossLifeCharged = true
+        clearCheckpoint()
+        finishOfflineAttempt(won = false)
+        mBasicBubble.completeLevel(false, activePlayMillis)
         mHudState.postOnMain {
             mHudState.lossBoardBlocked = boardBlocked
             mHudState.lossBalance = balanceLost
             mHudState.showLoss = true
         }
+    }
+
+    private fun finishOfflineAttempt(won: Boolean) {
+        val result = offlineMetrics.finish(won) ?: return
+        (mParent as MainActivity).userProfileRepository.recordOfflineAttemptFinished(
+            won = result.won,
+            shots = result.shots,
+            successfulShots = result.successfulShots,
+            bubblesPopped = result.bubblesPopped
+        )
     }
 
     fun onLossDialogShown() {
@@ -562,13 +847,17 @@ class GameController(
         mOnExitToMap.run()
     }
 
-    private fun offerAdMoves() {
+    private fun offerAdMoves(extraTime: Boolean = false) {
         if (!adOfferAvailable) {
+            timedExtraOffer = false
             showLossDialog()
             return
         }
         adOfferAvailable = false
-        mHudState.postOnMain { mHudState.showAdExtraMove = true }
+        timedExtraOffer = false
+        mHudState.postOnMain {
+            if (extraTime) mHudState.showExtraTime = true else mHudState.showAdExtraMove = true
+        }
     }
 
     fun onCoinMoveChoice(buy: Boolean) {
@@ -577,12 +866,9 @@ class GameController(
         mParent.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
         if (buy) {
             purchaseRequested = true
-        } else if (timedExtraOffer) {
-            adOfferAvailable = false
-            timedExtraOffer = false
-            mHudState.showExtraTime = true
         } else {
-            offerAdMoves()
+            val wasTimeOffer = timedExtraOffer
+            offerAdMoves(extraTime = wasTimeOffer)
         }
     }
 
@@ -614,6 +900,10 @@ class GameController(
     fun onRetryAd() {
         mParent.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
         mHudState.showError = false
+        if (recoveryTransactionId != null) {
+            purchaseRequested = true
+            return
+        }
         val adManager = (mParent as MainActivity).adManager
         adManager.requestAd(AdManager.Reward.MOVES)
         showRewardedAd()
@@ -622,6 +912,7 @@ class GameController(
     fun onErrorQuit() {
         mParent.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
         mHudState.showError = false
+        cancelUnconsumedRecoveryPurchase()
         timedMoveOffer = false
         gameEvent(MyGameEvent.GAME_OVER)
     }
@@ -637,7 +928,7 @@ class GameController(
         }
     }
 
-    override fun onEarnReward() {
+    override fun onEarnReward(transactionId: String) {
         mGame.gameEngine.resumeGame()
         if (timedExtraOffer) {
             timedExtraOffer = false
@@ -647,6 +938,7 @@ class GameController(
             mBasicBubble.enable = true
             boosterManager.setEnable(true)
             publishTime(EXTRA_TIME_SECONDS)
+            checkpointSaveRequested = true
             return
         }
         gameEvent(MyGameEvent.ADD_EXTRA_MOVE)

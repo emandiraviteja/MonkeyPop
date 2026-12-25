@@ -1,5 +1,6 @@
 package com.ravlal.monkeypop.ui.screens
 
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -11,6 +12,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -20,15 +22,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.absoluteOffset
@@ -50,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,11 +85,15 @@ import com.ravlal.monkeypop.ui.compactCount
 import com.ravlal.monkeypop.ui.components.rememberIsNight
 import com.ravlal.monkeypop.ui.components.BannerAd
 import com.ravlal.monkeypop.data.local.UserProfileEntity
+import com.ravlal.monkeypop.data.repository.OneShotTokenGate
 import com.ravlal.monkeypop.ui.components.BounceImageButton
 import com.ravlal.monkeypop.ui.components.SampledImage
+import com.ravlal.monkeypop.data.repository.DailyLoginPolicy
+import com.ravlal.monkeypop.game.mission.DailyMissionGenerator
 import com.ravlal.monkeypop.ui.dialogs.AdCoinDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.AdLivesDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.ConfirmDialogOverlay
+import com.ravlal.monkeypop.ui.dialogs.DailyLoginDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.ErrorDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.JungleButtonStyle
 import com.ravlal.monkeypop.ui.dialogs.JunglePalette
@@ -98,13 +109,26 @@ import com.ravlal.monkeypop.ui.dialogs.WheelDialogOverlay
 import com.ravlal.monkeypop.ui.theme.Brown
 import com.ravlal.monkeypop.ui.theme.MonkeyPopTheme
 import com.ravlal.monkeypop.ui.theme.White
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import kotlin.random.Random
+import java.util.Calendar
+import java.util.TimeZone
 
 const val MAP_TOTAL_LEVELS = UserProfileEntity.TOTAL_LEVELS
+
+private fun currentLocalEpochDay(): Long {
+    val local = Calendar.getInstance()
+    val utcMidnight = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH))
+    }
+    return Math.floorDiv(utcMidnight.timeInMillis, 86_400_000L)
+}
 
 data class LevelDialogData(
     val level: Int,
@@ -141,11 +165,21 @@ class MapScreenState(
     var resettingTestProgress by mutableStateOf(false)
     var showShop by mutableStateOf(false)
     var showWheel by mutableStateOf(false)
+    var showDailyLogin by mutableStateOf(false)
+    var dailyLoginInFlight by mutableStateOf(false)
+    var dailyLoginStatus by mutableStateOf(
+        DailyLoginPolicy.evaluate(UserProfileEntity(), System.currentTimeMillis())
+    )
     var wheelOpenLevelAfterPrize by mutableStateOf(false)
     var wheelSpinToken by mutableIntStateOf(0)
+    internal val wheelAwardGate = OneShotTokenGate()
     var wheelTargetDegree by mutableIntStateOf(0)
+    var preparedWheelPrizeRes by mutableIntStateOf(0)
+    var wheelSpinPending by mutableStateOf(false)
     var levelDialog by mutableStateOf<LevelDialogData?>(null)
     var confirmProduct by mutableStateOf<ShopProductUi?>(null)
+    var purchaseInFlight by mutableStateOf(false)
+    var pendingPurchaseTransactionId by mutableStateOf<String?>(null)
     var newBoosterRes by mutableStateOf<Int?>(null)
     var showLevelAfterNewBooster by mutableStateOf(false)
     var showAdCoin by mutableStateOf(false)
@@ -160,9 +194,15 @@ interface MapScreenActions {
     fun onResetTestProgress() {}
     fun getMusicEnabled(): Boolean
     fun getSoundEnabled(): Boolean
+    fun getHapticsEnabled(): Boolean
+    fun getReducedMotionEnabled(): Boolean
+    fun getColorAssistEnabled(): Boolean
     fun getHintEnabled(): Boolean
     fun onToggleMusic(): Boolean
     fun onToggleSound(): Boolean
+    fun onToggleHaptics(): Boolean
+    fun onToggleReducedMotion(): Boolean
+    fun onToggleColorAssist(): Boolean
     fun onToggleHint(): Boolean
     fun onButtonClick()
     fun onDialogShow()
@@ -171,12 +211,15 @@ interface MapScreenActions {
     fun onPlayWinSound()
     suspend fun getLevelDialogData(level: Int): LevelDialogData?
     fun isWheelReady(): Boolean
-    fun onMarkWheelUsed()
-    fun onWheelSpinReward(degreeMod360: Int): Int // returns drawableResId of prize
+    suspend fun onWheelSpinReward(degreeMod360: Int, transactionId: String, freeSpin: Boolean): Int // durably grants and returns drawableResId
     fun onRequestWheelAd()
     fun onRequestCoinAd()
     fun onRequestLivesAd()
-    fun onPurchaseProduct(product: ShopProductUi): Boolean // false if insufficient coins
+    fun onRefreshDailyLogin() {}
+    fun onClaimDailyLoginToday() {}
+    fun onRequestDailyLogin2xAd() {}
+    fun onRequestDailyLoginRecoverAd(dayIndex: Int) {}
+    suspend fun onPurchaseProduct(product: ShopProductUi, transactionId: String): Boolean // false if insufficient coins or persistence failed
     fun hasEnoughLives(): Boolean
     fun onStartGame(level: Int)
     fun onNavigateBackToMenu()
@@ -196,7 +239,7 @@ private val tallRoad = listOf(
     501 to 1428, 673 to 1280, 514 to 1124, 438 to 936, 643 to 816,
     674 to 616, 438 to 524, 220 to 392, 333 to 244, 498 to 112
 )
-private val levelsPerPage = phoneRoad.size
+private val levelsPerPage = LevelMapPaging.LEVELS_PER_PAGE
 
 private fun roadCenters(heightToWidth: Float): List<Pair<Float, Float>> {
     val compact = heightToWidth < 1.85f
@@ -224,13 +267,32 @@ fun MapScreen(
     val dimens = MonkeyPopTheme.dimens
     val context = LocalContext.current
     val debugLevels = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+    val missionEpochDay = remember { currentLocalEpochDay() }
+    val dailyMissions = remember(missionEpochDay) { DailyMissionGenerator.generate(missionEpochDay) }
     var showLevelJump by remember { mutableStateOf(false) }
     var jumpText by remember { mutableStateOf("") }
     var musicEnabled by remember { mutableStateOf(actions.getMusicEnabled()) }
     var soundEnabled by remember { mutableStateOf(actions.getSoundEnabled()) }
+    var hapticsEnabled by remember { mutableStateOf(actions.getHapticsEnabled()) }
+    var reducedMotionEnabled by remember { mutableStateOf(actions.getReducedMotionEnabled()) }
+    var colorAssistEnabled by remember { mutableStateOf(actions.getColorAssistEnabled()) }
     var hintEnabled by remember { mutableStateOf(actions.getHintEnabled()) }
 
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(debugLevels, missionEpochDay) {
+        if (debugLevels) {
+            Log.i("DailyMissionPreview", "Generated ${dailyMissions.size} missions for day=$missionEpochDay")
+            dailyMissions.forEachIndexed { index, mission ->
+                Log.i(
+                    "DailyMissionPreview",
+                    "${index + 1}. ${mission.kind} target=${mission.target}" +
+                        (mission.color?.let { " color=$it" } ?: "")
+                )
+            }
+        }
+    }
+
     var dialogRequest by remember { mutableStateOf<Job?>(null) }
     val openLevelDialog: (Int) -> Unit = { level ->
         if (level in 1..MAP_TOTAL_LEVELS) {
@@ -244,6 +306,17 @@ fun MapScreen(
         }
     }
 
+    LaunchedEffect(
+        state.dailyLoginStatus.canClaimToday,
+        state.dailyLoginStatus.effectiveToday,
+        state.dailyLoginStatus.millisUntilNextUnlock
+    ) {
+        if (state.dailyLoginStatus.canClaimToday) return@LaunchedEffect
+        val waitMs = state.dailyLoginStatus.millisUntilNextUnlock.coerceAtLeast(1_000L)
+        delay(waitMs.milliseconds)
+        actions.onRefreshDailyLogin()
+    }
+
     val handleBack: () -> Unit = {
         when {
             showLevelJump -> showLevelJump = false
@@ -253,11 +326,54 @@ fun MapScreen(
             state.confirmProduct != null -> { state.confirmProduct = null; actions.onDialogDismiss() }
             state.showAdCoin -> { state.showAdCoin = false; actions.onDialogDismiss() }
             state.showShop -> { state.showShop = false; actions.onDialogDismiss() }
+            state.showDailyLogin -> { state.showDailyLogin = false; actions.onDialogDismiss() }
             state.showWheel -> { state.showWheel = false; actions.onDialogDismiss() }
             state.levelDialog != null -> { state.levelDialog = null; actions.onDialogDismiss() }
             state.showSettings -> { state.showSettings = false; actions.onDialogDismiss() }
             state.showPlayerName -> { state.showPlayerName = false; actions.onDialogDismiss() }
             else -> actions.onNavigateBackToMenu()
+        }
+    }
+
+    fun completeShopPurchase(product: ShopProductUi, transactionId: String) {
+        if (state.purchaseInFlight) return
+        state.purchaseInFlight = true
+        scope.launch {
+            val purchased = actions.onPurchaseProduct(product, transactionId)
+            state.purchaseInFlight = false
+            state.confirmProduct = null
+            if (purchased) {
+                state.pendingPurchaseTransactionId = null
+                state.showLevelAfterNewBooster = false
+                state.newBoosterRes = product.imageRes
+                actions.onPlayWinSound()
+            } else if (state.coin >= product.price) {
+                // Retry the same receipt ID: an interrupted response must never charge twice.
+                state.pendingRetryAction = { completeShopPurchase(product, transactionId) }
+                state.showError = true
+            } else {
+                state.pendingPurchaseTransactionId = null
+                state.showAdCoin = true
+                actions.onDialogShow()
+            }
+        }
+    }
+
+    fun startFreeWheelSpin(targetDegree: Int, transactionId: String) {
+        if (state.wheelSpinPending) return
+        state.wheelSpinPending = true
+        scope.launch {
+            val prizeRes = actions.onWheelSpinReward(targetDegree % 360, transactionId, freeSpin = true)
+            state.wheelSpinPending = false
+            if (prizeRes != 0) {
+                state.preparedWheelPrizeRes = prizeRes
+                state.wheelReady = false
+                state.wheelTargetDegree = targetDegree
+                state.wheelSpinToken++
+            } else {
+                state.pendingRetryAction = { startFreeWheelSpin(targetDegree, transactionId) }
+                state.showError = true
+            }
         }
     }
 
@@ -269,10 +385,11 @@ fun MapScreen(
         handleBack()
     }
 
-    val unlockedPage = (state.currentLevel.coerceIn(1, MAP_TOTAL_LEVELS) - 1) / levelsPerPage
-    val maxPage = if (debugLevels) (MAP_TOTAL_LEVELS - 1) / levelsPerPage else unlockedPage
-    var page by remember(unlockedPage) { mutableIntStateOf(unlockedPage) }
-    val firstLevel = page * levelsPerPage + 1
+    val unlockedPage = LevelMapPaging.pageFor(state.currentLevel)
+    val maxPage = LevelMapPaging.maxPage(state.currentLevel, debugLevels)
+    var page by rememberSaveable(unlockedPage) { mutableIntStateOf(unlockedPage) }
+    val pageRange = LevelMapPaging.range(page)
+    val firstLevel = pageRange.first
     LaunchedEffect(firstLevel, state.currentLevel, state.completedLevels) {
         state.levelStars = actions.getLevelStars(firstLevel, firstLevel + levelsPerPage - 1)
     }
@@ -280,7 +397,8 @@ fun MapScreen(
     // Match original 1200ms auto-prompt: Daily Wheel if ready, else current level dialog
     LaunchedEffect(Unit) {
         delay(1200L)
-        val anyOpen = state.showWheel || state.levelDialog != null || state.showShop || state.showSettings || state.showPlayerName
+        val anyOpen = state.showWheel || state.showDailyLogin || state.levelDialog != null ||
+            state.showShop || state.showSettings || state.showPlayerName
         if (!anyOpen && page == unlockedPage) {
             if (actions.isWheelReady()) {
                 state.wheelReady = true
@@ -344,7 +462,7 @@ fun MapScreen(
                         }
                         MapLevelButton(
                             level = level,
-                            unlocked = debugLevels || level <= state.currentLevel,
+                            unlocked = LevelMapPaging.isUnlocked(level, state.currentLevel, debugLevels),
                             stars = stars,
                             btnSize = button,
                             touchBoxSize = target,
@@ -374,7 +492,7 @@ fun MapScreen(
                             vertical = dimens.spacing.sm)
                 )
 
-                // Wheel and shop sit on opposite ends at the same top inset.
+                // Wheel and shop sit on opposite ends at the same top inset; daily login sits below shop.
                 BounceImageButton(
                     drawableRes = R.drawable.btn_wheel,
                     contentDescription = "Daily wheel",
@@ -394,22 +512,52 @@ fun MapScreen(
                         )
                         .size(dimens.button.wheel)
                 )
-                BounceImageButton(
-                    drawableRes = R.drawable.btn_shop,
-                    contentDescription = "Shop",
-                    onClick = {
-                        actions.onButtonClick()
-                        state.showShop = true
-                        actions.onDialogShow()
-                    },
+                Column(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(
                             end = dimens.spacing.sm,
                             top = dimens.image.stateBarHeight + dimens.spacing.md
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(dimens.spacing.lg),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    BounceImageButton(
+                        drawableRes = R.drawable.btn_shop,
+                        contentDescription = "Shop",
+                        onClick = {
+                            actions.onButtonClick()
+                            state.showShop = true
+                            actions.onDialogShow()
+                        },
+                        modifier = Modifier.size(dimens.button.wheel)
+                    )
+                    Box(modifier = Modifier.size(dimens.button.wheel)) {
+                        BounceImageButton(
+                            drawableRes = R.drawable.btn_daily_login,
+                            contentDescription = "Daily login",
+                            enablePulse = state.dailyLoginStatus.canClaimToday,
+                            onClick = {
+                                actions.onButtonClick()
+                                actions.onRefreshDailyLogin()
+                                state.showDailyLogin = true
+                                actions.onDialogShow()
+                            },
+                            modifier = Modifier.fillMaxSize()
                         )
-                        .size(dimens.button.wheel)
-                )
+                        if (state.dailyLoginStatus.canClaimToday) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(2.dp)
+                                    .size(14.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFE53935))
+                                    .border(2.dp, Color.White, CircleShape)
+                            )
+                        }
+                    }
+                }
 
                 MapStateBar(
                     coin = state.coin,
@@ -420,7 +568,11 @@ fun MapScreen(
                     },
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .windowInsetsPadding(
+                            WindowInsets.statusBars.union(
+                                WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                            )
+                        )
                 )
 
                 // Settings button bottom-left above ad banner
@@ -437,6 +589,7 @@ fun MapScreen(
                     },
                     modifier = Modifier
                         .align(Alignment.BottomStart)
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Start))
                         .padding(dimens.spacing.sm)
                         .size(dimens.button.round)
                 )
@@ -452,6 +605,7 @@ fun MapScreen(
                     },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End))
                         .padding(dimens.spacing.sm)
                         .size(dimens.button.round)
                 )
@@ -463,7 +617,11 @@ fun MapScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Color(0xFF263238))
-                    .windowInsetsPadding(WindowInsets.navigationBars),
+                    .windowInsetsPadding(
+                        WindowInsets.navigationBars.union(
+                            WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+                        )
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 BannerAd(R.string.ad_map_banner)
@@ -544,16 +702,11 @@ fun MapScreen(
             product = state.confirmProduct,
             onConfirm = {
                 val product = state.confirmProduct ?: return@ConfirmDialogOverlay
+                if (state.purchaseInFlight) return@ConfirmDialogOverlay
                 actions.onButtonClick()
-                state.confirmProduct = null
-                if (actions.onPurchaseProduct(product)) {
-                    state.showLevelAfterNewBooster = false
-                    state.newBoosterRes = product.imageRes
-                    actions.onPlayWinSound()
-                } else {
-                    state.showAdCoin = true
-                    actions.onDialogShow()
-                }
+                val transactionId = state.pendingPurchaseTransactionId
+                    ?: java.util.UUID.randomUUID().toString().also { state.pendingPurchaseTransactionId = it }
+                completeShopPurchase(product, transactionId)
             },
             onDismiss = {
                 actions.onButtonClick()
@@ -585,22 +738,21 @@ fun MapScreen(
             onSpinSound = { actions.onWheelSpinSound() },
             onPlayFree = {
                 actions.onButtonClick()
-                actions.onMarkWheelUsed()
-                state.wheelReady = false
-                state.wheelTargetDegree = Random.nextInt(360) + 720
-                state.wheelSpinToken++
+                startFreeWheelSpin(Random.nextInt(360) + 720, java.util.UUID.randomUUID().toString())
             },
             onWatchAd = {
                 actions.onButtonClick()
                 actions.onRequestWheelAd()
             },
-            onSpinComplete = { degreeMod ->
-                val prizeRes = actions.onWheelSpinReward(degreeMod)
-                val openLvl = state.wheelOpenLevelAfterPrize
-                state.showWheel = false
-                state.showLevelAfterNewBooster = openLvl
-                state.newBoosterRes = prizeRes
-                actions.onPlayWinSound()
+            onSpinComplete = { _ ->
+                if (state.wheelAwardGate.claim(state.wheelSpinToken)) {
+                    val openLvl = state.wheelOpenLevelAfterPrize
+                    state.showWheel = false
+                    state.showLevelAfterNewBooster = openLvl
+                    // The wheel payout is committed before the animation starts.
+                    state.newBoosterRes = state.preparedWheelPrizeRes.takeIf { it != 0 }
+                    actions.onPlayWinSound()
+                }
             },
             onDismiss = {
                 actions.onButtonClick()
@@ -608,6 +760,33 @@ fun MapScreen(
                 actions.onDialogDismiss()
             }
         )
+
+        DailyLoginDialogOverlay(
+            visible = state.showDailyLogin,
+            status = state.dailyLoginStatus,
+            claimInFlight = state.dailyLoginInFlight,
+            onClaimToday = {
+                actions.onButtonClick()
+                actions.onClaimDailyLoginToday()
+            },
+            onClaimToday2xAd = {
+                actions.onButtonClick()
+                actions.onRequestDailyLogin2xAd()
+            },
+            onRecoverMissedAd = { dayIndex ->
+                actions.onButtonClick()
+                actions.onRequestDailyLoginRecoverAd(dayIndex)
+            },
+            onCountdownFinished = {
+                actions.onRefreshDailyLogin()
+            },
+            onDismiss = {
+                actions.onButtonClick()
+                state.showDailyLogin = false
+                actions.onDialogDismiss()
+            }
+        )
+
 
         AdCoinDialogOverlay(
             visible = state.showAdCoin,
@@ -630,6 +809,7 @@ fun MapScreen(
                 val retry = state.pendingRetryAction
                 state.showError = false
                 state.pendingRetryAction = null
+                state.pendingPurchaseTransactionId = null
                 retry?.invoke()
             },
             onDismiss = {
@@ -645,8 +825,16 @@ fun MapScreen(
             musicEnabled = musicEnabled,
             soundEnabled = soundEnabled,
             hintEnabled = hintEnabled,
+            hapticsEnabled = hapticsEnabled,
+            reducedMotionEnabled = reducedMotionEnabled,
+            colorAssistEnabled = colorAssistEnabled,
             onToggleMusic = { musicEnabled = actions.onToggleMusic() },
             onToggleSound = { soundEnabled = actions.onToggleSound() },
+            onToggleHaptics = {
+                hapticsEnabled = actions.onToggleHaptics()
+            },
+            onToggleReducedMotion = { reducedMotionEnabled = actions.onToggleReducedMotion() },
+            onToggleColorAssist = { colorAssistEnabled = actions.onToggleColorAssist() },
             onToggleHint = {
                 actions.onButtonClick()
                 hintEnabled = actions.onToggleHint()
@@ -725,10 +913,12 @@ private fun MapStateBar(
                     ),
                 contentAlignment = Alignment.CenterStart
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.board_state_field),
+                SampledImage(
+                    drawableRes = R.drawable.board_state_field,
                     contentDescription = null,
                     contentScale = ContentScale.FillBounds,
+                    maxWidthPx = 420,
+                    maxHeightPx = 200,
                     modifier = Modifier.fillMaxSize()
                 )
                 Image(
@@ -768,7 +958,8 @@ private fun MapPageSelector(
     onStep: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val lastLevel = minOf(firstLevel + levelsPerPage - 1, MAP_TOTAL_LEVELS)
+    val lastLevel = LevelMapPaging.range((firstLevel - 1) / levelsPerPage).last
+    val label = "$firstLevel–$lastLevel"
     val style = JungleButtonStyle.GREEN
     Box(
         modifier = modifier.widthIn(max = 152.dp).fillMaxWidth().height(48.dp),
@@ -776,8 +967,8 @@ private fun MapPageSelector(
     ) {
         Box(Modifier.fillMaxWidth().height(40.dp)) { JunglePillFace(style) }
         OutlinedBalooText(
-            text = "$firstLevel–$lastLevel",
-            fontSize = 17.sp,
+            text = label,
+            fontSize = LevelMapPaging.labelFontSizeSp(label.length).sp,
             fillColor = style.textColor,
             outlineColor = style.textOutline,
             outlineWidthDp = 1.5.dp,
@@ -873,7 +1064,11 @@ private fun MapLevelButton(
                 painter = painterResource(
                     id = if (unlocked) R.drawable.btn_level else R.drawable.btn_level_lock
                 ),
-                contentDescription = if (level > 0) "Level $level" else null,
+                contentDescription = if (level > 0) buildString {
+                    append("Level $level, ")
+                    append(if (unlocked) "unlocked" else "locked")
+                    if (stars > 0) append(", $stars stars")
+                } else null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
             )
@@ -913,7 +1108,7 @@ private fun MapLevelButton(
                 }
                 Image(
                     painter = painterResource(id = starRes),
-                    contentDescription = "$stars stars",
+                    contentDescription = null,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -971,6 +1166,12 @@ private val PreviewMapActions = object : MapScreenActions {
     override fun getHintEnabled() = true
     override fun onToggleMusic() = true
     override fun onToggleSound() = true
+    override fun getHapticsEnabled() = true
+    override fun getReducedMotionEnabled() = false
+    override fun getColorAssistEnabled() = false
+    override fun onToggleHaptics() = true
+    override fun onToggleReducedMotion() = false
+    override fun onToggleColorAssist() = false
     override fun onToggleHint() = true
     override fun onButtonClick() {}
     override fun onDialogShow() {}
@@ -979,12 +1180,11 @@ private val PreviewMapActions = object : MapScreenActions {
     override fun onPlayWinSound() {}
     override suspend fun getLevelDialogData(level: Int): LevelDialogData? = null
     override fun isWheelReady() = true
-    override fun onMarkWheelUsed() {}
-    override fun onWheelSpinReward(degreeMod360: Int) = 0
+    override suspend fun onWheelSpinReward(degreeMod360: Int, transactionId: String, freeSpin: Boolean) = 0
     override fun onRequestWheelAd() {}
     override fun onRequestCoinAd() {}
     override fun onRequestLivesAd() {}
-    override fun onPurchaseProduct(product: ShopProductUi) = true
+    override suspend fun onPurchaseProduct(product: ShopProductUi, transactionId: String) = true
     override fun hasEnoughLives() = true
     override fun onStartGame(level: Int) {}
     override fun onNavigateBackToMenu() {}

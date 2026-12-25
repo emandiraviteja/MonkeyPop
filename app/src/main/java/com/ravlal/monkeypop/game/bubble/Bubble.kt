@@ -148,7 +148,25 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
     }
 
     override fun draw(canvas: Canvas) {
+        // Hide rows parked above the ceiling so their bottom rim doesn't appear cut under the HUD bar.
+        if (!isShifting && mY <= -mHeight * 0.72f) return
         super.draw(canvas)
+        if ((mGame as? com.ravlal.monkeypop.game.MyGame)?.hudState?.colorAssistEnabled == true &&
+            mBubbleColor.ordinal in 0..5 && mBubbleColor != BubbleColor.BLANK && !decoyBubble) {
+            val label = charArrayOf('B', 'R', 'Y', 'G', 'P', 'K')[mBubbleColor.ordinal].toString()
+            colorAssistPaint.textAlign = android.graphics.Paint.Align.CENTER
+            colorAssistPaint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+            colorAssistPaint.textSize = minOf(mWidth, mHeight) * 0.40f
+            val cx = mX + mWidth / 2f
+            val cy = mY + mHeight / 2f - (colorAssistPaint.ascent() + colorAssistPaint.descent()) / 2f
+            colorAssistPaint.style = android.graphics.Paint.Style.STROKE
+            colorAssistPaint.strokeWidth = minOf(mWidth, mHeight) * 0.07f
+            colorAssistPaint.color = android.graphics.Color.BLACK
+            canvas.drawText(label, cx, cy, colorAssistPaint)
+            colorAssistPaint.style = android.graphics.Paint.Style.FILL
+            colorAssistPaint.color = android.graphics.Color.WHITE
+            canvas.drawText(label, cx, cy, colorAssistPaint)
+        }
         if (decoyBubble && !decoyRevealed && mBubbleColor != BubbleColor.BLANK) {
             val radius = minOf(mWidth, mHeight) * 0.48f
             val cx = mX + mWidth / 2f
@@ -186,7 +204,7 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
     private fun checkPopBubble(elapsedTimeMillis: Long) {
         if (mPop) {
             mPopTotalTime += elapsedTimeMillis
-            if (mPopTotalTime > mDepth * 80L) {
+            if (mPopTotalTime > BubbleResolution.popDelayMillis(mDepth)) {
                 mExplosionParticleSystem.oneShot(
                     mX + mWidth / 2f,
                     mY + mHeight / 2f,
@@ -259,12 +277,15 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
         mFloaterEffect.setSpriteBitmap(mBubbleColor.drawableId)
         mFloaterEffect.activate(mX + mWidth / 2f, mY + mHeight / 2f)
         gameEvent(MyGameEvent.BUBBLE_POP)
-        // Keep this bubble object alive until its detached floater effect ends;
-        // it no longer collides or draws as a bubble.
+        // FloaterEffect is its own Sprite, so clear and deactivate this cell immediately.
         hinted = false
-        mBubbleColor = BubbleColor.BLANK
-        setSpriteBitmap(BubbleColor.BLANK.drawableId)
-        setCollisionTypeForColor(BubbleColor.BLANK)
+        mPop = false
+        mDepth = -1
+        mScaleSpeed = 0f
+        mAlphaSpeed = 0f
+        mScale = 1f
+        mAlpha = 255f
+        setBubbleColor(BubbleColor.BLANK)
     }
 
     fun checkLockedBubble() {
@@ -337,11 +358,54 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
         decoyRevealed = true
     }
 
+    internal fun restoreCheckpointCell(state: BubbleCheckpointCell) {
+        require(state.color in BubbleColor.entries.indices)
+        val expectedKind = when (this) {
+            is com.ravlal.monkeypop.game.bubble.type.KeyPieceBubble -> 6
+            is com.ravlal.monkeypop.game.bubble.type.LockedBubble -> 5
+            is com.ravlal.monkeypop.game.bubble.type.ObstacleBubble -> 3
+            is com.ravlal.monkeypop.game.bubble.type.LargeObstacleBubble -> 4
+            is com.ravlal.monkeypop.game.bubble.type.LargeItemBubble -> 2
+            is com.ravlal.monkeypop.game.bubble.type.ItemBubble -> 1
+            is DummyBubble -> 7
+            else -> 0
+        }
+        require(expectedKind == state.kind)
+        setBubbleColor(BubbleColor.entries[state.color])
+        mDiscover = state.discover
+        decoyRevealed = state.decoyRevealed
+        when (this) {
+            is com.ravlal.monkeypop.game.bubble.type.KeyPieceBubble -> restoreCheckpoint(state.flags and 1 != 0)
+            is com.ravlal.monkeypop.game.bubble.type.LockedBubble -> restoreCheckpoint(state.flags and 1 != 0)
+            is com.ravlal.monkeypop.game.bubble.type.ObstacleBubble -> restoreCheckpoint(state.flags and 1 != 0)
+            is com.ravlal.monkeypop.game.bubble.type.LargeObstacleBubble -> restoreCheckpoint(state.flags)
+            is com.ravlal.monkeypop.game.bubble.type.LargeItemBubble -> restoreCheckpoint(state.flags)
+            is com.ravlal.monkeypop.game.bubble.type.ItemBubble -> restoreCheckpoint(state.flags and 1 != 0)
+        }
+    }
+
+    internal fun checkpointCell(): BubbleCheckpointCell {
+        val kind: Int
+        val flags: Int
+        when (this) {
+            is com.ravlal.monkeypop.game.bubble.type.KeyPieceBubble -> { kind = 6; flags = (if (checkpointActive()) 1 else 0) or (if (gate) 2 else 0) }
+            is com.ravlal.monkeypop.game.bubble.type.LockedBubble -> { kind = 5; flags = if (mIsLocked) 1 else 0 }
+            is com.ravlal.monkeypop.game.bubble.type.ObstacleBubble -> { kind = 3; flags = if (mIsObstacle) 1 else 0 }
+            is com.ravlal.monkeypop.game.bubble.type.LargeObstacleBubble -> { kind = 4; flags = checkpointFlags() }
+            is com.ravlal.monkeypop.game.bubble.type.LargeItemBubble -> { kind = 2; flags = checkpointFlags() }
+            is com.ravlal.monkeypop.game.bubble.type.ItemBubble -> { kind = 1; flags = if (checkpointIsItem()) 1 else 0 }
+            is DummyBubble -> { kind = 7; flags = 0 }
+            else -> { kind = 0; flags = 0 }
+        }
+        return BubbleCheckpointCell(kind, mBubbleColor.ordinal, flags, mDiscover, decoyRevealed)
+    }
+
     fun removeHint() {
         hinted = false
     }
 
     companion object {
         private const val EXPLOSION_PARTICLES = 6
+        private val colorAssistPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     }
 }

@@ -13,6 +13,17 @@ internal class LauncherMotion(private val width: Float) {
     var isMoving = false
         private set
 
+    fun checkpointStop(): Int = stop
+    fun restoreStop(saved: Int) {
+        require(saved in stops.indices)
+        stop = saved
+        elapsed = 0L
+        from = width * stops[stop]
+        to = from
+        x = from
+        isMoving = false
+    }
+
     fun nextTurn() {
         if (isMoving) return
         stop = (stop + 1) % stops.size

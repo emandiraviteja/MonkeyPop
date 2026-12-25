@@ -3,7 +3,6 @@ package com.ravlal.monkeypop
 import androidx.compose.ui.unit.dp
 import com.ravlal.monkeypop.ui.dialogs.compactDialogWidth
 import com.ravlal.monkeypop.ui.theme.calculateMonkeyPopDimens
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -18,8 +17,16 @@ class ResponsiveMetricsTest {
     }
 
     @Test fun dialogWidthsFitCompactAndShortWindows() {
-        assertTrue(compactDialogWidth(320.dp, 320.dp, 568.dp) <= 263.dp)
-        assertTrue(compactDialogWidth(320.dp, 360.dp, 500.dp) <= 240.dp)
-        assertEquals(320.dp, compactDialogWidth(320.dp, 800.dp, 1000.dp))
+        val smallPhone = compactDialogWidth(320.dp, 320.dp, 568.dp)
+        assertTrue(smallPhone in 272.dp..290.dp)
+
+        val shortWindow = compactDialogWidth(320.dp, 360.dp, 500.dp)
+        assertTrue(shortWindow in 280.dp..324.dp)
+
+        val landscapePhone = compactDialogWidth(320.dp, 800.dp, 360.dp)
+        assertTrue(landscapePhone in 360.dp..410.dp)
+
+        val tablet = compactDialogWidth(320.dp, 800.dp, 1000.dp)
+        assertTrue(tablet in 380.dp..460.dp)
     }
 }

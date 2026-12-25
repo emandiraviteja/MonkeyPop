@@ -1,0 +1,71 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="180dp"
+    android:height="28dp"
+    android:viewportWidth="360"
+    android:viewportHeight="56">
+
+    <!-- Compact carved horizontal jungle timber rail -->
+    <path android:pathData="M0,0 L360,0 L360,56 L0,56 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="180"
+                android:startY="0"
+                android:endX="180"
+                android:endY="56"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF9A4D18" />
+                <item android:offset="0.16" android:color="#FFBA6722" />
+                <item android:offset="0.58" android:color="#FF8E4412" />
+                <item android:offset="0.88" android:color="#FF632B09" />
+                <item android:offset="1.0" android:color="#FF3E1904" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Crisp subtle warm-gold upper seam bevel -->
+    <path
+        android:fillColor="#44FFDFA0"
+        android:pathData="M0,0 L360,0 L360,2 L0,2 Z" />
+
+    <!-- Delicate organic wood-grain waves -->
+    <path
+        android:fillColor="#1C3A1604"
+        android:pathData="M0,12 Q82,8 176,14 T360,11 L360,14 Q264,17 166,11 T0,15 Z" />
+    <path
+        android:fillColor="#14FFEBB5"
+        android:pathData="M0,25 Q104,22 204,27 T360,23 L360,25 Q250,29 148,24 T0,27 Z" />
+    <path
+        android:fillColor="#223A1604"
+        android:pathData="M0,37 Q74,41 168,35 T360,39 L360,42 Q268,38 170,43 T0,40 Z" />
+
+    <!-- Sculpted bottom walnut molding lip -->
+    <path
+        android:fillColor="#FF522208"
+        android:pathData="M0,48 L360,48 L360,53 L0,53 Z" />
+    <path
+        android:fillColor="#30FFE099"
+        android:pathData="M0,48 L360,48 L360,49.4 L0,49.4 Z" />
+    <path
+        android:fillColor="#FF2E1103"
+        android:pathData="M0,53 L360,53 L360,56 L0,56 Z" />
+
+    <!-- Polished brass corner rivets -->
+    <path android:fillColor="#3A1604" android:pathData="M7,46.8 A2.1,2.1 0,1 0,7 51 A2.1,2.1 0,1 0,7 46.8 Z" />
+    <path android:fillColor="#E9B24B" android:pathData="M7,47.4 A1.5,1.5 0,1 0,7 50.4 A1.5,1.5 0,1 0,7 47.4 Z" />
+    <path android:fillColor="#FFF5B8" android:pathData="M6.5,47.8 A0.6,0.6 0,1 0,6.5 49 A0.6,0.6 0,1 0,6.5 47.8 Z" />
+
+    <path android:fillColor="#3A1604" android:pathData="M353,46.8 A2.1,2.1 0,1 0,353 51 A2.1,2.1 0,1 0,353 46.8 Z" />
+    <path android:fillColor="#E9B24B" android:pathData="M353,47.4 A1.5,1.5 0,1 0,353 50.4 A1.5,1.5 0,1 0,353 47.4 Z" />
+    <path android:fillColor="#FFF5B8" android:pathData="M352.5,47.8 A0.6,0.6 0,1 0,352.5 49 A0.6,0.6 0,1 0,352.5 47.8 Z" />
+
+    <!-- Tucked corner emerald leaf sprigs (bottom-left) -->
+    <path android:fillColor="#1A5C0C" android:pathData="M-2,55 C5,44 17,41 24,47 C16,53 7,56 -2,55 Z" />
+    <path android:fillColor="#49BD1B" android:pathData="M0,54 C6,46 15,44 21,48 C15,52 7,55 0,54 Z" />
+    <path android:fillColor="#97EC47" android:pathData="M2,52 C7,47 13,46 18,48 C13,49 7,51 2,52 Z" />
+
+    <!-- Tucked corner emerald leaf sprigs (bottom-right) -->
+    <path android:fillColor="#1A5C0C" android:pathData="M362,55 C355,44 343,41 336,47 C344,53 353,56 362,55 Z" />
+    <path android:fillColor="#49BD1B" android:pathData="M360,54 C354,46 345,44 339,48 C345,52 353,55 360,54 Z" />
+    <path android:fillColor="#97EC47" android:pathData="M358,52 C353,47 347,46 342,48 C347,49 353,51 358,52 Z" />
+</vector>

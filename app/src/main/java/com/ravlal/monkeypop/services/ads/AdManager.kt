@@ -10,11 +10,12 @@ import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAd
 import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAdLoadCallback
 import com.ravlal.monkeypop.R
+import com.ravlal.monkeypop.BuildConfig
+import java.util.UUID
 
 class AdManager(private val activity: Activity) {
     companion object {
-        // Temporarily disabled for testing in both debug and release builds.
-        const val ADS_ENABLED = false
+        val ADS_ENABLED = BuildConfig.ADS_ENABLED
     }
 
     enum class Reward(val unit: Int) {
@@ -50,21 +51,28 @@ class AdManager(private val activity: Activity) {
         if (showing || activity.isFinishing || activity.isDestroyed) return false
         val ad = rewards.remove(kind) ?: run { requestAd(kind); return false }
         showing = true
-        var earned = false
+        val transactionId = UUID.randomUUID().toString()
+        val completion = RewardCompletionGate()
         var finished = false
         fun finish() {
             if (finished) return
             finished = true
+            val notEarned = completion.completeWithoutReward()
             showing = false
-            if (earned) listener.onEarnReward() else listener.onLossReward()
-            requestAd(kind)
+            try {
+                if (notEarned) listener.onLossReward()
+            } finally {
+                requestAd(kind)
+            }
         }
         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
             override fun onAdDismissedFullScreenContent() = finish()
             override fun onAdFailedToShowFullScreenContent(error: AdError) = finish()
         }
         try {
-            ad.show(activity) { earned = true }
+            ad.show(activity) {
+                if (completion.markEarned()) listener.onEarnReward(transactionId)
+            }
         } catch (_: RuntimeException) {
             finish()
         }
@@ -112,7 +120,7 @@ class AdManager(private val activity: Activity) {
     }
 
     interface AdRewardListener {
-        fun onEarnReward()
+        fun onEarnReward(transactionId: String)
         fun onLossReward()
     }
 }
