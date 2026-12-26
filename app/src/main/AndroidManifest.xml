@@ -36,6 +36,7 @@
 
         <provider
             android:name="com.google.android.gms.games.provider.PlayGamesInitProvider"
+            android:authorities="${applicationId}.playgamesinitprovider"
             tools:node="remove" />
 
         <meta-data
