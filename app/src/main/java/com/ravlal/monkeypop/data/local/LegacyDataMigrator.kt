@@ -63,7 +63,11 @@ object LegacyDataMigrator {
                         }
                     }
                 }
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                com.ravlal.monkeypop.services.diagnostics.CrashReporter.recordNonFatal(
+                    "legacy_db_migration_failed",
+                    error
+                )
                 // Keep safe defaults if legacy DB is missing tables or unreadable.
             }
         }

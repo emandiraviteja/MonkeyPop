@@ -64,7 +64,10 @@ object SecureKeyStoreManager {
             .commit()
     }
 
-    fun computeIntegrityHash(profile: UserProfileEntity): String {
+    fun computeIntegrityHash(profile: UserProfileEntity): String =
+        computeHash(profile, includeWheelAdSpins = true)
+
+    private fun computeHash(profile: UserProfileEntity, includeWheelAdSpins: Boolean): String {
         val payload = buildString {
             append(profile.id).append('|')
             append(profile.coins).append('|')
@@ -74,6 +77,10 @@ object SecureKeyStoreManager {
             append(profile.lives).append('|')
             append(profile.livesEndTime).append('|')
             append(profile.wheelLastSpinTime).append('|')
+            if (includeWheelAdSpins) {
+                append(profile.wheelAdSpinsUsed).append('|')
+                append(profile.wheelAdSpinsDay).append('|')
+            }
             append(profile.dailyCycle).append('|')
             append(profile.dailyStartDay).append('|')
             append(profile.dailyClaimedMask).append('|')
@@ -92,16 +99,31 @@ object SecureKeyStoreManager {
             mac.init(getOrCreateHmacKey())
             val digest = mac.doFinal(payload.toByteArray(Charsets.UTF_8))
             Base64.encodeToString(digest, Base64.NO_WRAP)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            android.util.Log.w("SecureKeyStoreManager", "HMAC integrity computation unavailable", error)
             ""
         }
     }
 
-    fun verifyIntegrityHash(profile: UserProfileEntity): Boolean {
-        if (profile.integrityHash.isEmpty()) return false
+    enum class IntegrityStatus { VALID, LEGACY_VALID, MISMATCH, KEYSTORE_UNAVAILABLE, MISSING }
+
+    fun checkIntegrity(profile: UserProfileEntity): IntegrityStatus {
+        if (profile.integrityHash.isEmpty()) return IntegrityStatus.MISSING
         val expected = computeIntegrityHash(profile)
-        return expected.isNotEmpty() && constantTimeEquals(expected, profile.integrityHash)
+        if (expected.isEmpty()) return IntegrityStatus.KEYSTORE_UNAVAILABLE
+        if (constantTimeEquals(expected, profile.integrityHash)) return IntegrityStatus.VALID
+        // Allow seamless one-time upgrade from schema v9 profiles without false tamper alerts.
+        if (profile.wheelAdSpinsUsed == 0 && profile.wheelAdSpinsDay == 0L) {
+            val legacyV9 = computeHash(profile, includeWheelAdSpins = false)
+            if (legacyV9.isNotEmpty() && constantTimeEquals(legacyV9, profile.integrityHash)) {
+                return IntegrityStatus.LEGACY_VALID
+            }
+        }
+        return IntegrityStatus.MISMATCH
     }
+
+    fun verifyIntegrityHash(profile: UserProfileEntity): Boolean =
+        checkIntegrity(profile) == IntegrityStatus.VALID
 
     private fun getOrCreateAesKey(): SecretKey {
         val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }

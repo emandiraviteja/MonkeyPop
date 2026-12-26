@@ -31,6 +31,7 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
     private var shotElapsedMillis = 0L
     private val mNextBubble: NextBubble = NextBubble(game)
     private val mCircleBg: CircleBg = CircleBg(game, bubbleSystem)
+    private val mMonkeyShooter: MonkeyShooter = MonkeyShooter(game, bubbleSystem)
     private val mTrailParticleSystem: ParticleSystem =
         ParticleSystem(game, R.drawable.sparkle, 16)
             .setDurationPerParticle(300)
@@ -81,16 +82,43 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
     override fun onStart() {
         super.onStart()
         mCircleBg.addToGame()
+        mMonkeyShooter.addToGame()
         mNextBubble.addToGame()
         mTrailParticleSystem.addToGame()
+        (mGame as? MyGame)?.inputController?.isSwapTap = ::isSwapTapAt
         updateBubbleColor()
     }
 
     override fun onRemove() {
         super.onRemove()
+        (mGame as? MyGame)?.inputController?.isSwapTap = null
         mCircleBg.removeFromGame()
+        mMonkeyShooter.removeFromGame()
         mNextBubble.removeFromGame()
         mTrailParticleSystem.removeFromGame()
+    }
+
+    private fun isSwapTapAt(x: Float, y: Float): Boolean {
+        if (!enable || !mIsVisible || isShotPendingOrInFlight) return false
+        val ringCenterY = mGame.screenHeight * 4f / 5f
+        val ringDx = x - mStartX
+        val ringDy = y - ringCenterY
+        val ringHitR = mPixelFactor * 520f
+        if (ringDx * ringDx + ringDy * ringDy <= ringHitR * ringHitR) return true
+
+        val loadedDx = x - mStartX
+        val loadedDy = y - mStartY
+        val bubbleHitR = mPixelFactor * 260f
+        if (loadedDx * loadedDx + loadedDy * loadedDy <= bubbleHitR * bubbleHitR) return true
+
+        if (mNextBubble.isVisible) {
+            val nextCx = mNextBubble.mX + mNextBubble.mWidth / 2f
+            val nextCy = mNextBubble.mY + mNextBubble.mHeight / 2f
+            val nextDx = x - nextCx
+            val nextDy = y - nextCy
+            if (nextDx * nextDx + nextDy * nextDy <= bubbleHitR * bubbleHitR) return true
+        }
+        return false
     }
 
     override fun onUpdate(elapsedMillis: Long) {
@@ -122,14 +150,18 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
             gameEvent(MyGameEvent.BUBBLE_SHOT)
         }
         bubbleQueue.popBubble()
+        val shotTargetX = if (followUpFlying) aimX else mGame.touchController.mXUp
+        val shotTargetY = if (followUpFlying) aimY else mGame.touchController.mYUp
+        mMonkeyShooter.triggerThrow(shotTargetX, shotTargetY)
         mTrailParticleSystem.emit()
         mGame.soundManager.playSound(MySoundEvent.BUBBLE_SHOOT)
         mDetectedCollision = false
     }
 
     override fun onBubbleSwitch() {
-        bubbleQueue.switchBubble()
+        if (!bubbleQueue.switchBubble()) return
         updateBubbleColor()
+        mMonkeyShooter.triggerSwap()
         mGame.soundManager.playSound(MySoundEvent.BUBBLE_SWITCH)
     }
 
@@ -321,7 +353,10 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
             return if (mBubbleSystem.isMovingLauncher && right + mWidth / 2f > mGame.screenWidth) mStartX - distance else right
         }
 
+        private var lastSyncedHeight = 0
+
         override fun onStart() {
+            lastSyncedHeight = mGame.screenHeight
             val distance = mPixelFactor * 300f
             val paired = (mGame.level as MyLevel).mLevelType?.hasDoubleShooter == true
             mX = previewX(distance) - mWidth / 2f
@@ -330,7 +365,8 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
         }
 
         override fun onUpdate(elapsedMillis: Long) {
-            if (mBubbleSystem.isMovingLauncher) {
+            if (mBubbleSystem.isMovingLauncher || mGame.screenHeight != lastSyncedHeight) {
+                lastSyncedHeight = mGame.screenHeight
                 val distance = mPixelFactor * 300f
                 val paired = (mGame.level as MyLevel).mLevelType?.hasDoubleShooter == true
                 mX = previewX(distance) - mWidth / 2f

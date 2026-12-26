@@ -28,4 +28,43 @@ class BubbleQueueTest {
         val displayed = queue.getBubble()
         assertEquals(displayed, queue.popBubble())
     }
+
+    @Test
+    fun switchingAlwaysSwapsWhenTwoBubblesAreAvailable() {
+        val queue = BubbleQueue("rb".toCharArray())
+        assertEquals(BubbleColor.RED, queue.getBubble())
+        assertEquals(BubbleColor.BLUE, queue.getNextBubble())
+        assertEquals(true, queue.switchBubble())
+        assertEquals(BubbleColor.BLUE, queue.getBubble())
+        assertEquals(BubbleColor.RED, queue.getNextBubble())
+        queue.popBubble()
+        assertEquals(false, queue.switchBubble())
+    }
+
+    @Test
+    fun staticQueueRefreshReplacesMissingBoardColors() {
+        val queue = BubbleQueue("rby".toCharArray())
+        queue.refreshLauncher(setOf(BubbleColor.GREEN, BubbleColor.PURPLE))
+        assertEquals(true, queue.getBubble() in setOf(BubbleColor.GREEN, BubbleColor.PURPLE))
+        assertEquals(true, queue.getNextBubble() in setOf(BubbleColor.GREEN, BubbleColor.PURPLE))
+        assertEquals(true, queue.getBubble() != queue.getNextBubble())
+    }
+
+    @Test
+    fun tryRestoreRejectsCorruptQueueCheckpointWithoutThrowing() {
+        val colors = BubbleColor.entries.take(6)
+        val board = com.ravlal.monkeypop.game.bubble.BoardSnapshot(
+            intArrayOf(5, 5, 0, 0, 0, 0),
+            intArrayOf(1, 1, 0, 0, 0, 0),
+            intArrayOf(2, 2, 0, 0, 0, 0),
+            intArrayOf(0, 0, 0, 0, 0, 0),
+            10, 4
+        )
+        val provider = com.ravlal.monkeypop.game.player.SmartBallProvider(10, 1, colors) { board }
+        val queue = BubbleQueue("rr".toCharArray(), provider)
+        val before = queue.getBubble()
+        val corrupt = queue.checkpoint().copy(colors = listOf(99, 0))
+        assertEquals(false, queue.tryRestore(corrupt))
+        assertEquals(before, queue.getBubble())
+    }
 }

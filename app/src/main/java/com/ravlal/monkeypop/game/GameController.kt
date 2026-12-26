@@ -7,6 +7,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import com.ravlal.monkeypop.services.ads.AdManager
+import com.ravlal.monkeypop.services.ads.ConsentManager
 import com.ravlal.monkeypop.MainActivity
 import com.ravlal.monkeypop.R
 import com.ravlal.monkeypop.data.local.UserProfileEntity
@@ -77,6 +78,7 @@ class GameController(
     @Volatile private var pendingCheckpointRestore: GameAttemptCheckpoint? = null
     @Volatile private var checkpointSaveRequested = false
     private val checkpointGeneration = AtomicInteger(0)
+    @Volatile private var checkpointWriteToken = 0L
 
     init {
         val confettiId = intArrayOf(
@@ -125,9 +127,16 @@ class GameController(
         }
         val activity = mParent as MainActivity
         activity.lifecycleScope.launch {
-            val best = try { activity.userProfileRepository.getLevelHighScore(level.mLevel) }
-                catch (_: Exception) { 0 }
-            mHudState.postOnMain { mHudState.personalBest = best }
+            try {
+                val best = activity.userProfileRepository.getLevelHighScore(level.mLevel)
+                mHudState.postOnMain { mHudState.personalBest = best }
+            } catch (error: Exception) {
+                com.ravlal.monkeypop.services.diagnostics.CrashReporter.recordNonFatal(
+                    "high_score_read_failed",
+                    error,
+                    mapOf("level" to level.mLevel.toString())
+                )
+            }
         }
         val balanceLimit = (mGame.level as MyLevel).mLevelType?.balanceLimit ?: 0
         if (balanceLimit > 0) {
@@ -142,22 +151,28 @@ class GameController(
             publish(left, right)
             mBubbleSystem.onBalanceResolved = { l, r ->
                 publish(l, r)
-                if (!mBubbleSystem.isCleared && BalanceRules.isLost(l, r, balanceLimit)) balanceFailed = true
+                if (!mBubbleSystem.isCleared && !winStarted && !exitRequested && !lossLifeCharged &&
+                    BalanceRules.isLost(l, r, balanceLimit)
+                ) {
+                    balanceFailed = true
+                }
             }
         }
         mState = GameControllerState.SHIFT_BUBBLE
         mTotalMillis = 0L
         mLeftConfetti.addToGame()
         mRightConfetti.addToGame()
+        val repository = activity.userProfileRepository
+        checkpointWriteToken = repository.invalidateActiveGameCheckpoint()
         activity.lifecycleScope.launch {
-            val saved = runCatching { activity.userProfileRepository.getActiveGameCheckpoint() }.getOrNull()
+            val saved = runCatching { repository.getActiveGameCheckpoint() }.getOrNull()
             if (saved != null && saved.level == level.mLevel) {
                 pendingCheckpointRestore = runCatching {
                     GameAttemptCheckpointCodec.decode(saved.payload, level.mLevel)
                 }.getOrNull()
-                if (pendingCheckpointRestore == null) activity.userProfileRepository.clearActiveGameCheckpoint()
+                if (pendingCheckpointRestore == null) clearCheckpoint()
             } else if (saved != null) {
-                activity.userProfileRepository.clearActiveGameCheckpoint()
+                clearCheckpoint()
             }
             checkpointLoadComplete = true
         }
@@ -417,6 +432,7 @@ class GameController(
             MyGameEvent.BUBBLE_RETURNED -> {
                 offlineMetrics.shotSettled()
                 launcherTurnPending = false
+                (mGame as MyGame).inputController.shotInFlight = false
             }
             MyGameEvent.BUBBLE_CONSUMED, MyGameEvent.BOOSTER_CONSUMED -> {
                 offlineMetrics.shotSettled()
@@ -599,7 +615,7 @@ class GameController(
         }
         runCatching {
             mBubbleSystem.restoreCheckpoint(saved.board)
-            mBasicBubble.bubbleQueue.restore(saved.queue)
+            check(mBasicBubble.bubbleQueue.tryRestore(saved.queue)) { "Invalid bubble queue checkpoint" }
             level.mMove = saved.moves
             level.mScore = saved.score
             level.mCollected = saved.collected
@@ -609,13 +625,14 @@ class GameController(
             timedRunning = saved.timedRunning && level.isTimed
             challengeResolved = saved.challengeResolved
             challengeInitialMoves = saved.challengeInitialMoves
-            challenge = saved.challengeColor.takeIf { it >= 0 }?.let {
+            challenge = saved.challengeColor.takeIf { it in 0 until BubbleColor.entries.size }?.let {
                 ColorChallenge(BubbleColor.entries[it], saved.challengeShotLimit)
             }
             coinOfferAvailable = saved.coinOfferAvailable
             adOfferAvailable = saved.adOfferAvailable
             if (!mBasicBubble.isActive) mBasicBubble.addToGame()
             mBasicBubble.restoreQueueVisuals()
+            (mGame as MyGame).inputController.shotInFlight = false
             boosterManager.setEnable(true)
             mHudState.postOnMain { mHudState.showBoosterBar = true }
             mState = GameControllerState.WAITING
@@ -629,7 +646,12 @@ class GameController(
             if (level.isTimed && timedRunning && activePlayMillis > 0L) {
                 (mGame as MyGame).pauseForInterruption()
             }
-        }.onFailure {
+        }.onFailure { error ->
+            com.ravlal.monkeypop.services.diagnostics.CrashReporter.recordNonFatal(
+                "checkpoint_restore_failed",
+                error,
+                mapOf("level" to level.mLevel.toString())
+            )
             clearCheckpoint()
             mState = GameControllerState.SHIFT_BUBBLE
         }
@@ -656,20 +678,33 @@ class GameController(
                 coinOfferAvailable = coinOfferAvailable,
                 adOfferAvailable = adOfferAvailable
             )
+        }.onFailure { error ->
+            com.ravlal.monkeypop.services.diagnostics.CrashReporter.recordNonFatal(
+                "checkpoint_snapshot_failed",
+                error,
+                mapOf("level" to level.mLevel.toString())
+            )
         }.getOrNull() ?: return
         val generation = checkpointGeneration.get()
+        val writeToken = checkpointWriteToken
         (mParent as MainActivity).lifecycleScope.launch(kotlinx.coroutines.Dispatchers.Default) {
-            val payload = runCatching { GameAttemptCheckpointCodec.encode(snapshot) }.getOrNull() ?: return@launch
-            if (checkpointGeneration.get() != generation) return@launch
-            (mParent as MainActivity).userProfileRepository.saveActiveGameCheckpoint(level.mLevel, payload)
+            val payload = runCatching { GameAttemptCheckpointCodec.encode(snapshot) }
+                .onFailure { error ->
+                    com.ravlal.monkeypop.services.diagnostics.CrashReporter.recordNonFatal(
+                        "checkpoint_encode_failed",
+                        error,
+                        mapOf("level" to level.mLevel.toString())
+                    )
+                }.getOrNull() ?: return@launch
+            if (checkpointGeneration.get() != generation || checkpointWriteToken != writeToken) return@launch
+            (mParent as MainActivity).userProfileRepository.saveActiveGameCheckpoint(level.mLevel, payload, writeToken)
         }
     }
 
     private fun clearCheckpoint() {
         checkpointGeneration.incrementAndGet()
-        (mParent as MainActivity).lifecycleScope.launch {
-            (mParent as MainActivity).userProfileRepository.clearActiveGameCheckpoint()
-        }
+        val repository = (mParent as MainActivity).userProfileRepository
+        checkpointWriteToken = repository.invalidateAndQueueCheckpointClear()
     }
 
     fun discardCheckpoint() = clearCheckpoint()
@@ -746,20 +781,22 @@ class GameController(
         val number = level.mLevel
         val score = level.mScore
         val stars = level.mStar
+        mHudState.postOnMain { mHudState.showWinSaveFailed = false }
         activity.lifecycleScope.launch {
             val earlyReceipt = try { earlyWinSave?.await() ?: LevelResultReceipt(saved = true) }
-                catch (_: Exception) { LevelResultReceipt(saved = false) }
+                catch (error: Exception) {
+                    com.ravlal.monkeypop.services.diagnostics.CrashReporter.recordNonFatal(
+                        "early_win_save_failed",
+                        error,
+                        mapOf("level" to number.toString())
+                    )
+                    LevelResultReceipt(saved = false)
+                }
             val finalReceipt = activity.userProfileRepository.recordLevelResult(
                 number, stars, score
             )
             if (!finalReceipt.saved) {
-                if (!exitRequested) android.app.AlertDialog.Builder(activity)
-                    .setTitle("Progress could not be saved")
-                    .setMessage("Retry saving this level?")
-                    .setCancelable(false)
-                    .setPositiveButton("Retry") { _, _ -> showWinDialog() }
-                    .setNegativeButton("Map") { _, _ -> (mGame as MyGame).quitToMap() }
-                    .show()
+                if (!exitRequested) mHudState.postOnMain { mHudState.showWinSaveFailed = true }
                 return@launch
             }
             val reward = maxOf(earlyReceipt.coinReward, finalReceipt.coinReward)
@@ -771,6 +808,28 @@ class GameController(
                 activity.adManager.showLevelInterstitial(showResult)
             } else showResult()
         }
+    }
+
+    fun onWinSaveRetry() {
+        if (exitRequested || !winStarted) return
+        mParent.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+        showWinDialog()
+    }
+
+    fun onWinSaveExit() {
+        if (exitRequested || !winStarted) return
+        exitRequested = true
+        val level = mGame.level as MyLevel
+        // Queue the win for background retry so leaving to the map never discards earned progress.
+        (mParent as MainActivity).userProfileRepository.enqueuePendingLevelResult(
+            level.mLevel,
+            level.mStar,
+            level.mScore
+        )
+        mParent.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+        mHudState.showWinSaveFailed = false
+        (mGame as? MyGame)?.stopOnce() ?: mGame.stop()
+        mOnExitToMap.run()
     }
 
     fun onWinNext() {
@@ -905,8 +964,22 @@ class GameController(
             return
         }
         val adManager = (mParent as MainActivity).adManager
-        adManager.requestAd(AdManager.Reward.MOVES)
-        showRewardedAd()
+        val activity = mParent as MainActivity
+        ConsentManager.retryConsentIfNeeded(activity) {
+            if (!activity.isFinishing && !activity.isDestroyed) {
+                activity.initializeAdsAfterConsent()
+                adManager.requestAd(AdManager.Reward.MOVES)
+                mParent.lifecycleScope.launch {
+                    kotlinx.coroutines.delay(1_000)
+                    if (adManager.hasRewardAd(AdManager.Reward.MOVES)) {
+                        showRewardedAd()
+                    } else {
+                        onErrorQuit()
+                    }
+                }
+            }
+        }
+        if (!ConsentManager.adsConsentGranted.value) onErrorQuit()
     }
 
     fun onErrorQuit() {

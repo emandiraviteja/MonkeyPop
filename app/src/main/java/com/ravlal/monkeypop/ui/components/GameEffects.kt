@@ -285,12 +285,20 @@ fun BounceGifButton(
                     ImageView(ctx).apply {
                         scaleType = ImageView.ScaleType.FIT_CENTER
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                        val source = ImageDecoder.createSource(ctx.resources, gifRes)
-                        val drawable = ImageDecoder.decodeDrawable(source)
-                        setImageDrawable(drawable)
-                        if (drawable is AnimatedImageDrawable) {
-                            drawable.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
-                            drawable.start()
+                        try {
+                            val source = ImageDecoder.createSource(ctx.resources, gifRes)
+                            val drawable = ImageDecoder.decodeDrawable(source)
+                            setImageDrawable(drawable)
+                            if (drawable is AnimatedImageDrawable) {
+                                drawable.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
+                                drawable.start()
+                            }
+                        } catch (error: Exception) {
+                            com.ravlal.monkeypop.services.diagnostics.CrashReporter.recordNonFatal(
+                                "gif_decode_failed",
+                                error,
+                                mapOf("res_id" to gifRes.toString(), "api" to Build.VERSION.SDK_INT.toString())
+                            )
                         }
                     }
                 },
@@ -305,8 +313,15 @@ fun BounceGifButton(
                 factory = { ctx ->
                     object : View(ctx) {
                         @Suppress("ResourceType")
-                        private val movie: Movie? = ctx.resources.openRawResource(gifRes).use {
-                            Movie.decodeStream(it)
+                        private val movie: Movie? = try {
+                            ctx.resources.openRawResource(gifRes).use { Movie.decodeStream(it) }
+                        } catch (error: Exception) {
+                            com.ravlal.monkeypop.services.diagnostics.CrashReporter.recordNonFatal(
+                                "gif_decode_failed",
+                                error,
+                                mapOf("res_id" to gifRes.toString(), "api" to Build.VERSION.SDK_INT.toString())
+                            )
+                            null
                         }
                         private var movieStart = 0L
 

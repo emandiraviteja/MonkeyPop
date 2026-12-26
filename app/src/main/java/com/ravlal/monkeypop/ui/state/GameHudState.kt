@@ -132,6 +132,7 @@ class GameHudState(
     var showAdExtraMove by mutableStateOf(false)
     var showExtraTime by mutableStateOf(false)
     var showError by mutableStateOf(false)
+    var showWinSaveFailed by mutableStateOf(false)
     var winDialog by mutableStateOf<WinDialogData?>(null)
     var showLoss by mutableStateOf(false)
     var lossBoardBlocked by mutableStateOf(false)

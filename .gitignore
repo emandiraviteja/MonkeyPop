@@ -13,3 +13,8 @@
 .externalNativeBuild
 .cxx
 local.properties
+# Signing keys & local release outputs
+*.jks
+*.keystore
+/app/release/
+.kotlin/

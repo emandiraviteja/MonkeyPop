@@ -140,4 +140,17 @@ class DailyLoginPolicyTest {
         )
         assertNull(DailyLoginPolicy.applyClaim(missedProfile, 1, multiplier = 2, isRecovery = true, nowMillis = (baseDay + 2) * dayMs, timeZone = utc))
     }
+
+    @Test
+    fun backwardClockRollbackClampsCountdownToMax25Hours() {
+        val futureProfile = UserProfileEntity(
+            dailyCycle = 1,
+            dailyStartDay = baseDay,
+            dailyClaimedMask = 1,
+            dailyLastSeenDay = baseDay + 5
+        )
+        // Device clock rolled back 5 days behind dailyLastSeenDay.
+        val status = DailyLoginPolicy.evaluate(futureProfile, baseDay * dayMs, utc)
+        assertTrue(status.millisUntilNextUnlock <= 25L * 3_600_000L)
+    }
 }

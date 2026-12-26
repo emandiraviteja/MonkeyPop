@@ -6,6 +6,8 @@ import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.drawable.Drawable
+import androidx.appcompat.content.res.AppCompatResources
 import com.ravlal.monkeypop.R
 import com.ravlal.monkeypop.game.bubble.Bubble
 import com.ravlal.monkeypop.game.bubble.BubbleColor
@@ -20,7 +22,16 @@ class KeyPieceBubble(game: Game, val gate: Boolean) : Bubble(game, BubbleColor.O
     fun checkpointActive(): Boolean = pieceActive
     fun restoreCheckpoint(active: Boolean) { pieceActive = active }
     val isActiveKey: Boolean get() = pieceActive && !gate && mBubbleColor == BubbleColor.OBSTACLE
-    private val icon = game.gameActivity.getDrawable(if (gate) R.drawable.key_lock_icon else R.drawable.key_icon)!!.mutate()
+    private val icon: Drawable? = AppCompatResources.getDrawable(
+        game.gameActivity,
+        if (gate) R.drawable.key_lock_icon else R.drawable.key_icon
+    )?.mutate()
+    private val fallbackIconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (gate) 0xFFF2D29B.toInt() else 0xFF7A3B00.toInt()
+        style = Paint.Style.STROKE
+        strokeWidth = 3f
+        strokeCap = Paint.Cap.ROUND
+    }
 
     private val bevelRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = LinearGradient(
@@ -77,8 +88,21 @@ class KeyPieceBubble(game: Game, val gate: Boolean) : Bubble(game, BubbleColor.O
         canvas.drawCircle(24f, 24f, innerR - 0.8f, innerShadow)
         canvas.drawOval(glossOval, glossPaint)
         val inset = if (gate) 8 else 6
-        icon.setBounds(inset, inset, 48 - inset, 48 - inset)
-        icon.draw(canvas)
+        val drawable = icon
+        if (drawable != null) {
+            drawable.setBounds(inset, inset, 48 - inset, 48 - inset)
+            drawable.draw(canvas)
+        } else if (gate) {
+            // Simple vector lock fallback if drawable resource cannot be loaded.
+            canvas.drawArc(17f, 12f, 31f, 26f, 180f, 180f, false, fallbackIconPaint)
+            canvas.drawRoundRect(14f, 20f, 34f, 35f, 3f, 3f, fallbackIconPaint)
+        } else {
+            // Simple vector key fallback if drawable resource cannot be loaded.
+            canvas.drawCircle(19f, 24f, 6f, fallbackIconPaint)
+            canvas.drawLine(25f, 24f, 36f, 24f, fallbackIconPaint)
+            canvas.drawLine(32f, 24f, 32f, 30f, fallbackIconPaint)
+            canvas.drawLine(36f, 24f, 36f, 29f, fallbackIconPaint)
+        }
         canvas.restoreToCount(save)
     }
 

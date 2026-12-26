@@ -32,6 +32,10 @@ data class UserProfileEntity(
     val livesMillisLeft: Long = 0L,
     val livesEndTime: Long = 0L,
     val wheelLastSpinTime: Long = 0L,
+    @ColumnInfo(defaultValue = "0")
+    val wheelAdSpinsUsed: Int = 0,
+    @ColumnInfo(defaultValue = "0")
+    val wheelAdSpinsDay: Long = 0L,
 
     // 30-day Daily Login calendar
     @ColumnInfo(defaultValue = "1")
@@ -72,7 +76,7 @@ data class UserProfileEntity(
 ) {
     companion object {
         const val SINGLETON_ID = 1
-        const val CURRENT_SCHEMA_VERSION = 9
+        const val CURRENT_SCHEMA_VERSION = 10
         const val DEFAULT_PLAYER_NAME = "Player"
         const val MAX_PLAYER_NAME_LENGTH = 8
         const val INITIAL_COINS = 50
@@ -89,6 +93,7 @@ data class UserProfileEntity(
 
         const val LIVES_RECHARGE_INTERVAL_MS = 20L * 60L * 1000L
         const val WHEEL_COOLDOWN_MS = 24L * 60L * 60L * 1000L
+        const val WHEEL_MAX_AD_SPINS_PER_DAY = 5
         const val WHEEL_REWARD_SEGMENT_DEGREES = 72
         const val AD_COIN_REWARD = 50
         const val AD_COIN_PRODUCT_PRICE = 0

@@ -1,75 +1,226 @@
 package com.ravlal.monkeypop.ui.components
 
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.util.Log
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.compose.foundation.layout.fillMaxWidth
-import com.ravlal.monkeypop.services.ads.AdManager
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.viewinterop.AndroidView
+import com.google.android.gms.ads.AdListener
 import com.google.android.gms.ads.AdLoader
 import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.nativead.AdChoicesView
 import com.google.android.gms.ads.nativead.MediaView
 import com.google.android.gms.ads.nativead.NativeAd
 import com.google.android.gms.ads.nativead.NativeAdView
+import android.os.Handler
+import android.os.Looper
 import com.ravlal.monkeypop.R
+import com.ravlal.monkeypop.services.ads.AdManager
+import com.ravlal.monkeypop.services.ads.AdRetryPolicy
+import com.ravlal.monkeypop.services.ads.ConsentManager
 import java.util.concurrent.atomic.AtomicBoolean
+
+private const val NATIVE_AD_TAG = "ShopNativeAd"
 
 @Composable
 fun ShopNativeAd(modifier: Modifier = Modifier) {
     if (!AdManager.ADS_ENABLED) return
     if (LocalInspectionMode.current) return
+    val canRequestAds by ConsentManager.adsConsentGranted.collectAsState()
+    if (!canRequestAds) return
     val active = remember { AtomicBoolean(true) }
     val currentAd = remember { arrayOfNulls<NativeAd>(1) }
-    AndroidView(modifier = modifier.fillMaxWidth(), factory = { context ->
-        val density = context.resources.displayMetrics.density
-        fun dp(value: Int) = (value * density).toInt()
-        NativeAdView(context).apply {
-            visibility = View.GONE
-            val content = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(8), dp(8), dp(8), dp(8))
-                setBackgroundColor(Color.rgb(255, 244, 214))
+    val retryHandler = remember { Handler(Looper.getMainLooper()) }
+    val pendingRetry = remember { arrayOfNulls<Runnable>(1) }
+
+    AndroidView(
+        modifier = modifier.fillMaxWidth(),
+        factory = { context ->
+            val density = context.resources.displayMetrics.density
+            fun dp(value: Int) = (value * density).toInt()
+
+            NativeAdView(context).apply {
+                visibility = View.GONE
+
+                val cardBg = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(12).toFloat()
+                    setColor(Color.rgb(255, 244, 214))
+                    setStroke(dp(1), Color.rgb(181, 102, 32))
+                }
+                val badgeBg = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(4).toFloat()
+                    setColor(Color.rgb(223, 148, 62))
+                }
+                val ctaBg = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(10).toFloat()
+                    setColor(Color.rgb(57, 173, 23))
+                }
+
+                val content = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(10), dp(10), dp(10), dp(10))
+                    background = cardBg
+                }
+
+                // Header row: "Ad" attribution badge on left, spacer, AdChoices anchored right
+                val badgeRow = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                val adBadge = TextView(context).apply {
+                    text = "Ad"
+                    textSize = 11f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.WHITE)
+                    background = badgeBg
+                    setPadding(dp(6), dp(2), dp(6), dp(2))
+                }
+                val advertiser = TextView(context).apply {
+                    textSize = 11f
+                    setTextColor(Color.rgb(110, 50, 9))
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setPadding(dp(6), 0, dp(6), 0)
+                }
+                val choices = AdChoicesView(context)
+                badgeRow.addView(adBadge)
+                badgeRow.addView(
+                    advertiser,
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                )
+                badgeRow.addView(choices)
+
+                // Title row: optional app icon + headline
+                val headerRow = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(6), 0, dp(6))
+                }
+                val icon = ImageView(context).apply {
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    visibility = View.GONE
+                }
+                val headline = TextView(context).apply {
+                    textSize = 14f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.rgb(62, 27, 6))
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                }
+                headerRow.addView(
+                    icon,
+                    LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(8) },
+                )
+                headerRow.addView(
+                    headline,
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                )
+
+                val media = MediaView(context)
+                val action = Button(context).apply {
+                    isAllCaps = false
+                    textSize = 13f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.WHITE)
+                    background = ctaBg
+                    minHeight = dp(38)
+                }
+
+                content.addView(badgeRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                content.addView(headerRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                content.addView(
+                    media,
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(120)).apply { bottomMargin = dp(8) },
+                )
+                content.addView(action, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(content)
+
+                adChoicesView = choices
+                advertiserView = advertiser
+                iconView = icon
+                headlineView = headline
+                mediaView = media
+                callToActionView = action
+
+                var retryAttempt = 0
+                lateinit var loader: AdLoader
+                loader = AdLoader.Builder(context, context.getString(R.string.ad_shop_native))
+                    .forNativeAd { ad ->
+                        if (!active.get()) {
+                            ad.destroy()
+                            return@forNativeAd
+                        }
+                        retryAttempt = 0
+                        pendingRetry[0]?.let(retryHandler::removeCallbacks)
+                        pendingRetry[0] = null
+                        currentAd[0]?.destroy()
+                        currentAd[0] = ad
+                        headline.text = ad.headline
+                        advertiser.text = ad.advertiser.orEmpty()
+                        advertiser.visibility = if (ad.advertiser.isNullOrBlank()) View.GONE else View.VISIBLE
+                        val iconDrawable = ad.icon?.drawable
+                        if (iconDrawable != null) {
+                            icon.setImageDrawable(iconDrawable)
+                            icon.visibility = View.VISIBLE
+                        } else {
+                            icon.visibility = View.GONE
+                        }
+                        media.mediaContent = ad.mediaContent
+                        action.text = ad.callToAction
+                        action.visibility = if (ad.callToAction.isNullOrBlank()) View.GONE else View.VISIBLE
+                        setNativeAd(ad)
+                        visibility = View.VISIBLE
+                    }
+                    .withAdListener(
+                        object : AdListener() {
+                            override fun onAdFailedToLoad(error: LoadAdError) {
+                                Log.w(NATIVE_AD_TAG, "Native ad failed: code=${error.code} msg=${error.message}")
+                                visibility = View.GONE
+                                if (!active.get()) return
+                                retryAttempt += 1
+                                val delayMs = AdRetryPolicy.nextDelayMs(retryAttempt) ?: return
+                                val runnable = Runnable {
+                                    pendingRetry[0] = null
+                                    if (active.get() && currentAd[0] == null) {
+                                        loader.loadAd(AdRequest.Builder().build())
+                                    }
+                                }
+                                pendingRetry[0]?.let(retryHandler::removeCallbacks)
+                                pendingRetry[0] = runnable
+                                retryHandler.postDelayed(runnable, delayMs)
+                            }
+                        },
+                    )
+                    .build()
+
+                loader.loadAd(AdRequest.Builder().build())
             }
-            val label = TextView(context).apply {
-                text = "Ad"; textSize = 12f; setTextColor(Color.BLACK)
-                minWidth = dp(18); minHeight = dp(18)
-            }
-            val headline = TextView(context).apply {
-                textSize = 15f; setTextColor(Color.BLACK); maxLines = 2
-            }
-            val media = MediaView(context)
-            val action = Button(context).apply { isAllCaps = false }
-            content.addView(label)
-            content.addView(headline)
-            content.addView(media, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(120)))
-            content.addView(action, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(content)
-            headlineView = headline
-            mediaView = media
-            callToActionView = action
-            AdLoader.Builder(context, context.getString(R.string.ad_shop_native))
-                .forNativeAd { ad ->
-                    if (!active.get()) { ad.destroy(); return@forNativeAd }
-                    currentAd[0]?.destroy()
-                    currentAd[0] = ad
-                    headline.text = ad.headline
-                    media.mediaContent = ad.mediaContent
-                    action.text = ad.callToAction
-                    action.visibility = if (ad.callToAction == null) View.GONE else View.VISIBLE
-                    setNativeAd(ad)
-                    visibility = View.VISIBLE
-                }.build().loadAd(AdRequest.Builder().build())
-        }
-    }, onRelease = {
-        active.set(false)
-        currentAd[0]?.destroy()
-        currentAd[0] = null
-    })
+        },
+        onRelease = {
+            active.set(false)
+            pendingRetry[0]?.let(retryHandler::removeCallbacks)
+            pendingRetry[0] = null
+            currentAd[0]?.destroy()
+            currentAd[0] = null
+        },
+    )
 }

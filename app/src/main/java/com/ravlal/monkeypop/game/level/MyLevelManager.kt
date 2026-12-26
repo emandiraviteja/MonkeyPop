@@ -68,7 +68,12 @@ class MyLevelManager(private val context: Context) : LevelManager() {
                 }
             }
         } catch (e: IOException) {
-            throw IllegalStateException("Could not load level $level", e)
+            com.ravlal.monkeypop.services.diagnostics.CrashReporter.recordNonFatal(
+                "level_index_io_error",
+                e,
+                mapOf("level" to level.toString(), "index_file" to INDEX_FILE)
+            )
+            throw IllegalStateException("Could not load level $level (level asset may be corrupted or truncated)", e)
         }
         validateLevel(myLevel)
         return myLevel
@@ -87,7 +92,15 @@ class MyLevelManager(private val context: Context) : LevelManager() {
     private fun validateLevel(level: MyLevel) {
         require(level.mLevelType != null) { "Level ${level.mLevel} has no supported level_type" }
         require(level.mTarget > 0) { "Level ${level.mLevel} has an invalid target" }
-        require(level.mAimPercent in setOf(10, 20, 40, 60, 100)) { "Level ${level.mLevel} has an invalid aim_percent" }
+        if (level.mAimPercent !in SUPPORTED_AIM_PERCENTS) {
+            val snapped = SUPPORTED_AIM_PERCENTS.minByOrNull { kotlin.math.abs(it - level.mAimPercent) } ?: 60
+            com.ravlal.monkeypop.services.diagnostics.CrashReporter.recordNonFatalMessage(
+                "level_aim_percent_snapped",
+                "Snapped unsupported aim_percent ${level.mAimPercent} -> $snapped",
+                mapOf("level" to level.mLevel.toString())
+            )
+            level.mAimPercent = snapped
+        }
         require(level.mTimeLimitSeconds >= 0) { "Level ${level.mLevel} has an invalid time_limit" }
         if (level.mLevelType == LevelType.TIMED) {
             require(level.mTimeLimitSeconds > 0) { "Timed level ${level.mLevel} has no time_limit" }
@@ -172,5 +185,6 @@ class MyLevelManager(private val context: Context) : LevelManager() {
         private const val BOARD_SYMBOLS = "0rybgpkxXoOBRYGPK+zZ"
         private const val NORMAL_BUBBLE_SYMBOLS = "rybgpk"
         private const val SPECIAL_LEVEL_SYMBOLS = "0rybgpkRYBGPKoOx"
+        private val SUPPORTED_AIM_PERCENTS = setOf(10, 20, 40, 60, 100)
     }
 }

@@ -52,19 +52,61 @@ class BubbleQueue(
         return if (mBubbleList.size >= 2) mBubbleList[1] else null
     }
 
-    // A displayed slot is never rewritten, including after a board color disappears.
-    fun refreshLauncher() = fillVisible()
-
-    fun switchBubble() {
+    /**
+     * Fills missing preview slots and replaces any displayed color that no longer exists
+     * on the board so the player is never stuck with an unplayable color.
+     */
+    fun refreshLauncher() {
+        val strategy = provider ?: return
+        val visibleCount = minOf(2, mBubbleList.size)
+        for (i in 0 until visibleCount) {
+            val current = mBubbleList[i] ?: continue
+            if (!strategy.hasBoardColor(current)) {
+                val adjacent = (0 until visibleCount)
+                    .firstOrNull { it != i }
+                    ?.let { mBubbleList[it] }
+                    ?.takeIf { strategy.hasBoardColor(it) }
+                val recent = lastPoppedColor?.takeIf { strategy.hasBoardColor(it) }
+                mBubbleList[i] = selectNextColor(strategy, (remaining - i).coerceAtLeast(1), adjacent, recent)
+            }
+        }
         fillVisible()
-        if (mBubbleList.size < 2) {
+    }
+
+    /**
+     * Replaces visible slots absent from [availableBoardColors] even for static queues
+     * (when [provider] is null). No-op if [availableBoardColors] is empty.
+     */
+    fun refreshLauncher(availableBoardColors: Set<BubbleColor>) {
+        if (provider != null) {
+            refreshLauncher()
             return
         }
-        // A swap must not put the just-fired color back in the launcher.
-        if (provider != null && mBubbleList[1] == lastPoppedColor) return
+        if (availableBoardColors.isEmpty()) return
+        val ordered = availableBoardColors.filter { it.ordinal in 0..5 }
+        if (ordered.isEmpty()) return
+        val visibleCount = minOf(2, mBubbleList.size)
+        for (i in 0 until visibleCount) {
+            val current = mBubbleList[i] ?: continue
+            if (current !in availableBoardColors) {
+                val adjacent = (0 until visibleCount).firstOrNull { it != i }?.let { mBubbleList[it] }
+                val replacement = ordered.firstOrNull { it != adjacent && it != lastPoppedColor }
+                    ?: ordered.firstOrNull { it != adjacent }
+                    ?: ordered.first()
+                mBubbleList[i] = replacement
+            }
+        }
+    }
+
+    fun switchBubble(): Boolean {
+        fillVisible()
+        if (mBubbleList.size < 2) {
+            return false
+        }
         val temp = mBubbleList[0]
         mBubbleList[0] = mBubbleList[1]
         mBubbleList[1] = temp
+        return true
     }
 
     fun hasBubble(): Boolean = if (provider == null) mBubbleList.isNotEmpty() else remaining > 0
@@ -76,23 +118,58 @@ class BubbleQueue(
         strategyState = requireNotNull(provider) { "Attempt recovery requires a runtime ball provider" }.checkpoint()
     )
 
-    fun restore(state: BubbleQueueCheckpoint) {
-        require(provider != null && state.colors.size <= 3 && state.remaining >= state.colors.size)
-        require(state.colors.all { it in 0..5 } && state.lastPoppedColor in -1..5)
-        provider.restore(state.strategyState)
+    fun tryRestore(state: BubbleQueueCheckpoint): Boolean {
+        val strategy = provider ?: return false
+        val entries = BubbleColor.entries
+        val valid = state.colors.size <= 3 &&
+            state.remaining >= state.colors.size &&
+            state.colors.all { it in 0..5 && it < entries.size } &&
+            state.lastPoppedColor in -1..5 &&
+            (state.lastPoppedColor < 0 || state.lastPoppedColor < entries.size)
+        if (!valid) return false
+        val restoredColors = state.colors.mapNotNull { entries.getOrNull(it) }
+        val restoredLast = state.lastPoppedColor.takeIf { it >= 0 }?.let { entries.getOrNull(it) }
+        if (restoredColors.size != state.colors.size || (state.lastPoppedColor >= 0 && restoredLast == null)) {
+            return false
+        }
+        if (!strategy.tryRestore(state.strategyState)) return false
         mBubbleList.clear()
-        state.colors.forEach { mBubbleList.add(BubbleColor.entries[it]) }
+        mBubbleList.addAll(restoredColors)
         remaining = state.remaining
-        lastPoppedColor = state.lastPoppedColor.takeIf { it >= 0 }?.let { BubbleColor.entries[it] }
+        lastPoppedColor = restoredLast
+        return true
+    }
+
+    fun restore(state: BubbleQueueCheckpoint) {
+        require(tryRestore(state)) { "Invalid BubbleQueue checkpoint state" }
     }
 
     private fun fillVisible(slots: Int = 2) {
         val strategy = provider ?: return
         while (mBubbleList.size < slots && mBubbleList.size < remaining) {
-            val previousQueued = mBubbleList.lastOrNull()
-            val avoid = (previousQueued ?: lastPoppedColor)?.let { setOf(it) } ?: emptySet()
-            mBubbleList.add(strategy.select(remaining - mBubbleList.size, avoid))
+            val adjacent = mBubbleList.lastOrNull()?.takeIf { strategy.hasBoardColor(it) }
+            val recent = lastPoppedColor?.takeIf { strategy.hasBoardColor(it) }
+            mBubbleList.add(selectNextColor(strategy, remaining - mBubbleList.size, adjacent, recent))
         }
+    }
+
+    private fun selectNextColor(
+        strategy: SmartBallProvider,
+        remainingForSlot: Int,
+        adjacent: BubbleColor?,
+        lastPopped: BubbleColor?
+    ): BubbleColor {
+        val avoid = buildSet {
+            adjacent?.let(::add)
+            lastPopped?.let(::add)
+        }
+        val picked = strategy.select(remainingForSlot, avoid)
+        // On 2-color boards, avoiding both adjacent and lastPopped blocks every color so
+        // select() drops all exclusions. Retry avoiding only adjacent to keep slots distinct.
+        if (adjacent != null && picked == adjacent && lastPopped != null && lastPopped != adjacent) {
+            return strategy.select(remainingForSlot, setOf(adjacent))
+        }
+        return picked
     }
 
     fun initExtraBubble(availableColors: List<BubbleColor> = emptyList()) {

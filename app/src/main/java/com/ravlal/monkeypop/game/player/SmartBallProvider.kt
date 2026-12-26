@@ -38,20 +38,54 @@ class SmartBallProvider(
         )
     }
 
-    fun restore(state: SmartBallProviderCheckpoint) {
-        require(state.recent.size <= 4 && state.recent.all { it in 0..5 })
-        require(state.lastSelected.size == 6 && state.selections >= 0 && state.shots >= 0 &&
-            state.successful in 0..state.shots && state.successStreak >= 0 && state.missStreak >= 0 &&
-            state.totalShotMillis >= 0 && state.nearMissColor in -1..5 && state.nearMissSelections >= 0)
-        require(state.randomState != 0L)
+    fun tryRestore(state: SmartBallProviderCheckpoint): Boolean {
+        val entries = BubbleColor.entries
+        val valid = state.recent.size <= 4 &&
+            state.recent.all { it in 0..5 && it < entries.size } &&
+            state.lastSelected.size == 6 &&
+            state.selections >= 0 &&
+            state.shots >= 0 &&
+            state.successful in 0..state.shots &&
+            state.successStreak >= 0 &&
+            state.missStreak >= 0 &&
+            state.totalShotMillis >= 0 &&
+            state.nearMissColor in -1..5 &&
+            (state.nearMissColor < 0 || state.nearMissColor < entries.size) &&
+            state.nearMissSelections >= 0 &&
+            state.randomState != 0L
+        if (!valid) return false
+
+        val restoredRecent = state.recent.mapNotNull { entries.getOrNull(it) }
+        val restoredNearMiss = state.nearMissColor.takeIf { it >= 0 }?.let { entries.getOrNull(it) }
+        if (restoredRecent.size != state.recent.size || (state.nearMissColor >= 0 && restoredNearMiss == null)) {
+            return false
+        }
+
         randomState = state.randomState
-        recent.clear(); state.recent.forEach { recent.addLast(BubbleColor.entries[it]) }
+        recent.clear()
+        restoredRecent.forEach(recent::addLast)
         state.lastSelected.copyInto(lastSelected)
-        selections = state.selections; shots = state.shots; successful = state.successful
-        successStreak = state.successStreak; missStreak = state.missStreak
-        totalShotMillis = state.totalShotMillis; initialOccupied = state.initialOccupied
-        nearMissColor = state.nearMissColor.takeIf { it >= 0 }?.let { BubbleColor.entries[it] }
+        selections = state.selections
+        shots = state.shots
+        successful = state.successful
+        successStreak = state.successStreak
+        missStreak = state.missStreak
+        totalShotMillis = state.totalShotMillis
+        initialOccupied = state.initialOccupied
+        nearMissColor = restoredNearMiss
         nearMissSelections = state.nearMissSelections
+        return true
+    }
+
+    fun restore(state: SmartBallProviderCheckpoint) {
+        require(tryRestore(state)) { "Invalid SmartBallProvider checkpoint state" }
+    }
+
+    /** Returns true if [color] is still present on the board (or if no colored bubbles remain). */
+    fun hasBoardColor(color: BubbleColor): Boolean {
+        val snapshot = board()
+        if (snapshot.counts.all { it == 0 }) return true
+        return color.ordinal in 0..5 && snapshot.counts[color.ordinal] > 0
     }
 
     fun select(remaining: Int, avoid: Set<BubbleColor> = emptySet()): BubbleColor {
@@ -63,7 +97,12 @@ class SmartBallProvider(
         // Preserve a usable supply when the board only has colors that must be avoided.
         if (avoidable.size < available.size) avoidable.forEach { weights[it.ordinal] = 0.0 }
         val total = weights.sum()
-        if (total <= 0.0) return fallback.firstOrNull() ?: BubbleColor.RED
+        if (total <= 0.0) {
+            val onBoard = (0..5).firstOrNull { snapshot.counts.getOrElse(it) { 0 } > 0 }
+                ?.let { BubbleColor.entries.getOrNull(it) }
+            return (onBoard ?: fallback.firstOrNull { it.ordinal in 0..5 } ?: BubbleColor.RED)
+                .also(::remember)
+        }
         var roll = nextDouble() * total
         for (i in 0..5) {
             roll -= weights[i]

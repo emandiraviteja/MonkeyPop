@@ -18,20 +18,31 @@ class SmartBallProviderTest {
         red + blue + green, 7
     )
 
-    @Test fun visibleBallsNeverChangeWhenBoardChanges() {
-        var live = board()
+    @Test fun unavailableVisibleBallsAreReplacedWithBoardColors() {
+        var live = board(red = 6, blue = 2, green = 0)
         val provider = SmartBallProvider(101, 42, colors) { live }
-        val queue = BubbleQueue("rrrrrrrr".toCharArray(), provider)
-        val loaded = queue.getBubble()
-        val preview = queue.getNextBubble()
-        live = board(red = 0)
+        val queue = BubbleQueue("r".repeat(20).toCharArray(), provider)
+        var guard = 0
+        while (queue.getBubble() != BubbleColor.RED && queue.getNextBubble() != BubbleColor.RED && guard++ < 15) {
+            queue.popBubble()
+            queue.refreshLauncher()
+        }
+        assertTrue(queue.getBubble() == BubbleColor.RED || queue.getNextBubble() == BubbleColor.RED)
+        live = board(red = 0, blue = 2, green = 1)
         queue.refreshLauncher()
-        assertEquals(loaded, queue.getBubble())
-        assertEquals(preview, queue.getNextBubble())
-        assertEquals(loaded, queue.popBubble())
-        assertEquals(preview, queue.getBubble())
-        queue.popBubble()
-        assertTrue(queue.getBubble() != BubbleColor.RED)
+        assertTrue(queue.getBubble() in listOf(BubbleColor.BLUE, BubbleColor.GREEN))
+        assertTrue(queue.getNextBubble() in listOf(BubbleColor.BLUE, BubbleColor.GREEN))
+    }
+
+    @Test fun lastRemainingBallIsReplacedWhenItsColorLeavesBoard() {
+        var live = board(red = 5, blue = 0, green = 0)
+        val provider = SmartBallProvider(102, 7, colors) { live }
+        val queue = BubbleQueue("r".toCharArray(), provider)
+        assertEquals(BubbleColor.RED, queue.getBubble())
+        // Board now only has BLUE and GREEN — the last ball must switch off RED.
+        live = board(red = 0, blue = 2, green = 1)
+        queue.refreshLauncher()
+        assertTrue(queue.getBubble() in listOf(BubbleColor.BLUE, BubbleColor.GREEN))
     }
 
     @Test fun seededRunsReproduceTheSameSequence() {
@@ -92,19 +103,17 @@ class SmartBallProviderTest {
         }
     }
 
-    @Test fun twoColorQueueAvoidsRepeatEvenWhenPlayerSwitches() {
+    @Test fun twoColorQueueAlwaysSwapsVisibleBalls() {
         val twoColorBoard = BoardSnapshot(
             intArrayOf(10, 10, 0, 0, 0, 0), intArrayOf(2, 2, 0, 0, 0, 0),
             intArrayOf(4, 4, 0, 0, 0, 0), intArrayOf(0, 0, 0, 0, 0, 0), 20, 5
         )
         val provider = SmartBallProvider(902, 19, colors) { twoColorBoard }
         val queue = BubbleQueue("r".repeat(120).toCharArray(), provider)
-        var previous: BubbleColor? = null
-        repeat(100) { turn ->
-            queue.switchBubble()
-            val fired = queue.popBubble() ?: error("Expected a queued bubble")
-            assertTrue("Repeated $fired on turn $turn", fired != previous)
-            previous = fired
+        repeat(100) {
+            val preview = queue.getNextBubble() ?: error("Expected a preview bubble")
+            assertTrue("Expected switch to succeed", queue.switchBubble())
+            assertEquals(preview, queue.popBubble())
             queue.refreshLauncher()
         }
     }
@@ -154,5 +163,29 @@ class SmartBallProviderTest {
         val after = provider.weights(board(), 12)[BubbleColor.RED.ordinal]
         assertTrue(after > before)
         assertTrue(provider.weights(board(), 12)[BubbleColor.BLUE.ordinal] > 0.0)
+    }
+
+    @Test fun tryRestoreRejectsOutOfBoundsColorIndicesWithoutMutatingState() {
+        val provider = SmartBallProvider(300, 7, colors) { board() }
+        val expectedNext = SmartBallProvider(300, 7, colors) { board() }.select(20)
+        val corruptNearMiss = provider.checkpoint().copy(nearMissColor = 99)
+        val corruptRecent = provider.checkpoint().copy(recent = listOf(42))
+        assertTrue(!provider.tryRestore(corruptNearMiss))
+        assertTrue(!provider.tryRestore(corruptRecent))
+        assertEquals(expectedNext, provider.select(20))
+    }
+
+    @Test fun selectPrefersBoardColorOverFallbackWhenConfigWeightsCollapse() {
+        val zeroConfig = com.ravlal.monkeypop.game.player.StrategyConfiguration(
+            matchWeight = 0.0,
+            accessWeight = 0.0,
+            objectiveWeight = 0.0,
+            repeatPenalty = 10.0,
+            starvationBoost = 0.0
+        )
+        // Only GREEN is present; fallback starts with RED.
+        val greenOnly = board(red = 0, blue = 0, green = 3)
+        val provider = SmartBallProvider(301, 11, listOf(BubbleColor.RED), zeroConfig) { greenOnly }
+        assertEquals(BubbleColor.GREEN, provider.select(10))
     }
 }

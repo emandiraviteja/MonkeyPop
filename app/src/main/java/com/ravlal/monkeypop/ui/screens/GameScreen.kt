@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -58,10 +59,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import com.ravlal.monkeypop.game.player.MonkeyShooter
+import com.ravlal.monkeypop.game.player.MonkeyShooterArtist
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
+import android.graphics.BitmapFactory
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -79,6 +86,7 @@ import com.ravlal.monkeypop.ui.state.ActiveBooster
 import com.ravlal.monkeypop.ui.state.GameHudState
 import com.ravlal.monkeypop.ui.compactCount
 import com.ravlal.monkeypop.ui.components.BounceImageButton
+import com.ravlal.monkeypop.ui.components.JungleBackButton
 import com.ravlal.monkeypop.ui.components.SampledImage
 import com.ravlal.monkeypop.ui.dialogs.ExtraMoveDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.ErrorDialogOverlay
@@ -88,6 +96,7 @@ import com.ravlal.monkeypop.ui.dialogs.QuitGameDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.StartDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.TutorialDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.WinDialogOverlay
+import com.ravlal.monkeypop.ui.dialogs.WinSaveFailedDialogOverlay
 import com.ravlal.monkeypop.ui.theme.BalooFontFamily
 import com.ravlal.monkeypop.ui.theme.Brown
 import com.ravlal.monkeypop.ui.theme.MonkeyPopTheme
@@ -97,6 +106,7 @@ import com.ravlal.ravlal_gameengine.GameView
 
 interface GameScreenActions {
     fun onGameViewReady(gameView: GameView)
+    fun onBackClick() = onPauseClick()
     fun onPauseClick()
     fun onResumeGame()
     fun onQuitGame()
@@ -118,6 +128,8 @@ interface GameScreenActions {
     fun onWinStarPop()
     fun onWinScoreStart()
     fun onWinNext()
+    fun onWinSaveRetry() {}
+    fun onWinSaveExit() {}
     fun onLossDialogShown()
     fun onLossDialogDismissed()
 }
@@ -153,10 +165,11 @@ fun GameScreen(
             state.showAdExtraMove -> actions.onExtraMoveQuit()
             state.showExtraTime -> actions.onExtraMoveQuit()
             state.showError -> actions.onErrorQuit()
+            state.showWinSaveFailed -> actions.onWinSaveRetry()
             state.showPause -> if (!state.requiresResumeTap) actions.onResumeGame()
             state.showLoss -> actions.onLossDialogDismissed()
             state.startDialog != null || state.winDialog != null -> Unit
-            else -> actions.onPauseClick()
+            else -> actions.onBackClick()
         }
     }
 
@@ -360,6 +373,7 @@ fun GameScreen(
                         bombCount = state.bombBubbleCount,
                         activeBooster = state.activeBooster,
                         boostersEnabled = state.boostersEnabled,
+                        onBackClick = actions::onBackClick,
                         onPauseClick = actions::onPauseClick,
                         onBoosterClick = actions::onBoosterClick,
                         modifier = Modifier
@@ -382,14 +396,16 @@ fun GameScreen(
         }
 
         }
-        Spacer(Modifier.height(12.dp))
         BannerAd(
-            R.string.ad_game_banner,
-            Modifier.windowInsetsPadding(
-                WindowInsets.navigationBars.union(
-                    WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
-                )
-            )
+            unit = R.string.ad_game_banner,
+            modifier = Modifier
+                .background(Color(0xFF263238))
+                .windowInsetsPadding(
+                    WindowInsets.navigationBars.union(
+                        WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+                    )
+                ),
+            reserveSpace = true,
         )
         }
 
@@ -444,6 +460,11 @@ fun GameScreen(
             visible = state.showError,
             onRetry = actions::onRetryAd,
             onDismiss = actions::onErrorQuit
+        )
+        WinSaveFailedDialogOverlay(
+            visible = state.showWinSaveFailed,
+            onRetry = actions::onWinSaveRetry,
+            onExitToMap = actions::onWinSaveExit
         )
         WinDialogOverlay(
             data = state.winDialog,
@@ -943,54 +964,75 @@ private fun GameBoosterBar(
     bombCount: Int,
     activeBooster: ActiveBooster,
     boostersEnabled: Boolean,
+    onBackClick: () -> Unit = {},
     onPauseClick: () -> Unit,
     onBoosterClick: (ActiveBooster) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val dimens = MonkeyPopTheme.dimens
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        BounceImageButton(
-            drawableRes = R.drawable.btn_setting,
-            contentDescription = "Pause",
-            onClick = onPauseClick,
-            modifier = Modifier.size(dimens.button.round)
-        )
-
+    BoxWithConstraints(modifier = modifier) {
+        val compact = maxWidth < 340.dp
+        val controlSize = if (compact) 48.dp else dimens.button.round
+        val controlGap = if (compact) 4.dp else dimens.spacing.sm
+        val boosterGap = if (compact) 4.dp else dimens.spacing.sm
+        val boosterScale = if (compact) 0.88f else 1f
         Row(
-            horizontalArrangement = Arrangement.spacedBy(dimens.spacing.sm),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            BoosterButton(
-                drawableRes = R.drawable.btn_color_bubble,
-                label = "Color booster",
-                count = colorCount,
-                isActive = activeBooster == ActiveBooster.COLOR_BUBBLE,
-                lockedByOther = activeBooster != ActiveBooster.NONE && activeBooster != ActiveBooster.COLOR_BUBBLE,
-                enabled = boostersEnabled,
-                onClick = { onBoosterClick(ActiveBooster.COLOR_BUBBLE) }
-            )
-            BoosterButton(
-                drawableRes = R.drawable.btn_fire_bubble,
-                label = "Fire booster",
-                count = fireCount,
-                isActive = activeBooster == ActiveBooster.FIRE_BUBBLE,
-                lockedByOther = activeBooster != ActiveBooster.NONE && activeBooster != ActiveBooster.FIRE_BUBBLE,
-                enabled = boostersEnabled,
-                onClick = { onBoosterClick(ActiveBooster.FIRE_BUBBLE) }
-            )
-            BoosterButton(
-                drawableRes = R.drawable.btn_bomb_bubble,
-                label = "Bomb booster",
-                count = bombCount,
-                isActive = activeBooster == ActiveBooster.BOMB_BUBBLE,
-                lockedByOther = activeBooster != ActiveBooster.NONE && activeBooster != ActiveBooster.BOMB_BUBBLE,
-                enabled = boostersEnabled,
-                onClick = { onBoosterClick(ActiveBooster.BOMB_BUBBLE) }
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(controlGap),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                JungleBackButton(
+                    onClick = onBackClick,
+                    size = controlSize,
+                    contentDescription = "Back to level map"
+                )
+                BounceImageButton(
+                    drawableRes = R.drawable.btn_setting,
+                    contentDescription = "Pause",
+                    onClick = onPauseClick,
+                    modifier = Modifier.size(controlSize)
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(boosterGap),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BoosterButton(
+                    drawableRes = R.drawable.btn_color_bubble,
+                    label = "Color booster",
+                    count = colorCount,
+                    isActive = activeBooster == ActiveBooster.COLOR_BUBBLE,
+                    lockedByOther = activeBooster != ActiveBooster.NONE && activeBooster != ActiveBooster.COLOR_BUBBLE,
+                    enabled = boostersEnabled,
+                    buttonSize = dimens.button.booster * boosterScale,
+                    onClick = { onBoosterClick(ActiveBooster.COLOR_BUBBLE) }
+                )
+                BoosterButton(
+                    drawableRes = R.drawable.btn_fire_bubble,
+                    label = "Fire booster",
+                    count = fireCount,
+                    isActive = activeBooster == ActiveBooster.FIRE_BUBBLE,
+                    lockedByOther = activeBooster != ActiveBooster.NONE && activeBooster != ActiveBooster.FIRE_BUBBLE,
+                    enabled = boostersEnabled,
+                    buttonSize = dimens.button.booster * boosterScale,
+                    onClick = { onBoosterClick(ActiveBooster.FIRE_BUBBLE) }
+                )
+                BoosterButton(
+                    drawableRes = R.drawable.btn_bomb_bubble,
+                    label = "Bomb booster",
+                    count = bombCount,
+                    isActive = activeBooster == ActiveBooster.BOMB_BUBBLE,
+                    lockedByOther = activeBooster != ActiveBooster.NONE && activeBooster != ActiveBooster.BOMB_BUBBLE,
+                    enabled = boostersEnabled,
+                    buttonSize = dimens.button.booster * boosterScale,
+                    onClick = { onBoosterClick(ActiveBooster.BOMB_BUBBLE) }
+                )
+            }
         }
     }
 }
@@ -1003,6 +1045,7 @@ private fun BoosterButton(
     isActive: Boolean,
     lockedByOther: Boolean,
     enabled: Boolean,
+    buttonSize: androidx.compose.ui.unit.Dp = MonkeyPopTheme.dimens.button.booster,
     onClick: () -> Unit
 ) {
     val dimens = MonkeyPopTheme.dimens
@@ -1013,7 +1056,7 @@ private fun BoosterButton(
 
     Box(
         modifier = Modifier
-            .size(dimens.button.booster)
+            .size(buttonSize)
             .alpha(if (lockedByOther) 0.5f else 1f)
     ) {
         if (isActive) {
@@ -1161,6 +1204,74 @@ private fun GameBoardPreviewOverlay(
                 }
             }
         }
+
+        // Shooter ring, loaded bubble, next bubble, and exact MonkeyShooter mascot preview
+        val pf = maxWidth / BubbleSystem.DESIGN_WIDTH
+        val ringSize = pf * 900f
+        val bubbleSize = pf * 300f
+        val ringCenterX = maxWidth / 2f
+        val ringCenterY = maxHeight * 0.80f
+        val loadedCenterY = ringCenterY - pf * 300f
+        val nextSize = bubbleSize * 0.8f
+        val nextCenterX = ringCenterX + pf * 300f
+
+        Image(
+            painter = painterResource(id = R.drawable.player_circle),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .offset(x = ringCenterX - ringSize / 2f, y = ringCenterY - ringSize / 2f)
+                .size(ringSize)
+        )
+
+        val context = LocalContext.current
+        val monkeyArtist = remember { MonkeyShooterArtist() }
+        val idleMonkey = remember(context) {
+            val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+            BitmapFactory.decodeResource(context.resources, R.drawable.monkey_sit, opts)
+        }
+        val actionMonkey = remember(context) {
+            val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+            BitmapFactory.decodeResource(context.resources, R.drawable.home_monkey_catch, opts)
+        }
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val canvasPf = size.width / BubbleSystem.DESIGN_WIDTH
+            val spriteSize = MonkeyShooter.computeSpriteSize(canvasPf, size.height)
+            val feetX = (size.width * 0.5f - spriteSize * MonkeyShooter.SIDE_OFFSET_FACTOR)
+                .coerceIn(spriteSize * 0.56f, (size.width - spriteSize * 0.56f).coerceAtLeast(spriteSize * 0.56f))
+            val feetY = size.height * 0.80f + spriteSize * MonkeyShooter.FEET_Y_OFFSET_FACTOR
+            drawIntoCanvas { canvas ->
+                monkeyArtist.draw(
+                    canvas = canvas.nativeCanvas,
+                    idleBitmap = idleMonkey,
+                    actionBitmap = actionMonkey,
+                    feetX = feetX,
+                    feetY = feetY,
+                    size = spriteSize,
+                    currentSide = -1f,
+                    mood = MonkeyShooter.Mood.IDLE,
+                    tSec = 0.25f,
+                )
+            }
+        }
+
+        Image(
+            painter = painterResource(id = R.drawable.bubble_red),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .offset(x = ringCenterX - bubbleSize / 2f, y = loadedCenterY - bubbleSize / 2f)
+                .size(bubbleSize)
+        )
+
+        Image(
+            painter = painterResource(id = R.drawable.bubble_yellow),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .offset(x = nextCenterX - nextSize / 2f, y = ringCenterY - nextSize / 2f)
+                .size(nextSize)
+        )
     }
 }
 
@@ -1389,3 +1500,110 @@ private fun BalanceHudSmallPreview() {
         }
     }
 }
+
+@Composable
+private fun MonkeyShooterStateTile(
+    label: String,
+    mood: MonkeyShooter.Mood,
+    isThrowing: Boolean = false,
+    throwP: Float = 0f,
+    swapP: Float = -1f,
+    aimTiltDeg: Float = 0f,
+    aimDirX: Float = 0f,
+    tSec: Float = 0.25f,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val artist = remember { MonkeyShooterArtist() }
+    val idleMonkey = remember(context) {
+        val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+        BitmapFactory.decodeResource(context.resources, R.drawable.monkey_sit, opts)
+    }
+    val actionMonkey = remember(context) {
+        val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+        BitmapFactory.decodeResource(context.resources, R.drawable.home_monkey_catch, opts)
+    }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF3E8C2E))
+            .border(1.5.dp, Color(0xFF235A18), RoundedCornerShape(14.dp))
+            .padding(6.dp),
+    ) {
+        Canvas(
+            modifier = Modifier
+                .size(80.dp)
+        ) {
+            val spriteSize = size.minDimension * 0.78f
+            drawIntoCanvas { canvas ->
+                artist.draw(
+                    canvas = canvas.nativeCanvas,
+                    idleBitmap = idleMonkey,
+                    actionBitmap = actionMonkey,
+                    feetX = size.width * 0.5f,
+                    feetY = size.height * 0.90f,
+                    size = spriteSize,
+                    currentSide = -1f,
+                    mood = mood,
+                    tSec = tSec,
+                    isThrowing = isThrowing,
+                    throwP = throwP,
+                    swapP = swapP,
+                    aimTiltDeg = aimTiltDeg,
+                    aimDirX = aimDirX,
+                )
+            }
+        }
+        Text(
+            text = label,
+            fontFamily = BalooFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp,
+            color = Color(0xFFFFF4D2),
+            maxLines = 1,
+        )
+    }
+}
+
+@Preview(name = "Monkey Shooter - All States", device = "spec:width=412dp,height=280dp,dpi=420")
+@Composable
+private fun MonkeyShooterStatesPreview() {
+    MonkeyPopTheme {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF265C1C))
+                .padding(12.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MonkeyShooterStateTile(label = "Idle", mood = MonkeyShooter.Mood.IDLE, tSec = 0.42f)
+                MonkeyShooterStateTile(
+                    label = "Aiming",
+                    mood = MonkeyShooter.Mood.AIMING,
+                    aimTiltDeg = 12f,
+                    aimDirX = 0.45f,
+                )
+                MonkeyShooterStateTile(
+                    label = "Throw",
+                    mood = MonkeyShooter.Mood.AIMING,
+                    isThrowing = true,
+                    throwP = 0.48f,
+                )
+                MonkeyShooterStateTile(
+                    label = "Swap",
+                    mood = MonkeyShooter.Mood.IDLE,
+                    swapP = 0.40f,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MonkeyShooterStateTile(label = "Cheer", mood = MonkeyShooter.Mood.CHEER, tSec = 0.34f)
+                MonkeyShooterStateTile(label = "Worried", mood = MonkeyShooter.Mood.WORRIED, tSec = 0.35f)
+                MonkeyShooterStateTile(label = "Sad", mood = MonkeyShooter.Mood.SAD, tSec = 0.35f)
+            }
+        }
+    }
+}
+

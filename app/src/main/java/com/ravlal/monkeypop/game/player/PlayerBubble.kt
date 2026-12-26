@@ -25,7 +25,8 @@ abstract class PlayerBubble protected constructor(
     protected val mDotSystem: DotSystem
     protected val mPlayerBubbleBg: PlayerBubbleBg
     protected val mStartX: Float get() = mBubbleSystem.launcherX
-    protected val mStartY: Float
+    protected val mStartY: Float get() = mGame.screenHeight * 4f / 5f - mPixelFactor * 300f
+    private var lastSyncedScreenHeight: Int = game.screenHeight
     private val mSpeed: Float
 
     protected open val hasFollowUp: Boolean get() = false
@@ -43,7 +44,6 @@ abstract class PlayerBubble protected constructor(
         setCollisionType(CollisionType.NONE)
         mDotSystem = createDotSystem()
         mPlayerBubbleBg = PlayerBubbleBg(game, R.drawable.bubble_bg)
-        mStartY = game.screenHeight * 4f / 5f - mPixelFactor * 300f
         mSpeed = mPixelFactor * 8000f / 1000f
         mLayer = Layer.BUBBLE_LAYER
     }
@@ -73,7 +73,9 @@ abstract class PlayerBubble protected constructor(
         checkShooting(mGame.touchController)
         checkSwitching()
         updatePosition(elapsedMillis)
-        if (!isFlying && mBubbleSystem.isMovingLauncher) {
+        val heightChanged = mGame.screenHeight != lastSyncedScreenHeight
+        if (!isFlying && (mBubbleSystem.isMovingLauncher || heightChanged)) {
+            lastSyncedScreenHeight = mGame.screenHeight
             mX = mStartX - mWidth / 2f
             mY = mStartY - mHeight / 2f
         }

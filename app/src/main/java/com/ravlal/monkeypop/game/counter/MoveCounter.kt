@@ -12,34 +12,29 @@ class MoveCounter(game: Game) : UIGameObject(game) {
 
     private val level: MyLevel = game.level as MyLevel
     private val hudState: GameHudState = (game as MyGame).hudState
-    private var moves: Int = 0
-
     override fun onStart() {
-        moves = level.mMove.coerceAtLeast(0)
+        level.mMove = level.mMove.coerceAtLeast(0)
         drawUI()
     }
 
     override fun onUpdate(elapsedMillis: Long) = Unit
 
     override fun onDrawUI() {
-        hudState.updateMoves(moves)
+        hudState.updateMoves(level.mMove)
     }
 
     override fun onGameEvent(gameEvents: GameEvent) {
         when (gameEvents as MyGameEvent) {
             MyGameEvent.BUBBLE_SHOT -> {
-                moves = (moves - 1).coerceAtLeast(0)
-                level.mMove = moves
+                level.mMove = (level.mMove - 1).coerceAtLeast(0)
                 drawUI()
             }
             MyGameEvent.ADD_EXTRA_MOVE -> {
-                moves += EXTRA_MOVES
-                level.mMove = moves
+                level.mMove = (level.mMove.toLong() + EXTRA_MOVES).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                 drawUI()
             }
             MyGameEvent.BUBBLE_RETURNED -> {
-                moves += 1
-                level.mMove = moves
+                level.mMove = (level.mMove.toLong() + 1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                 drawUI()
             }
             else -> Unit

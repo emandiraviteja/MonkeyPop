@@ -22,7 +22,11 @@ import java.util.zip.GZIPOutputStream
 import com.google.android.gms.tasks.Tasks
 import com.ravlal.monkeypop.data.local.UserProfileEntity
 import com.ravlal.monkeypop.data.repository.UserProfileRepository
+import com.ravlal.monkeypop.services.diagnostics.CrashReporter
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
 /**
@@ -38,6 +42,15 @@ internal class PlayGamesCloudSave(
     private var conflictReported = false
     private var cachedProfile: UserProfileEntity? = null
     private var cachedData: String? = null
+    private val reportedErrorKeys = ConcurrentHashMap.newKeySet<String>()
+    private val _syncState = MutableStateFlow(SyncState.IDLE)
+    val syncState = _syncState.asStateFlow()
+
+    private fun reportCloudError(key: String, error: Throwable) {
+        if (reportedErrorKeys.add(key)) {
+            CrashReporter.recordNonFatal("cloud_$key", error, mapOf("cloud_op" to key))
+        }
+    }
 
     private fun localPayload(profile: UserProfileEntity): String {
         if (cachedProfile === profile) cachedData?.let { return it }
@@ -50,18 +63,34 @@ internal class PlayGamesCloudSave(
     }
 
     suspend fun sync(): Result = syncMutex.withLock { withContext(Dispatchers.IO) {
-        if (!hasValidatedNetwork()) return@withContext Result.Offline
+        if (!hasValidatedNetwork()) {
+            _syncState.value = SyncState.OFFLINE
+            return@withContext Result.Offline
+        }
+        _syncState.value = SyncState.SYNCING
         try {
             val authenticated = await(PlayGames.getGamesSignInClient(activity).isAuthenticated)
-            if (!authenticated.isAuthenticated) return@withContext Result.NotSignedIn
+            if (!authenticated.isAuthenticated) {
+                _syncState.value = SyncState.NOT_SIGNED_IN
+                return@withContext Result.NotSignedIn
+            }
             val playerId = await(PlayGames.getPlayersClient(activity).currentPlayerId)
             val previousPlayer = preferences.getString("player", null)
-            if (previousPlayer != null && previousPlayer != playerId) return@withContext conflict()
+            if (previousPlayer != null && previousPlayer != playerId) {
+                _syncState.value = SyncState.CONFLICT
+                return@withContext conflict()
+            }
 
             val client = PlayGames.getSnapshotsClient(activity)
             val opened = await(client.open(SAVE_NAME, true))
-            if (opened.isConflict) return@withContext conflict()
-            val snapshot = opened.data ?: return@withContext Result.Unavailable
+            if (opened.isConflict) {
+                _syncState.value = SyncState.CONFLICT
+                return@withContext conflict()
+            }
+            val snapshot = opened.data ?: run {
+                _syncState.value = SyncState.UNAVAILABLE
+                return@withContext Result.Unavailable
+            }
             var closed = false
             try {
                 val bytes = readPayload(snapshot, client)
@@ -82,22 +111,34 @@ internal class PlayGamesCloudSave(
                     remoteFingerprint = remoteFingerprint,
                     lastSyncedFingerprint = previousData
                 )) {
-                    CloudSavePolicy.Decision.ASK_TO_RESTORE -> return@withContext Result.RestoreAvailable
+                    CloudSavePolicy.Decision.ASK_TO_RESTORE -> {
+                        _syncState.value = SyncState.RESTORE_AVAILABLE
+                        return@withContext Result.RestoreAvailable
+                    }
                     CloudSavePolicy.Decision.RESTORE_REMOTE -> {
-                        val profile = remoteProfile ?: return@withContext conflict()
-                        if (!repository.restoreCloudProfileDurably(local, profile)) return@withContext conflict()
+                        val profile = remoteProfile ?: run {
+                            _syncState.value = SyncState.CONFLICT
+                            return@withContext conflict()
+                        }
+                        if (!repository.restoreCloudProfileDurably(local, profile)) {
+                            _syncState.value = SyncState.CONFLICT
+                            return@withContext conflict()
+                        }
                         repository.clearActiveGameCheckpoint()
                         preferences.edit().putString("player", playerId)
                             .putString("last_cloud_fingerprint", remoteFingerprint).commit()
+                        _syncState.value = SyncState.SYNCED
                         return@withContext Result.Restored
                     }
                     CloudSavePolicy.Decision.CONFLICT -> {
                         // Both devices may have spent coins. Don't guess which balance is correct.
+                        _syncState.value = SyncState.CONFLICT
                         return@withContext conflict()
                     }
                     CloudSavePolicy.Decision.SYNCHRONIZED -> {
                         preferences.edit().putString("player", playerId)
                             .putString("last_cloud_fingerprint", remoteFingerprint).commit()
+                        _syncState.value = SyncState.SYNCED
                         return@withContext Result.Synced
                     }
                     CloudSavePolicy.Decision.UPLOAD_LOCAL -> Unit
@@ -105,24 +146,32 @@ internal class PlayGamesCloudSave(
 
                 // A sign-in switch while the snapshot was open must not copy profiles across accounts.
                 if (await(PlayGames.getPlayersClient(activity).currentPlayerId) != playerId) {
+                    _syncState.value = SyncState.CONFLICT
                     return@withContext conflict()
                 }
                 if (!writePayload(snapshot, client, localData)) {
+                    _syncState.value = SyncState.UNAVAILABLE
                     return@withContext Result.Unavailable
                 }
                 await(client.commitAndClose(snapshot, SnapshotMetadataChange.EMPTY_CHANGE))
                 closed = true
                 preferences.edit().putString("player", playerId)
                     .putString("last_cloud_fingerprint", localFingerprint).commit()
+                _syncState.value = SyncState.SYNCED
                 Result.Synced
             } finally {
                 if (!closed) {
                     try { await(client.discardAndClose(snapshot)) }
-                    catch (error: Exception) { Log.w(TAG, "Could not close cloud snapshot", error) }
+                    catch (error: Exception) {
+                        Log.w(TAG, "Could not close cloud snapshot", error)
+                        reportCloudError("sync_discard_failed", error)
+                    }
                 }
             }
         } catch (error: Exception) {
             Log.w(TAG, "Cloud sync unavailable", error)
+            reportCloudError("sync_failed", error)
+            _syncState.value = SyncState.UNAVAILABLE
             Result.Unavailable
         }
     }
@@ -169,11 +218,15 @@ internal class PlayGamesCloudSave(
                 } finally {
                     if (!closed) {
                         try { await(client.discardAndClose(snapshot)) }
-                        catch (error: Exception) { Log.w(TAG, "Could not close reset snapshot", error) }
+                        catch (error: Exception) {
+                            Log.w(TAG, "Could not close reset snapshot", error)
+                            reportCloudError("reset_discard_failed", error)
+                        }
                     }
                 }
             } catch (error: Exception) {
                 Log.w(TAG, "Test reset unavailable", error)
+                reportCloudError("reset_failed", error)
                 Result.Unavailable
             }
         }
@@ -203,6 +256,7 @@ internal class PlayGamesCloudSave(
                 }
             } catch (error: Exception) {
                 Log.w(TAG, "Unable to inspect cloud profile", error)
+                reportCloudError("read_profile_failed", error)
                 null
             }
         }
@@ -245,6 +299,7 @@ internal class PlayGamesCloudSave(
                 }
             } catch (error: Exception) {
                 Log.w(TAG, "Unable to restore selected cloud profile", error)
+                reportCloudError("restore_chosen_failed", error)
                 Result.Unavailable
             }
         }
@@ -344,6 +399,7 @@ internal class PlayGamesCloudSave(
             p.fireballs == UserProfileEntity.STARTING_FIREBALLS &&
             p.bombs == UserProfileEntity.STARTING_BOMBS && p.completedLevels == 0 && p.levelStarsJson == "{}" &&
             p.highScoresJson == "{}" && p.seenTutorialsJson == "[]" && p.wheelLastSpinTime == 0L &&
+            p.wheelAdSpinsUsed == 0 && p.wheelAdSpinsDay == 0L &&
             p.dailyClaimedMask == 0 && p.dailyStartDay == 0L
 
     private fun conflict(): Result {
@@ -353,12 +409,15 @@ internal class PlayGamesCloudSave(
     }
 
     enum class Result { Synced, Restored, RestoreAvailable, Offline, NotSignedIn, Conflict, Unavailable }
+    enum class SyncState { IDLE, SYNCING, SYNCED, OFFLINE, NOT_SIGNED_IN, CONFLICT, RESTORE_AVAILABLE, UNAVAILABLE }
 
     companion object {
         private val syncMutex = Mutex()
         private const val TAG = "PlayGamesCloudSave"
         private const val SAVE_NAME = "monkeypop_profile_v1"
-        private const val MAX_SAVE_BYTES = 256 * 1024 * 1024
+        // Bound JSON parsing and gzip expansion on mobile devices. Packed progress for
+        // the supported level range stays below this limit; larger payloads are rejected.
+        private const val MAX_SAVE_BYTES = 16 * 1024 * 1024
         private const val CHUNK_BYTES = 1024 * 1024
         private const val MAX_CHUNKS = 128
     }

@@ -33,6 +33,7 @@ class BubbleSystem(private val mGame: Game) {
     private var mTotalRow: Int
     private var mRoot: Int = 0
     private var rotateAfterPop = false
+    private var hexRotationPausedLogged = false
     private val levelType = (mGame.level as MyLevel).mLevelType
     private val launcherMotion = com.ravlal.monkeypop.game.player.LauncherMotion(mGame.screenWidth.toFloat())
     val isMovingLauncher: Boolean get() = levelType?.hasMovingLauncher == true
@@ -694,14 +695,23 @@ class BubbleSystem(private val mGame: Game) {
                     cell.mEdges.all { it != null && it.mBubbleColor != BubbleColor.BLANK }
             }
             if (center != null) {
-                val ring = listOf(0, 1, 3, 5, 4, 2).map { center.mEdges[it]!! }
-                val colors = ring.map { it.mBubbleColor }
-                val positions = ring.map { it.mX to it.mY }
-                ring.forEachIndexed { index, cell ->
-                    cell.setBubbleColor(colors[(index + 5) % 6])
-                    val from = positions[(index + 5) % 6]
-                    cell.animateRingMove(from.first, from.second)
+                val ring = listOf(0, 1, 3, 5, 4, 2).mapNotNull { center.mEdges.getOrNull(it) }
+                if (ring.size == 6) {
+                    hexRotationPausedLogged = false
+                    val colors = ring.map { it.mBubbleColor }
+                    val positions = ring.map { it.mX to it.mY }
+                    ring.forEachIndexed { index, cell ->
+                        cell.setBubbleColor(colors[(index + 5) % 6])
+                        val from = positions[(index + 5) % 6]
+                        cell.animateRingMove(from.first, from.second)
+                    }
                 }
+            } else if (!hexRotationPausedLogged) {
+                hexRotationPausedLogged = true
+                android.util.Log.d(
+                    "BubbleSystem",
+                    "SHIFTING_HEX rotation paused on sparse board (no full 7-cell ring remaining)"
+                )
             }
         }
         rotateAfterPop = false

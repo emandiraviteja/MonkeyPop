@@ -57,6 +57,7 @@ import com.ravlal.monkeypop.ui.components.SampledImage
 import com.ravlal.monkeypop.ui.components.rememberIsNight
 import com.ravlal.monkeypop.ui.components.popInEntrance
 import com.ravlal.monkeypop.ui.dialogs.ExitDialogOverlay
+import com.ravlal.monkeypop.ui.dialogs.PrivacyConsentDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.ProfileNameDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.SettingDialogOverlay
 import com.ravlal.monkeypop.ui.theme.BalooFontFamily
@@ -96,6 +97,7 @@ fun MenuScreen(
     onBackTriggerReady: ((() -> Unit) -> Unit)? = null
 ) {
     var showSettings by remember { mutableStateOf(false) }
+    var showPrivacyConsent by remember { mutableStateOf(false) }
     var showExit by remember { mutableStateOf(false) }
     var profileNameSet by remember { mutableStateOf(actions.hasProfileName()) }
 
@@ -109,6 +111,9 @@ fun MenuScreen(
     val openExitDialog: () -> Unit = {
         if (!profileNameSet) {
             Unit
+        } else if (showPrivacyConsent) {
+            showPrivacyConsent = false
+            actions.onDialogDismiss()
         } else if (showSettings) {
             showSettings = false
             actions.onDialogDismiss()
@@ -126,20 +131,20 @@ fun MenuScreen(
         if (!profileNameSet) actions.onDialogShow()
     }
 
-    BackHandler(enabled = profileNameSet && !showSettings && !showExit) {
+    BackHandler(enabled = profileNameSet && !showSettings && !showPrivacyConsent && !showExit) {
         openExitDialog()
     }
 
     MenuScreenContent(
         versionName = versionName,
         onStartClick = {
-            if (profileNameSet && !showSettings && !showExit) {
+            if (profileNameSet && !showSettings && !showPrivacyConsent && !showExit) {
                 actions.onPlayButtonClick()
                 actions.onNavigateToMap()
             }
         },
         onSettingsClick = {
-            if (!showExit) {
+            if (!showExit && !showPrivacyConsent) {
                 actions.onPlayButtonClick()
                 musicEnabled = actions.getMusicEnabled()
                 soundEnabled = actions.getSoundEnabled()
@@ -148,6 +153,13 @@ fun MenuScreen(
                 colorAssistEnabled = actions.getColorAssistEnabled()
                 hintEnabled = actions.getHintEnabled()
                 showSettings = true
+                actions.onDialogShow()
+            }
+        },
+        onPrivacyClick = {
+            if (!showExit && !showSettings) {
+                actions.onPlayButtonClick()
+                showPrivacyConsent = true
                 actions.onDialogShow()
             }
         }
@@ -183,6 +195,15 @@ fun MenuScreen(
         }
     )
 
+    PrivacyConsentDialogOverlay(
+        visible = showPrivacyConsent,
+        onDismiss = {
+            actions.onPlayButtonClick()
+            showPrivacyConsent = false
+            actions.onDialogDismiss()
+        }
+    )
+
     ExitDialogOverlay(
         visible = showExit,
         onConfirmExit = {
@@ -213,7 +234,8 @@ fun MenuScreen(
 internal fun MenuScreenContent(
     versionName: String,
     onStartClick: () -> Unit,
-    onSettingsClick: () -> Unit
+    onSettingsClick: () -> Unit,
+    onPrivacyClick: () -> Unit = {}
 ) {
     val dimens = MonkeyPopTheme.dimens
     val infinite = rememberInfiniteTransition(label = "menuAmbient")
@@ -437,6 +459,18 @@ internal fun MenuScreenContent(
                 onClick = onSettingsClick,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
+                    .padding(dimens.spacing.sm)
+                    .size(dimens.button.round)
+                    .popInEntrance(delayIndex = 3, initialDelayMs = 200L)
+            )
+
+            // Privacy & Consent button bottom-right
+            BounceImageButton(
+                drawableRes = R.drawable.btn_policy,
+                contentDescription = "Privacy & Consent",
+                onClick = onPrivacyClick,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
                     .padding(dimens.spacing.sm)
                     .size(dimens.button.round)
                     .popInEntrance(delayIndex = 3, initialDelayMs = 200L)

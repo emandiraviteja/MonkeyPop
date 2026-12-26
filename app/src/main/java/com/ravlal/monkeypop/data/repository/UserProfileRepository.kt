@@ -28,7 +28,14 @@ import com.ravlal.monkeypop.data.local.UserProfileEntity
 import com.ravlal.monkeypop.data.security.SecureKeyStoreManager
 import com.ravlal.monkeypop.data.local.EconomyTransaction
 import com.ravlal.monkeypop.data.local.STATUS_PENDING
+import com.ravlal.monkeypop.services.diagnostics.CrashReporter
+import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 data class LevelResultReceipt(
     val saved: Boolean,
@@ -52,6 +59,7 @@ class UserProfileRepository private constructor(context: Context) {
         Thread(runnable, "MonkeyPop-SecureDB")
     }
     private val lock = Any()
+    private val checkpointWriteGate = CheckpointWriteGate()
     private val economyWorkScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var db: MonkeyPopDatabase
     private lateinit var dao: UserProfileDao
@@ -67,11 +75,127 @@ class UserProfileRepository private constructor(context: Context) {
     var recoveredFromDatabaseFailure: Boolean = false
         private set
 
+    @Volatile
+    var storageUnavailable: Boolean = false
+        private set
+
+    private val _lastWriteFailed = MutableStateFlow(false)
+    val lastWriteFailed: StateFlow<Boolean> = _lastWriteFailed.asStateFlow()
+
+    private val reportedErrorTags = ConcurrentHashMap.newKeySet<String>()
+    private val pendingProfileRetry = AtomicReference<UserProfileEntity?>(null)
+    private val pendingEconomyRetries = ConcurrentLinkedQueue<Pair<UserProfileEntity, EconomyTransaction>>()
+    private val pendingLevelResults = ConcurrentLinkedQueue<PendingLevelResult>()
+
+    private data class PendingLevelResult(val level: Int, val stars: Int, val score: Int)
+
+    private fun reportStorageError(tag: String, error: Throwable) {
+        if (reportedErrorTags.add(tag)) {
+            CrashReporter.recordNonFatal(tag, error)
+        }
+    }
+
+    private fun reportStorageMessage(tag: String, message: String) {
+        if (reportedErrorTags.add(tag)) {
+            CrashReporter.recordNonFatalMessage(tag, message)
+        }
+    }
+
+    private fun isStorageReady(): Boolean = ::db.isInitialized && ::dao.isInitialized
+
+    private suspend fun <T> runOnDbExecutor(block: () -> T): T = suspendCancellableCoroutine { cont ->
+        val future = try {
+            ioExecutor.submit {
+                if (cont.isCancelled) return@submit
+                try {
+                    val result = block()
+                    if (cont.isActive) cont.resume(result)
+                } catch (error: Throwable) {
+                    if (cont.isActive) cont.resumeWithException(error)
+                }
+            }
+        } catch (error: Throwable) {
+            if (cont.isActive) cont.resumeWithException(error)
+            return@suspendCancellableCoroutine
+        }
+        cont.invokeOnCancellation { future.cancel(false) }
+    }
+
+    /** Queues a failed level win for background retry so leaving to the map never drops progress. */
+    fun enqueuePendingLevelResult(level: Int, stars: Int, score: Int) {
+        if (level !in 1..UserProfileEntity.TOTAL_LEVELS) return
+        pendingLevelResults.offer(PendingLevelResult(level, stars, score))
+        retryPendingWritesAsync()
+    }
+
+    private fun retryPendingWritesAsync() {
+        if (!isStorageReady()) return
+        val hasWork = pendingProfileRetry.get() != null ||
+            pendingEconomyRetries.isNotEmpty() ||
+            pendingLevelResults.isNotEmpty()
+        if (!hasWork) return
+        ioExecutor.execute { drainPendingRetriesOnExecutor() }
+    }
+
+    private fun drainPendingRetriesOnExecutor() {
+        if (!isStorageReady()) return
+        try {
+            pendingProfileRetry.getAndSet(null)?.let { retryProfile ->
+                try {
+                    dao.upsertProfile(
+                        retryProfile.copy(integrityHash = SecureKeyStoreManager.computeIntegrityHash(retryProfile))
+                    )
+                    _lastWriteFailed.value = false
+                } catch (error: Exception) {
+                    pendingProfileRetry.compareAndSet(null, retryProfile)
+                    _lastWriteFailed.value = true
+                    reportStorageError("profile_retry_failed", error)
+                }
+            }
+            var econAttempt = 0
+            val econLimit = pendingEconomyRetries.size
+            while (econAttempt < econLimit) {
+                val item = pendingEconomyRetries.poll() ?: break
+                econAttempt++
+                try {
+                    EconomyTransactionRoomWriter(db).apply(item.first, item.second)
+                } catch (error: Exception) {
+                    pendingEconomyRetries.offer(item)
+                    _lastWriteFailed.value = true
+                    reportStorageError("economy_retry_failed", error)
+                    break
+                }
+            }
+            var lvlAttempt = 0
+            val lvlLimit = pendingLevelResults.size
+            while (lvlAttempt < lvlLimit) {
+                val pending = pendingLevelResults.poll() ?: break
+                lvlAttempt++
+                try {
+                    val current = synchronized(lock) { snapshot }
+                    val update = LevelResultRoomWriter(db, dao).record(
+                        current, pending.level, pending.stars, pending.score
+                    )
+                    val signed = dao.getProfile() ?: update.profile
+                    synchronized(lock) { _profileFlow.value = signed }
+                } catch (error: Exception) {
+                    pendingLevelResults.offer(pending)
+                    _lastWriteFailed.value = true
+                    reportStorageError("level_result_retry_failed", error)
+                    break
+                }
+            }
+        } catch (error: Exception) {
+            reportStorageError("drain_pending_retries_failed", error)
+        }
+    }
+
     val snapshot: UserProfileEntity
         get() = _profileFlow.value
 
     /** Enqueue on the repository-owned worker so Activity recreation cannot cancel the write. */
     fun recordOfflineAttemptStarted() {
+        if (!isStorageReady()) return
         ioExecutor.submit {
             try { db.offlineAnalyticsDao().incrementStarted() }
             catch (error: Exception) { Log.e(TAG, "Unable to save local attempt counter", error) }
@@ -85,6 +209,7 @@ class UserProfileRepository private constructor(context: Context) {
         successfulShots: Long,
         bubblesPopped: Long
     ) {
+        if (!isStorageReady()) return
         val safeShots = shots.coerceAtLeast(0)
         ioExecutor.submit {
             try {
@@ -102,32 +227,56 @@ class UserProfileRepository private constructor(context: Context) {
     }
 
     suspend fun getOfflineAnalytics(): OfflineAnalytics? = withContext(Dispatchers.IO) {
-        ioExecutor.submit<OfflineAnalytics?> { db.offlineAnalyticsDao().get() }.get()
+        if (!isStorageReady()) return@withContext null
+        runCatching { runOnDbExecutor { db.offlineAnalyticsDao().get() } }
+            .onFailure { Log.e(TAG, "Unable to read offline analytics", it) }
+            .getOrNull()
     }
 
-    suspend fun saveActiveGameCheckpoint(level: Int, payload: String): Boolean = withContext(Dispatchers.IO) {
-        if (level !in 1..UserProfileEntity.TOTAL_LEVELS || payload.isBlank() || payload.length > 256_000) {
-            return@withContext false
+    fun invalidateActiveGameCheckpoint(): Long = checkpointWriteGate.invalidate()
+
+    /** Invalidate stale writers and enqueue the clear before another attempt can read the row. */
+    fun invalidateAndQueueCheckpointClear(): Long = checkpointWriteGate.invalidateAndRun {
+        if (!isStorageReady()) return@invalidateAndRun
+        ioExecutor.execute {
+            try { db.activeGameCheckpointDao().clear() }
+            catch (error: Exception) { Log.e(TAG, "Unable to clear active-game checkpoint", error) }
         }
-        try {
-            ioExecutor.submit {
-                db.activeGameCheckpointDao().put(
-                    ActiveGameCheckpoint(level = level, formatVersion = ActiveGameCheckpoint.CURRENT_FORMAT,
-                        payload = payload, savedAtMillis = System.currentTimeMillis())
-                )
-            }.get()
-            true
+    }
+
+    suspend fun saveActiveGameCheckpoint(level: Int, payload: String, token: Long): Boolean {
+        if (!isStorageReady()) return false
+        if (level !in 1..UserProfileEntity.TOTAL_LEVELS || payload.isBlank() || payload.length > 256_000) {
+            return false
+        }
+        return try {
+            runOnDbExecutor {
+                checkpointWriteGate.runIfCurrent(token) {
+                    db.activeGameCheckpointDao().put(
+                        ActiveGameCheckpoint(
+                            level = level,
+                            formatVersion = ActiveGameCheckpoint.CURRENT_FORMAT,
+                            payload = payload,
+                            savedAtMillis = System.currentTimeMillis()
+                        )
+                    )
+                }
+            }
         } catch (error: Exception) {
             Log.e(TAG, "Unable to persist active-game checkpoint", error)
             false
         }
     }
 
-    suspend fun getActiveGameCheckpoint(): ActiveGameCheckpoint? = withContext(Dispatchers.IO) {
-        try {
-            ioExecutor.submit<ActiveGameCheckpoint?> { db.activeGameCheckpointDao().get() }.get()
-                ?.takeIf { it.formatVersion == ActiveGameCheckpoint.CURRENT_FORMAT &&
-                    it.level in 1..UserProfileEntity.TOTAL_LEVELS && it.payload.length <= 256_000 }
+    suspend fun getActiveGameCheckpoint(): ActiveGameCheckpoint? {
+        if (!isStorageReady()) return null
+        return try {
+            runOnDbExecutor { db.activeGameCheckpointDao().get() }
+                ?.takeIf {
+                    it.formatVersion == ActiveGameCheckpoint.CURRENT_FORMAT &&
+                        it.level in 1..UserProfileEntity.TOTAL_LEVELS &&
+                        it.payload.length <= 256_000
+                }
         } catch (error: Exception) {
             Log.e(TAG, "Unable to read active-game checkpoint", error)
             null
@@ -135,8 +284,7 @@ class UserProfileRepository private constructor(context: Context) {
     }
 
     suspend fun clearActiveGameCheckpoint() = withContext(Dispatchers.IO) {
-        runCatching { ioExecutor.submit { db.activeGameCheckpointDao().clear() }.get() }
-            .onFailure { Log.e(TAG, "Unable to clear active-game checkpoint", it) }
+        if (isStorageReady()) invalidateAndQueueCheckpointClear()
     }
 
     val currentLevel: Int
@@ -160,6 +308,7 @@ class UserProfileRepository private constructor(context: Context) {
             loaded.get()
         } catch (e: Exception) {
             Log.e(TAG, "Failed to open encrypted database; recovering with a default profile", e)
+            reportStorageError("db_open_failed", e)
             recoveredFromDatabaseFailure = true
             val profile = UserProfileEntity()
             val fallback = profile.copy(
@@ -171,7 +320,9 @@ class UserProfileRepository private constructor(context: Context) {
                 dao = db.userProfileDao()
                 ioExecutor.submit { dao.upsertProfile(fallback) }.get()
             } catch (persistError: Exception) {
+                storageUnavailable = true
                 Log.e(TAG, "Failed to recreate encrypted profile storage", persistError)
+                reportStorageError("db_recreate_failed", persistError)
             }
             fallback
         }
@@ -181,13 +332,31 @@ class UserProfileRepository private constructor(context: Context) {
     private fun loadOrMigrateProfile(): UserProfileEntity {
         val existing = dao.getProfile()
         if (existing != null) {
-            val integrityValid = SecureKeyStoreManager.verifyIntegrityHash(existing)
-            if (!integrityValid) {
-                wasTampered = true
-                Log.w(TAG, "UserProfile integrity hash mismatch detected!")
+            val integrityStatus = SecureKeyStoreManager.checkIntegrity(existing)
+            when (integrityStatus) {
+                SecureKeyStoreManager.IntegrityStatus.MISMATCH -> {
+                    wasTampered = true
+                    Log.w(TAG, "UserProfile integrity hash mismatch detected!")
+                    reportStorageMessage("profile_integrity_mismatch", "UserProfile HMAC mismatch detected")
+                }
+                SecureKeyStoreManager.IntegrityStatus.KEYSTORE_UNAVAILABLE -> {
+                    Log.w(TAG, "Android Keystore unavailable during integrity check; skipping tamper flag")
+                    reportStorageMessage("keystore_integrity_unavailable", "Keystore HMAC unavailable on load")
+                }
+                SecureKeyStoreManager.IntegrityStatus.LEGACY_VALID -> {
+                    Log.i(TAG, "UserProfile upgraded from legacy v9 hash; re-signing")
+                }
+                SecureKeyStoreManager.IntegrityStatus.MISSING -> {
+                    Log.w(TAG, "UserProfile integrity hash missing; re-signing")
+                }
+                SecureKeyStoreManager.IntegrityStatus.VALID -> Unit
             }
             val safe = sanitizeLoadedProfile(existing)
-            if (safe != existing || !integrityValid) {
+            val shouldResign = safe != existing ||
+                integrityStatus == SecureKeyStoreManager.IntegrityStatus.LEGACY_VALID ||
+                integrityStatus == SecureKeyStoreManager.IntegrityStatus.MISMATCH ||
+                integrityStatus == SecureKeyStoreManager.IntegrityStatus.MISSING
+            if (shouldResign) {
                 val normalizedFields = safe.copy(updatedAt = System.currentTimeMillis())
                 val normalized = normalizedFields.copy(
                     integrityHash = SecureKeyStoreManager.computeIntegrityHash(normalizedFields)
@@ -195,7 +364,7 @@ class UserProfileRepository private constructor(context: Context) {
                 dao.upsertProfile(normalized)
                 return normalized
             }
-            return existing
+            return safe
         }
         val fresh = UserProfileEntity().let {
             it.copy(integrityHash = SecureKeyStoreManager.computeIntegrityHash(it))
@@ -223,6 +392,8 @@ class UserProfileRepository private constructor(context: Context) {
             livesMillisLeft = profile.livesMillisLeft.coerceIn(0L, UserProfileEntity.LIVES_RECHARGE_INTERVAL_MS),
             livesEndTime = profile.livesEndTime.coerceAtLeast(0L),
             wheelLastSpinTime = profile.wheelLastSpinTime.coerceAtLeast(0L),
+            wheelAdSpinsUsed = profile.wheelAdSpinsUsed.coerceIn(0, UserProfileEntity.WHEEL_MAX_AD_SPINS_PER_DAY),
+            wheelAdSpinsDay = profile.wheelAdSpinsDay.coerceAtLeast(0L),
             dailyCycle = profile.dailyCycle.coerceAtLeast(1),
             dailyStartDay = profile.dailyStartDay.coerceAtLeast(0L),
             dailyClaimedMask = profile.dailyClaimedMask and DailyLoginPolicy.FULL_MASK,
@@ -246,12 +417,24 @@ class UserProfileRepository private constructor(context: Context) {
             // leaving an older profile on disk after process death.
             ioExecutor.execute {
                 try {
-                    if (::dao.isInitialized) dao.upsertProfile(
-                        signed.copy(integrityHash = SecureKeyStoreManager.computeIntegrityHash(signed))
-                    )
-                    else Log.e(TAG, "Profile storage is unavailable; queued update was not persisted")
+                    if (::dao.isInitialized) {
+                        drainPendingRetriesOnExecutor()
+                        dao.upsertProfile(
+                            signed.copy(integrityHash = SecureKeyStoreManager.computeIntegrityHash(signed))
+                        )
+                        pendingProfileRetry.compareAndSet(signed, null)
+                        _lastWriteFailed.value = false
+                    } else {
+                        pendingProfileRetry.set(signed)
+                        _lastWriteFailed.value = true
+                        Log.e(TAG, "Profile storage is unavailable; queued update for retry")
+                        reportStorageMessage("profile_storage_unavailable", "dao uninitialized on profile update")
+                    }
                 } catch (e: Exception) {
+                    pendingProfileRetry.set(signed)
+                    _lastWriteFailed.value = true
                     Log.e(TAG, "Failed to persist encrypted user profile", e)
+                    reportStorageError("profile_write_failed", e)
                 }
             }
         }
@@ -261,7 +444,7 @@ class UserProfileRepository private constructor(context: Context) {
     /** Replace local progress and profile atomically. Called from the cloud IO dispatcher. */
     fun restoreCloudProfileDurably(expected: UserProfileEntity, restored: UserProfileEntity): Boolean {
         synchronized(lock) {
-            if (snapshot != expected || !::dao.isInitialized) return false
+            if (snapshot != expected || !isStorageReady()) return false
             return try {
                 val signed = ioExecutor.submit<UserProfileEntity> {
                     var count = 0
@@ -320,10 +503,12 @@ class UserProfileRepository private constructor(context: Context) {
     /** Wait briefly for writes already queued by the UI/game thread to finish. */
     fun flushPendingWrites(timeoutMillis: Long = 2_000L): Boolean {
         return try {
-            ioExecutor.submit {}.get(timeoutMillis, TimeUnit.MILLISECONDS)
+            ioExecutor.submit { drainPendingRetriesOnExecutor() }.get(timeoutMillis, TimeUnit.MILLISECONDS)
             true
         } catch (e: Exception) {
+            _lastWriteFailed.value = true
             Log.w(TAG, "Timed out waiting for profile writes to finish", e)
+            reportStorageError("profile_flush_timeout", e)
             false
         }
     }
@@ -438,7 +623,9 @@ class UserProfileRepository private constructor(context: Context) {
     /** Persist coin recovery before granting extra moves or time in the active attempt. */
     suspend fun beginRecoveryPurchase(amount: Int, transactionId: String): RecoveryPurchaseOutcome =
         withContext(Dispatchers.IO) {
-            if (amount <= 0 || transactionId.isBlank()) return@withContext RecoveryPurchaseOutcome.RETRYABLE_FAILURE
+            if (!isStorageReady() || amount <= 0 || transactionId.isBlank()) {
+                return@withContext RecoveryPurchaseOutcome.RETRYABLE_FAILURE
+            }
             synchronized(lock) {
                 try {
                     val existing = ioExecutor.submit<Pair<EconomyTransaction?, UserProfileEntity?>> {
@@ -474,6 +661,7 @@ class UserProfileRepository private constructor(context: Context) {
                     } else RecoveryPurchaseOutcome.RETRYABLE_FAILURE
                 } catch (error: Exception) {
                     Log.e(TAG, "Unable to commit recovery purchase", error)
+                    reportStorageError("recovery_purchase_commit_failed", error)
                     try {
                         ioExecutor.submit<UserProfileEntity?> { dao.getProfile() }.get()?.let { _profileFlow.value = it }
                     } catch (refreshError: Exception) {
@@ -486,7 +674,7 @@ class UserProfileRepository private constructor(context: Context) {
 
     /** Keep the recovery receipt refundable until the player actually uses the granted shot/time. */
     suspend fun settleRecoveryPurchase(transactionId: String): Boolean = withContext(Dispatchers.IO) {
-        if (transactionId.isBlank()) return@withContext false
+        if (!isStorageReady() || transactionId.isBlank()) return@withContext false
         synchronized(lock) {
             try {
                 val result = ioExecutor.submit<EconomyTransactionRoomWriter.Result> {
@@ -495,6 +683,7 @@ class UserProfileRepository private constructor(context: Context) {
                 result.status == EconomyTransactionRoomWriter.Status.SETTLED
             } catch (error: Exception) {
                 Log.e(TAG, "Unable to settle recovery purchase", error)
+                reportStorageError("recovery_purchase_settle_failed", error)
                 false
             }
         }
@@ -502,6 +691,7 @@ class UserProfileRepository private constructor(context: Context) {
 
     /** Refunds unconsumed recovery offers after a new activity/process starts. */
     suspend fun recoverInterruptedRecoveryPurchases() = withContext(Dispatchers.IO) {
+        if (!isStorageReady()) return@withContext
         synchronized(lock) {
             try {
                 val profile = ioExecutor.submit<UserProfileEntity?> {
@@ -510,6 +700,7 @@ class UserProfileRepository private constructor(context: Context) {
                 profile?.let { _profileFlow.value = it }
             } catch (error: Exception) {
                 Log.e(TAG, "Unable to recover interrupted coin offer", error)
+                reportStorageError("recovery_purchase_refund_failed", error)
             }
         }
     }
@@ -522,7 +713,7 @@ class UserProfileRepository private constructor(context: Context) {
         duplicateMatches: (EconomyTransaction) -> Boolean = { it.status == receiptStatus },
         transform: (UserProfileEntity) -> UserProfileEntity?
     ): Boolean = withContext(Dispatchers.IO) {
-        if (transactionId.isBlank()) return@withContext false
+        if (!isStorageReady() || transactionId.isBlank()) return@withContext false
         synchronized(lock) {
             try {
                 val existing = ioExecutor.submit<Pair<EconomyTransaction?, UserProfileEntity?>> {
@@ -536,6 +727,7 @@ class UserProfileRepository private constructor(context: Context) {
                 }
             } catch (error: Exception) {
                 Log.e(TAG, "Unable to check economy transaction receipt", error)
+                reportStorageError("economy_receipt_check_failed", error)
                 return@synchronized false
             }
             val before = snapshot
@@ -561,6 +753,7 @@ class UserProfileRepository private constructor(context: Context) {
                 } else false
             } catch (error: Exception) {
                 Log.e(TAG, "Durable economy transaction failed", error)
+                reportStorageError("economy_durable_tx_failed", error)
                 false
             }
         }
@@ -588,10 +781,21 @@ class UserProfileRepository private constructor(context: Context) {
             )
             ioExecutor.execute {
                 try {
-                    if (::db.isInitialized) EconomyTransactionRoomWriter(db).apply(after, receipt)
-                    else Log.e(TAG, "Economy transaction was not persisted: profile storage unavailable")
+                    if (::db.isInitialized) {
+                        drainPendingRetriesOnExecutor()
+                        EconomyTransactionRoomWriter(db).apply(after, receipt)
+                        _lastWriteFailed.value = false
+                    } else {
+                        pendingEconomyRetries.offer(after to receipt)
+                        _lastWriteFailed.value = true
+                        Log.e(TAG, "Economy transaction was not persisted: profile storage unavailable")
+                        reportStorageMessage("economy_storage_unavailable", "db uninitialized on updateEconomy")
+                    }
                 } catch (e: Exception) {
+                    pendingEconomyRetries.offer(after to receipt)
+                    _lastWriteFailed.value = true
                     Log.e(TAG, "Failed to persist economy transaction", e)
+                    reportStorageError("economy_write_failed", e)
                 }
             }
             return after
@@ -616,19 +820,23 @@ class UserProfileRepository private constructor(context: Context) {
     }
 
     suspend fun getLevelStar(level: Int): Int = withContext(Dispatchers.IO) {
-        db.levelProgressDao().get(level)?.stars ?: -1
+        if (!isStorageReady()) -1 else db.levelProgressDao().get(level)?.stars ?: -1
     }
 
     suspend fun getLevelHighScore(level: Int): Int = withContext(Dispatchers.IO) {
-        db.levelProgressDao().get(level)?.score ?: 0
+        if (!isStorageReady()) 0 else db.levelProgressDao().get(level)?.score ?: 0
     }
 
     /** Serialize the result and wallet change in one database transaction. */
     suspend fun recordLevelResult(level: Int, stars: Int, score: Int): LevelResultReceipt =
         withContext(Dispatchers.IO) {
             if (level !in 1..UserProfileEntity.TOTAL_LEVELS) return@withContext LevelResultReceipt(saved = true)
+            if (!isStorageReady()) {
+                enqueuePendingLevelResult(level, stars, score)
+                return@withContext LevelResultReceipt(saved = false)
+            }
             // Debug map access must not advance or overwrite the real profile.
-            if (appContext.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 &&
+            if (com.ravlal.monkeypop.BuildConfig.DEBUG && !com.ravlal.monkeypop.BuildConfig.RELEASE_LIKE_TEST &&
                 level > currentLevel) return@withContext LevelResultReceipt(saved = true)
             synchronized(lock) {
                 val before = snapshot
@@ -640,6 +848,7 @@ class UserProfileRepository private constructor(context: Context) {
                     }.get()
                 } catch (error: Exception) {
                     Log.e(TAG, "Unable to save level result", error)
+                    reportStorageError("level_result_save_failed", error)
                     return@synchronized LevelResultReceipt(saved = false)
                 }
                 _profileFlow.value = result.first
@@ -657,7 +866,7 @@ class UserProfileRepository private constructor(context: Context) {
         val future = synchronized(lock) {
             val profile = snapshot
             ioExecutor.submit<UserProfileEntity> {
-                if (profile.completedLevels == 0) return@submit profile
+                if (profile.completedLevels == 0 || !isStorageReady()) return@submit profile
                 val packed = java.io.ByteArrayOutputStream()
                 PackedProgress.write(packed) { after -> db.levelProgressDao().after(after, 1000) }
                 profile.copy(levelStarsJson = PackedProgress.PREFIX +
@@ -688,6 +897,108 @@ class UserProfileRepository private constructor(context: Context) {
 
     fun setWheelLastSpinTime(timeMillis: Long) {
         update { p -> p.copy(wheelLastSpinTime = timeMillis.coerceAtLeast(0L)) }
+    }
+
+    fun getWheelStatus(nowMillis: Long = System.currentTimeMillis()): WheelStatus =
+        WheelDailyPolicy.evaluate(snapshot, nowMillis)
+
+    /**
+     * Atomically records a free or rewarded-ad wheel spin and grants its prize in the
+     * same Room transaction. Duplicate transaction IDs return COMMITTED idempotently.
+     */
+    suspend fun claimWheelSpinDurably(
+        name: String,
+        delta: Int,
+        transactionId: String,
+        freeSpin: Boolean,
+        nowMillis: Long = System.currentTimeMillis()
+    ): WheelSpinClaimResult = withContext(Dispatchers.IO) {
+        if (!isStorageReady() || transactionId.isBlank() || delta <= 0) {
+            return@withContext WheelSpinClaimResult.RETRYABLE_FAILURE
+        }
+        val operation = if (freeSpin) "wheel-free" else "wheel-ad"
+        synchronized(lock) {
+            try {
+                val existing = ioExecutor.submit<Pair<EconomyTransaction?, UserProfileEntity?>> {
+                    db.economyTransactionDao().get(transactionId) to dao.getProfile()
+                }.get()
+                val prior = existing.first
+                if (prior != null) {
+                    val matchesLegacyOrCurrent =
+                        (prior.operation == operation || prior.operation == "wheel-reward") &&
+                            prior.item == name &&
+                            prior.status == com.ravlal.monkeypop.data.local.STATUS_COMMITTED &&
+                            prior.itemDelta == delta &&
+                            prior.coinsDelta == if (name == Item.COIN) delta else 0
+                    if (matchesLegacyOrCurrent) {
+                        existing.second?.let { _profileFlow.value = it }
+                        return@synchronized WheelSpinClaimResult.COMMITTED
+                    }
+                    return@synchronized WheelSpinClaimResult.INELIGIBLE
+                }
+            } catch (error: Exception) {
+                Log.e(TAG, "Unable to check wheel transaction receipt", error)
+                reportStorageError("wheel_receipt_check_failed", error)
+                return@synchronized WheelSpinClaimResult.RETRYABLE_FAILURE
+            }
+
+            val before = snapshot
+            val after = if (freeSpin) {
+                WheelDailyPolicy.applyFreeSpin(before, name, delta, nowMillis)
+            } else {
+                WheelDailyPolicy.applyAdSpin(before, name, delta, nowMillis)
+            } ?: return@synchronized WheelSpinClaimResult.INELIGIBLE
+
+            val receipt = EconomyTransaction(
+                transactionId = transactionId,
+                operation = operation,
+                item = name,
+                coinsDelta = after.coins - before.coins,
+                itemDelta = itemCount(after, name) - itemCount(before, name),
+                coinsAfter = after.coins,
+                itemAfter = itemCount(after, name),
+                status = com.ravlal.monkeypop.data.local.STATUS_COMMITTED
+            )
+            try {
+                val result = ioExecutor.submit<EconomyTransactionRoomWriter.Result> {
+                    EconomyTransactionRoomWriter(db).apply(after, receipt)
+                }.get()
+                if (result.status == EconomyTransactionRoomWriter.Status.APPLIED ||
+                    result.status == EconomyTransactionRoomWriter.Status.DUPLICATE
+                ) {
+                    result.persistedProfile?.let { _profileFlow.value = it }
+                    WheelSpinClaimResult.COMMITTED
+                } else {
+                    WheelSpinClaimResult.RETRYABLE_FAILURE
+                }
+            } catch (error: Exception) {
+                Log.e(TAG, "Durable wheel spin transaction failed", error)
+                reportStorageError("wheel_durable_tx_failed", error)
+                WheelSpinClaimResult.RETRYABLE_FAILURE
+            }
+        }
+    }
+
+    /** Runs a verified wheel payout independently of Activity recreation; retries only transient failures. */
+    fun enqueueWheelSpinTransaction(
+        name: String,
+        delta: Int,
+        transactionId: String,
+        freeSpin: Boolean,
+        onComplete: (WheelSpinClaimResult) -> Unit = {}
+    ) {
+        economyWorkScope.launch {
+            var outcome = WheelSpinClaimResult.RETRYABLE_FAILURE
+            repeat(3) { attempt ->
+                if (outcome == WheelSpinClaimResult.RETRYABLE_FAILURE) {
+                    outcome = claimWheelSpinDurably(name, delta, transactionId, freeSpin)
+                    if (outcome == WheelSpinClaimResult.RETRYABLE_FAILURE && attempt < 2) {
+                        delay(250L * (attempt + 1))
+                    }
+                }
+            }
+            withContext(Dispatchers.Main.immediate) { onComplete(outcome) }
+        }
     }
 
     fun getDailyLoginStatus(nowMillis: Long = System.currentTimeMillis()): DailyLoginStatus =
@@ -816,10 +1127,20 @@ class UserProfileRepository private constructor(context: Context) {
     }
 
     private fun parseJsonObject(raw: String): JSONObject =
-        try { JSONObject(raw) } catch (_: Exception) { JSONObject() }
+        try {
+            JSONObject(raw)
+        } catch (error: Exception) {
+            reportStorageError("profile_json_object_corrupt", error)
+            JSONObject()
+        }
 
     private fun parseJsonArray(raw: String): JSONArray =
-        try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+        try {
+            JSONArray(raw)
+        } catch (error: Exception) {
+            reportStorageError("profile_json_array_corrupt", error)
+            JSONArray()
+        }
 
     companion object {
         private const val TAG = "UserProfileRepository"

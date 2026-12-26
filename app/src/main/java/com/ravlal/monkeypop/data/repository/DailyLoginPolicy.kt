@@ -107,8 +107,7 @@ object DailyLoginPolicy {
             DailyDayEntry(dayIndex = idx, reward = reward, state = state)
         }
 
-        val nextUnlockAt = localMidnightMillis(effectiveToday + 1L, timeZone)
-        val millisUntilNext = (nextUnlockAt - nowMillis).coerceAtLeast(0L)
+        val millisUntilNext = millisUntilNextLocalMidnight(effectiveToday, nowMillis, timeZone)
 
         return DailyLoginStatus(
             cycle = cycle,
@@ -165,12 +164,12 @@ object DailyLoginPolicy {
         )
     }
 
-    private fun localEpochDay(nowMillis: Long, timeZone: TimeZone): Long {
+    internal fun localEpochDay(nowMillis: Long, timeZone: TimeZone = TimeZone.getDefault()): Long {
         val offset = timeZone.getOffset(nowMillis).toLong()
         return Math.floorDiv(nowMillis + offset, MILLIS_PER_DAY)
     }
 
-    private fun localMidnightMillis(localEpochDay: Long, timeZone: TimeZone): Long {
+    internal fun localMidnightMillis(localEpochDay: Long, timeZone: TimeZone = TimeZone.getDefault()): Long {
         val utcCal = Calendar.getInstance(utcZone).apply {
             timeInMillis = localEpochDay * MILLIS_PER_DAY
         }
@@ -186,6 +185,16 @@ object DailyLoginPolicy {
             )
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
+    }
+
+    internal fun millisUntilNextLocalMidnight(
+        effectiveToday: Long,
+        nowMillis: Long,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): Long {
+        val nextUnlockAt = localMidnightMillis(effectiveToday + 1L, timeZone)
+        // Clamp to 25h (covers DST fall-back day) so backward clock skew never shows multi-day countdowns.
+        return (nextUnlockAt - nowMillis).coerceIn(0L, 25L * 3_600_000L)
     }
 
     fun formatRewardSummary(reward: DailyReward, multiplier: Int = 1): String {

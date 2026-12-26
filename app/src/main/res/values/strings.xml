@@ -74,4 +74,51 @@
     <string name="txt_moving_launcher_description">The launcher glides to a new position after each shot. Aim when it stops.</string>
     <string name="txt_level_type_triple_balance">Moving Double Balance</string>
     <string name="txt_triple_balance_description">Two bubbles per move. The launcher moves after both shots. Keep the side difference below 8 to survive.</string>
+
+    <!-- Privacy & Consent -->
+    <string name="txt_done">Done</string>
+    <string name="txt_privacy_consent">Privacy &amp; Consent</string>
+    <string name="txt_privacy_policy">Privacy Policy</string>
+    <string name="txt_privacy_policy_coming_soon">Link coming soon</string>
+    <string name="txt_privacy_policy_toast">Privacy Policy link will be available here soon.</string>
+    <string name="txt_privacy_policy_open_error">Could not open Privacy Policy right now.</string>
+    <string name="txt_privacy_ads_title">Advertising</string>
+    <string name="txt_privacy_ads_body">Ads help keep Monkey Pop free to play. Where required by law, Google\'s privacy form lets you manage your ad consent choices.</string>
+    <string name="txt_privacy_ads_disabled">Advertising is currently turned off in this build.</string>
+    <string name="txt_privacy_ads_not_required">No additional ad consent choices are required in your region right now.</string>
+    <string name="txt_ad_privacy_button">Ad Privacy</string>
+    <string name="txt_privacy_ad_form_error">Could not open ad privacy options right now. Please try again.</string>
+    <string name="txt_privacy_diagnostics_title">Diagnostics &amp; Stability</string>
+    <string name="txt_privacy_diagnostics_body">Crash reports and basic technical diagnostics help us fix bugs and keep the game running smoothly.</string>
+    <string name="txt_privacy_cloud_title">Cloud Progress</string>
+    <string name="txt_privacy_cloud_body">When you sign in with Google Play Games, your game progress syncs to your Google account across devices.</string>
+
+    <!-- Recovery & Error Fallbacks -->
+    <string name="txt_profile_recreated_toast">Saved profile storage could not be opened. A new profile was created.</string>
+    <string name="txt_profile_unavailable_toast">Profile storage is temporarily unavailable. Progress may not be saved.</string>
+    <string name="txt_level_load_failed_toast">This level could not be loaded.</string>
+    <string name="txt_level_view_failed_toast">This level could not be loaded. Returning to the map.</string>
+    <string name="txt_win_save_failed_title">Save Failed</string>
+    <string name="txt_win_save_failed_message">Progress could not be saved yet.\nRetry now or return to the map — we will keep trying to save your win.</string>
+    <string name="txt_retry">Retry</string>
+    <string name="txt_map">Map</string>
+    <string name="txt_privacy_policy_copied_fallback">No browser found. Privacy Policy link copied to clipboard.</string>
+    <string name="txt_cloud_progress_restored">Game progress restored</string>
+    <string name="txt_cloud_conflict_safe">Cloud save conflict. Your device progress is safe.</string>
+    <string name="txt_cloud_restore_failed">Restore failed or progress changed. Your device profile was kept.</string>
+    <string name="txt_cloud_restore_stale_toast">Cloud save changed before restore preview. Please try again later.</string>
+    <string name="txt_test_progress_reset">Test progress reset</string>
+    <string name="txt_reset_offline">Connect to the internet to reset.</string>
+    <string name="txt_reset_not_signed_in">Sign in to Play Games to reset.</string>
+    <string name="txt_reset_conflict">Save conflict. Check your cloud progress before retrying.</string>
+    <string name="txt_reset_unconfirmed">Reset could not be confirmed. Check your cloud progress before retrying.</string>
+    <string name="txt_cloud_signin_retry">Cloud Sign-In</string>
+    <string name="txt_cloud_signin_retry_desc">Play Games sign-in failed. Tap to retry cloud sync.</string>
+    <string name="txt_daily_reward_title">Daily Reward!</string>
+    <string name="txt_daily_reward_2x_title">2× Bonus!</string>
+    <string name="txt_daily_reward_recovered_title">Day %1$d Recovered!</string>
+    <string name="txt_wheel_watch_ad_prompt">Watch an ad for 1 extra spin</string>
+    <string name="txt_wheel_ads_remaining">%1$d / %2$d left today</string>
+    <string name="txt_wheel_all_used">Daily limit reached</string>
+    <string name="txt_wheel_next_spin_in">Next spin in %1$s</string>
 </resources>

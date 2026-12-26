@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,6 +62,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ravlal.monkeypop.R
 import com.ravlal.monkeypop.data.local.UserProfileEntity
+import com.ravlal.monkeypop.data.repository.DailyLoginPolicy
+import com.ravlal.monkeypop.data.repository.WheelDailyPolicy
+import com.ravlal.monkeypop.data.repository.WheelStatus
 import com.ravlal.monkeypop.ui.components.GameDialogOverlay
 import com.ravlal.monkeypop.ui.components.ShopNativeAd
 import com.ravlal.monkeypop.ui.components.popInEntrance
@@ -69,7 +73,9 @@ import com.ravlal.monkeypop.ui.theme.BalooFontFamily
 import com.ravlal.monkeypop.ui.theme.Brown
 import com.ravlal.monkeypop.ui.theme.MonkeyPopTheme
 import com.ravlal.monkeypop.ui.theme.White
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.seconds
 
 data class ShopProductUi(
     val id: String,
@@ -839,7 +845,9 @@ fun ErrorDialogOverlay(
 fun NewBoosterDialogOverlay(
     visible: Boolean,
     @DrawableRes drawableRes: Int,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    title: String? = null,
+    amountLabel: String? = null,
 ) {
     GameDialogOverlay(visible = visible, onDismissRequest = onNext) {
         val dimens = MonkeyPopTheme.dimens
@@ -856,12 +864,24 @@ fun NewBoosterDialogOverlay(
         )
         val nextButtonHeight = cardWidth * 0.17f
         val nextTextSize = (cardWidth.value * 0.075f).coerceIn(19f, 24f).sp
+        val titleTextSize = (cardWidth.value * 0.088f).coerceIn(22f, 30f).sp
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(dimens.spacing.sm),
             modifier = Modifier.padding(dimens.spacing.md)
         ) {
+            if (!title.isNullOrBlank()) {
+                OutlinedBalooText(
+                    text = title,
+                    fontSize = titleTextSize,
+                    fillColor = JunglePalette.TitleCream,
+                    outlineColor = JunglePalette.TitleOutline,
+                    outlineWidthDp = 3.5.dp,
+                    modifier = Modifier.popInEntrance(delayIndex = 0)
+                )
+            }
+
             Box(
                 modifier = Modifier
                     .size(cardWidth * 0.86f)
@@ -878,12 +898,33 @@ fun NewBoosterDialogOverlay(
                 )
                 Image(
                     painter = painterResource(id = drawableRes),
-                    contentDescription = "New booster",
+                    contentDescription = amountLabel ?: title ?: "Reward",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .size(dimens.image.boosterPreview)
                         .popInEntrance(delayIndex = 1)
                 )
+            }
+
+            if (!amountLabel.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .popInEntrance(delayIndex = 1)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFFFFF4D2))
+                        .border(2.dp, Color(0xFF7D4814), RoundedCornerShape(50))
+                        .padding(horizontal = 18.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = amountLabel,
+                        fontFamily = BalooFontFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = (cardWidth.value * 0.056f).coerceIn(15f, 20f).sp,
+                        color = Color(0xFF4A1F06),
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
 
             JungleGlossyPillButton(
@@ -918,12 +959,14 @@ fun NewBoosterDialogOverlay(
 @Composable
 fun WheelDialogOverlay(
     visible: Boolean,
-    wheelReady: Boolean,
+    wheelStatus: WheelStatus,
+    spinPending: Boolean = false,
     spinTriggerToken: Int,
     targetDegree: Int,
     onSpinSound: () -> Unit,
     onPlayFree: () -> Unit,
     onWatchAd: () -> Unit,
+    onCountdownFinished: () -> Unit = {},
     onSpinComplete: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -931,6 +974,24 @@ fun WheelDialogOverlay(
     val wheelRotation = remember { Animatable(0f) }
     val pointerRotation = remember { Animatable(0f) }
     var isSpinning by remember { mutableStateOf(false) }
+    var remainingMs by remember(visible, wheelStatus.effectiveToday, wheelStatus.millisUntilReset) {
+        mutableLongStateOf(wheelStatus.millisUntilReset)
+    }
+
+    LaunchedEffect(
+        visible,
+        wheelStatus.isDailyLimitReached,
+        wheelStatus.effectiveToday,
+        wheelStatus.millisUntilReset
+    ) {
+        if (!visible || !wheelStatus.isDailyLimitReached) return@LaunchedEffect
+        remainingMs = wheelStatus.millisUntilReset
+        while (remainingMs > 0L) {
+            delay(1.seconds)
+            remainingMs = (remainingMs - 1_000L).coerceAtLeast(0L)
+        }
+        onCountdownFinished()
+    }
 
     LaunchedEffect(spinTriggerToken) {
         if (spinTriggerToken == 0 || !visible) return@LaunchedEffect
@@ -955,7 +1016,7 @@ fun WheelDialogOverlay(
 
     GameDialogOverlay(
         visible = visible,
-        onDismissRequest = { if (!isSpinning) onDismiss() }
+        onDismissRequest = { if (!isSpinning && !spinPending) onDismiss() }
     ) {
         val wheelSize = dimens.image.wheel.coerceAtMost(dimens.screenHeight * 0.48f)
 
@@ -964,7 +1025,7 @@ fun WheelDialogOverlay(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
-            if (!isSpinning) {
+            if (!isSpinning && !spinPending) {
                 JungleCloseButton(
                     size = dimens.button.round,
                     onClick = onDismiss,
@@ -1021,49 +1082,124 @@ fun WheelDialogOverlay(
                 }
 
                 if (!isSpinning) {
-                    if (wheelReady) {
-                        val playHeight = dimens.button.width * 0.40f
-                        JungleGlossyPillButton(
-                            style = JungleButtonStyle.GREEN,
-                            onClick = onPlayFree,
-                            height = playHeight,
-                            modifier = Modifier
-                                .width(dimens.button.width)
-                                .popInEntrance(delayIndex = 2)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(dimens.spacing.xs)
+                    val actionHeight = dimens.button.width * 0.40f
+                    val actionFontSize = (dimens.button.width.value * 0.16f).coerceIn(18f, 24f).sp
+                    when {
+                        wheelStatus.freeSpinAvailable -> {
+                            JungleGlossyPillButton(
+                                style = JungleButtonStyle.GREEN,
+                                enabled = !spinPending,
+                                onClick = onPlayFree,
+                                height = actionHeight,
+                                modifier = Modifier
+                                    .width(dimens.button.width)
+                                    .popInEntrance(delayIndex = 2)
                             ) {
-                                OutlinedBalooText(
-                                    text = "Spin",
-                                    fontSize = (dimens.button.width.value * 0.16f).coerceIn(18f, 24f).sp,
-                                    fillColor = JungleButtonStyle.GREEN.textColor,
-                                    outlineColor = JungleButtonStyle.GREEN.textOutline,
-                                    outlineWidthDp = 2.dp
-                                )
-                                JunglePlayIcon(
-                                    color = JungleButtonStyle.GREEN.textColor,
-                                    modifier = Modifier.size(playHeight * 0.40f)
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(dimens.spacing.xs)
+                                ) {
+                                    OutlinedBalooText(
+                                        text = "Spin",
+                                        fontSize = actionFontSize,
+                                        fillColor = if (!spinPending) JungleButtonStyle.GREEN.textColor else JungleButtonStyle.DISABLED.textColor,
+                                        outlineColor = if (!spinPending) JungleButtonStyle.GREEN.textOutline else JungleButtonStyle.DISABLED.textOutline,
+                                        outlineWidthDp = 2.dp
+                                    )
+                                    JunglePlayIcon(
+                                        color = if (!spinPending) JungleButtonStyle.GREEN.textColor else JungleButtonStyle.DISABLED.textColor,
+                                        modifier = Modifier.size(actionHeight * 0.40f)
+                                    )
+                                }
                             }
                         }
-                    } else {
-                        Text(
-                            text = "Watch an ad for 1 extra spin",
-                            fontFamily = BalooFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            color = White,
-                            textAlign = TextAlign.Center
-                        )
-                        JungleWatchAdButton(
-                            onClick = onWatchAd,
-                            height = dimens.button.width * 0.40f,
-                            modifier = Modifier
-                                .width(dimens.button.width)
-                                .popInEntrance(delayIndex = 2),
-                            fontSize = (dimens.button.width.value * 0.16f).coerceIn(18f, 24f).sp
-                        )
+
+                        wheelStatus.canWatchAd -> {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(dimens.spacing.xs)
+                            ) {
+                                Text(
+                                    text = stringResource(id = R.string.txt_wheel_watch_ad_prompt),
+                                    fontFamily = BalooFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    color = White,
+                                    textAlign = TextAlign.Center
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(percent = 50))
+                                        .background(Color.Black.copy(alpha = 0.35f))
+                                        .border(1.dp, White.copy(alpha = 0.45f), RoundedCornerShape(percent = 50))
+                                        .padding(horizontal = 14.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            id = R.string.txt_wheel_ads_remaining,
+                                            wheelStatus.adSpinsRemaining,
+                                            wheelStatus.maxAdSpinsPerDay
+                                        ),
+                                        fontFamily = BalooFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp,
+                                        color = White,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            JungleWatchAdButton(
+                                onClick = onWatchAd,
+                                enabled = !spinPending,
+                                height = actionHeight,
+                                modifier = Modifier
+                                    .width(dimens.button.width)
+                                    .popInEntrance(delayIndex = 2),
+                                fontSize = actionFontSize
+                            )
+                        }
+
+                        else -> {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(dimens.spacing.xs)
+                            ) {
+                                Text(
+                                    text = stringResource(id = R.string.txt_wheel_all_used),
+                                    fontFamily = BalooFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    color = White,
+                                    textAlign = TextAlign.Center
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(percent = 50))
+                                        .background(Color.Black.copy(alpha = 0.40f))
+                                        .border(1.dp, White.copy(alpha = 0.45f), RoundedCornerShape(percent = 50))
+                                        .padding(horizontal = 14.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            id = R.string.txt_wheel_next_spin_in,
+                                            DailyLoginPolicy.formatCountdown(remainingMs)
+                                        ),
+                                        fontFamily = BalooFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp,
+                                        color = White,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            JungleWatchAdButton(
+                                onClick = {},
+                                enabled = false,
+                                height = actionHeight,
+                                modifier = Modifier
+                                    .width(dimens.button.width)
+                                    .popInEntrance(delayIndex = 2),
+                                fontSize = actionFontSize
+                            )
+                        }
                     }
                 } else {
                     Spacer(modifier = Modifier.height(dimens.button.width * 0.4f))
@@ -1132,6 +1268,78 @@ private fun MapLevelDialogPreview() {
             targetTextRes = R.string.txt_level_type_pop,
             monkeyRes = R.drawable.monkey_target_pop,
             onPlay = {},
+            onDismiss = {}
+        )
+    }
+}
+
+@Preview(name = "Wheel Free Ready", device = "spec:width=360dp,height=800dp,dpi=420")
+@Composable
+private fun WheelFreeReadyPreview() {
+    MonkeyPopTheme {
+        WheelDialogOverlay(
+            visible = true,
+            wheelStatus = WheelStatus(
+                effectiveToday = 100L,
+                freeSpinAvailable = true,
+                adSpinsUsedToday = 0,
+                maxAdSpinsPerDay = WheelDailyPolicy.MAX_AD_SPINS_PER_DAY,
+                millisUntilReset = 6L * 3_600_000L
+            ),
+            spinTriggerToken = 0,
+            targetDegree = 0,
+            onSpinSound = {},
+            onPlayFree = {},
+            onWatchAd = {},
+            onSpinComplete = {},
+            onDismiss = {}
+        )
+    }
+}
+
+@Preview(name = "Wheel 3 of 5 Left", device = "spec:width=360dp,height=800dp,dpi=420")
+@Composable
+private fun WheelAdRemainingPreview() {
+    MonkeyPopTheme {
+        WheelDialogOverlay(
+            visible = true,
+            wheelStatus = WheelStatus(
+                effectiveToday = 100L,
+                freeSpinAvailable = false,
+                adSpinsUsedToday = 2,
+                maxAdSpinsPerDay = WheelDailyPolicy.MAX_AD_SPINS_PER_DAY,
+                millisUntilReset = 6L * 3_600_000L
+            ),
+            spinTriggerToken = 0,
+            targetDegree = 0,
+            onSpinSound = {},
+            onPlayFree = {},
+            onWatchAd = {},
+            onSpinComplete = {},
+            onDismiss = {}
+        )
+    }
+}
+
+@Preview(name = "Wheel Limit Reached", device = "spec:width=360dp,height=800dp,dpi=420")
+@Composable
+private fun WheelLimitReachedPreview() {
+    MonkeyPopTheme {
+        WheelDialogOverlay(
+            visible = true,
+            wheelStatus = WheelStatus(
+                effectiveToday = 100L,
+                freeSpinAvailable = false,
+                adSpinsUsedToday = WheelDailyPolicy.MAX_AD_SPINS_PER_DAY,
+                maxAdSpinsPerDay = WheelDailyPolicy.MAX_AD_SPINS_PER_DAY,
+                millisUntilReset = (5L * 3_600L + 42L * 60L + 18L) * 1_000L
+            ),
+            spinTriggerToken = 0,
+            targetDegree = 0,
+            onSpinSound = {},
+            onPlayFree = {},
+            onWatchAd = {},
+            onSpinComplete = {},
             onDismiss = {}
         )
     }

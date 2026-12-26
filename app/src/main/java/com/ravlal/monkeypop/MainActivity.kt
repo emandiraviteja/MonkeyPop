@@ -18,10 +18,13 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.ravlal.monkeypop.services.cloud.CloudSyncBackoff
 import com.ravlal.monkeypop.services.cloud.PlayGamesCloudSave
-import kotlinx.coroutines.delay
+import com.ravlal.monkeypop.services.diagnostics.CrashReporter
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
@@ -33,6 +36,7 @@ import com.ravlal.monkeypop.data.local.UserProfileEntity
 import com.ravlal.monkeypop.shop.Item
 import com.ravlal.monkeypop.game.level.MyLevelManager
 import com.ravlal.monkeypop.services.ads.AdManager
+import com.ravlal.monkeypop.services.ads.ConsentManager
 import com.ravlal.monkeypop.services.sound.MySoundManager
 import com.ravlal.monkeypop.services.timer.LivesTimer
 import com.ravlal.monkeypop.ui.navigation.MonkeyPopNavHost
@@ -75,11 +79,43 @@ class MainActivity : GameActivity() {
     }
 
     private var cloudSave: PlayGamesCloudSave? = null
+    private val cloudSyncWakeup = Channel<Unit>(Channel.CONFLATED)
+    private val _playGamesSignInFailed = MutableStateFlow(false)
+    internal val playGamesSignInFailed = _playGamesSignInFailed.asStateFlow()
+    private var signInFailureReported = false
     private var restorePromptShown = false
     val isDebugBuild: Boolean get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+    val debugFeaturesEnabled: Boolean get() = isDebugBuild && !BuildConfig.RELEASE_LIKE_TEST
+
+    internal fun requestCloudSync() {
+        cloudSyncWakeup.trySend(Unit)
+    }
+
+    internal fun retryPlayGamesSignIn() {
+        val saveClient = cloudSave ?: return
+        PlayGames.getGamesSignInClient(this).signIn()
+            .addOnCompleteListener { task ->
+                if (task.isSuccessful && task.result.isAuthenticated) {
+                    _playGamesSignInFailed.value = false
+                    requestCloudSync()
+                    lifecycleScope.launch {
+                        if (saveClient.sync() == PlayGamesCloudSave.Result.RestoreAvailable) {
+                            offerCloudRestore(saveClient)
+                        }
+                    }
+                } else {
+                    _playGamesSignInFailed.value = true
+                    Log.w("PlayGamesCloudSave", "Manual Play Games sign-in failed", task.exception)
+                    CrashReporter.recordNonFatalMessage(
+                        "play_games_signin_failed",
+                        task.exception?.message ?: "manual_signin_unauthenticated"
+                    )
+                }
+            }
+    }
 
     internal suspend fun resetTestProgress(): PlayGamesCloudSave.Result {
-        if (!isDebugBuild) return PlayGamesCloudSave.Result.Unavailable
+        if (!debugFeaturesEnabled) return PlayGamesCloudSave.Result.Unavailable
         return cloudSave?.resetForTesting() ?: PlayGamesCloudSave.Result.Unavailable
     }
 
@@ -110,6 +146,7 @@ class MainActivity : GameActivity() {
         private set
     lateinit var adManager: AdManager
         private set
+    private var mobileAdsInitialized = false
     lateinit var livesTimer: LivesTimer
         private set
 
@@ -146,13 +183,24 @@ class MainActivity : GameActivity() {
 
     private fun startGameServices(savedInstanceState: Bundle?) {
         // Debug-only test balance; never inject when a real Play Games project is configured.
-        if (isDebugBuild && getString(R.string.game_services_project_id).isBlank()) {
+        if (debugFeaturesEnabled && getString(R.string.game_services_project_id).isBlank()) {
             userProfileRepository.updateItemNum(Item.COIN, 100_000)
         }
-        if (userProfileRepository.recoveredFromDatabaseFailure) {
+        if (userProfileRepository.wasTampered) {
+            com.ravlal.monkeypop.services.diagnostics.CrashReporter.setCustomKey("profile_tampered", true)
+        }
+        if (userProfileRepository.storageUnavailable) {
+            com.ravlal.monkeypop.services.diagnostics.CrashReporter.setCustomKey("storage_unavailable", true)
             Toast.makeText(
                 this,
-                "Saved profile storage could not be opened. A new profile was created.",
+                getString(R.string.txt_profile_unavailable_toast),
+                Toast.LENGTH_LONG
+            ).show()
+        } else if (userProfileRepository.recoveredFromDatabaseFailure) {
+            com.ravlal.monkeypop.services.diagnostics.CrashReporter.setCustomKey("profile_recreated", true)
+            Toast.makeText(
+                this,
+                getString(R.string.txt_profile_recreated_toast),
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -169,8 +217,16 @@ class MainActivity : GameActivity() {
 
         livesTimer = LivesTimer(this)
 
-        if (AdManager.ADS_ENABLED) MobileAds.initialize(this) {}
         adManager = AdManager(this)
+        if (AdManager.ADS_ENABLED) {
+            ConsentManager.gatherConsent(this) { canRequestAds ->
+                if (canRequestAds && !isFinishing && !isDestroyed) {
+                    initializeMobileAdsOnce()
+                }
+            }
+        } else {
+            ConsentManager.refresh(this)
+        }
 
         if (savedInstanceState == null) {
             soundManager.loadMusic(R.raw.happy_and_joyful_children)
@@ -180,11 +236,23 @@ class MainActivity : GameActivity() {
             val cloudSave = PlayGamesCloudSave(this, userProfileRepository)
             this.cloudSave = cloudSave
             var signInRequested = false
+            var consecutiveFailures = 0
             lifecycleScope.launch {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
                     while (isActive) {
+                        // Avoid background polling while actively playing a level; sync resumes on exit or explicit trigger.
+                        if (onGameplayInterruption != null && consecutiveFailures == 0) {
+                            withTimeoutOrNull(CloudSyncBackoff.BASE_INTERVAL_MS) {
+                                cloudSyncWakeup.receive()
+                            }
+                            continue
+                        }
                         val syncResult = cloudSave.sync()
                         Log.d("PlayGamesCloudSave", "Sync status: $syncResult")
+                        val succeeded = syncResult == PlayGamesCloudSave.Result.Synced ||
+                            syncResult == PlayGamesCloudSave.Result.Restored ||
+                            syncResult == PlayGamesCloudSave.Result.RestoreAvailable
+                        consecutiveFailures = if (succeeded) 0 else (consecutiveFailures + 1).coerceAtMost(10)
                         when (syncResult) {
                             PlayGamesCloudSave.Result.Restored -> {
                                 val manager = soundManager as? MySoundManager
@@ -192,7 +260,11 @@ class MainActivity : GameActivity() {
                                     if (manager.musicState != userProfileRepository.isMusicEnabled) manager.switchMusicState()
                                     if (manager.soundState != userProfileRepository.isSoundEnabled) manager.switchSoundState()
                                 }
-                                Toast.makeText(this@MainActivity, "Game progress restored", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    getString(R.string.txt_cloud_progress_restored),
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             }
                             PlayGamesCloudSave.Result.RestoreAvailable -> {
                                 offerCloudRestore(cloudSave)
@@ -204,13 +276,24 @@ class MainActivity : GameActivity() {
                                         .addOnCompleteListener { task ->
                                             if (task.isSuccessful) {
                                                 Log.d("PlayGamesCloudSave", "Sign-in authenticated: ${task.result.isAuthenticated}")
-                                                if (task.result.isAuthenticated) lifecycleScope.launch {
-                                                    if (cloudSave.sync() == PlayGamesCloudSave.Result.RestoreAvailable) {
-                                                        offerCloudRestore(cloudSave)
+                                                _playGamesSignInFailed.value = !task.result.isAuthenticated
+                                                if (task.result.isAuthenticated) {
+                                                    lifecycleScope.launch {
+                                                        if (cloudSave.sync() == PlayGamesCloudSave.Result.RestoreAvailable) {
+                                                            offerCloudRestore(cloudSave)
+                                                        }
                                                     }
                                                 }
                                             } else {
+                                                _playGamesSignInFailed.value = true
                                                 Log.w("PlayGamesCloudSave", "Play Games sign-in failed", task.exception)
+                                                if (!signInFailureReported) {
+                                                    signInFailureReported = true
+                                                    CrashReporter.recordNonFatalMessage(
+                                                        "play_games_signin_failed",
+                                                        task.exception?.message ?: "auto_signin_failed"
+                                                    )
+                                                }
                                             }
                                         }
                                 }
@@ -218,9 +301,11 @@ class MainActivity : GameActivity() {
                             PlayGamesCloudSave.Result.Conflict -> {
                                 val cloud = cloudSave.readCloudProfile()
                                 if (cloud == null) {
-                                    Toast.makeText(this@MainActivity,
-                                        "Cloud save conflict. Your device progress is safe.",
-                                        Toast.LENGTH_LONG).show()
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        getString(R.string.txt_cloud_conflict_safe),
+                                        Toast.LENGTH_LONG
+                                    ).show()
                                 } else if (!restorePromptShown) {
                                     restorePromptShown = true
                                     showCloudRestorePrompt(cloud)
@@ -228,7 +313,10 @@ class MainActivity : GameActivity() {
                             }
                             else -> Unit
                         }
-                        delay(60_000)
+                        val nextDelay = CloudSyncBackoff.nextDelayMs(succeeded, consecutiveFailures)
+                        withTimeoutOrNull(nextDelay) {
+                            cloudSyncWakeup.receive()
+                        }
                     }
                 }
             }
@@ -241,6 +329,18 @@ class MainActivity : GameActivity() {
         }
     }
 
+    internal fun initializeAdsAfterConsent() = initializeMobileAdsOnce()
+
+    private fun initializeMobileAdsOnce() {
+        if (mobileAdsInitialized || !AdManager.ADS_ENABLED) return
+        mobileAdsInitialized = true
+        MobileAds.initialize(this) {
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) adManager.onMobileAdsInitialized()
+            }
+        }
+    }
+
     private suspend fun offerCloudRestore(cloudSave: PlayGamesCloudSave) {
         if (restorePromptShown) return
         restorePromptShown = true
@@ -248,9 +348,15 @@ class MainActivity : GameActivity() {
         if (cloud == null) {
             restorePromptShown = false
             Log.w("PlayGamesCloudSave", "Cloud save changed before restore preview")
+            CrashReporter.recordNonFatalMessage("cloud_restore_stale", "Cloud snapshot changed before restore preview")
+            Toast.makeText(
+                this,
+                getString(R.string.txt_cloud_restore_stale_toast),
+                Toast.LENGTH_LONG
+            ).show()
             return
         }
-                                    showCloudRestorePrompt(cloud)
+        showCloudRestorePrompt(cloud)
     }
 
     private fun showCloudRestorePrompt(cloud: UserProfileEntity) {
@@ -274,9 +380,9 @@ class MainActivity : GameActivity() {
                     if (manager.musicState != userProfileRepository.isMusicEnabled) manager.switchMusicState()
                     if (manager.soundState != userProfileRepository.isSoundEnabled) manager.switchSoundState()
                 }
-                "Game progress restored"
+                getString(R.string.txt_cloud_progress_restored)
             } else {
-                "Restore failed or progress changed. Your device profile was kept."
+                getString(R.string.txt_cloud_restore_failed)
             }
             Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
         }
@@ -296,6 +402,11 @@ class MainActivity : GameActivity() {
         if (!audioFocusGranted) {
             (soundManager as? MySoundManager)?.setAudioFocusAllowed(false)
         }
+        if (AdManager.ADS_ENABLED && ::adManager.isInitialized) {
+            ConsentManager.retryConsentIfNeeded(this) {
+                if (!isFinishing && !isDestroyed) initializeMobileAdsOnce()
+            }
+        }
     }
 
     override fun onPause() {
@@ -303,6 +414,11 @@ class MainActivity : GameActivity() {
         (soundManager as? MySoundManager)?.setAudioFocusAllowed(false)
         if (::audioManager.isInitialized) abandonGameAudioFocus()
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        if (::adManager.isInitialized) adManager.destroy()
+        super.onDestroy()
     }
 
     private fun requestGameAudioFocus() {

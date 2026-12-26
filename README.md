@@ -24,15 +24,15 @@ This README describes the checked-in implementation. Historical plans and previo
 | Setting | Current implementation |
 |---|---|
 | Application ID | `com.ravlal.monkeypop` |
-| Version | `1.0.0.9`, version code `9` |
+| Version | `1.0.0.10`, version code `10` |
 | Android SDK | Minimum 24; target 36; compile 37 |
 | Language / UI | Kotlin, Jetpack Compose, custom RavLal game engine |
 | Levels | 2,230 authored XML levels; higher levels use deterministic generation |
 | Modes | Pop, collect, timed, and multiple special-mechanic combinations |
 | Lives | Disabled for current gameplay; legacy fields and timer code retained |
-| Advertising | **Disabled by default** in debug and release; release opt-in is build-property controlled |
+| Advertising | Enabled by default in release builds (`-PmonkeypopReleaseAds=false` to disable); debug uses Google test ad units only |
 | Cloud save | Google Play Games Saved Games integration; requires configuration, sign-in, and network |
-| Local database | Room + SQLCipher, schema version 9 |
+| Local database | Room + SQLCipher, schema version 10 |
 | Orientation | Portrait requested in manifest; actual OS/device behavior can differ |
 
 ## Player flow
@@ -597,11 +597,17 @@ Targets, shots, rows, colors, and pattern labels below are read from the bundled
 
 ## v1.0.0.10 changelog
 
+- Added release-ready advertising configuration: production AdMob units are enabled by default in release builds (override with `-PmonkeypopReleaseAds=false`), while debug builds are isolated to Google test ad units via `app/src/debug/res/values/ad_ids.xml`.
+- Added UMP consent handling, Privacy Options access, Privacy Policy link in Settings, and improved rewarded-ad retry handling.
 - Added a release-like debug test mode with Google test ad units and normal level locks; debug level jump and test reset are hidden in this mode.
-- Preserved the existing local profile and banana balance during the in-place test install; no wallet reset or grant is part of this build setup.
-- Improved reward-ad retry handling to recheck consent and wait for an available ad before showing it.
-- Added the Play signing and debug SHA fingerprint setup notes for Firebase authentication.
-- Verification: release-like debug APK built; 115 unit tests passed. The test banner was confirmed on the Samsung S23. Rewarded-ad playback still depends on network availability and Google consent.
+- Aligned the Daily Bonus Wheel with Daily Login using local midnight resets (`00:00` DST-safe) and clock-rollback protection: **1 free spin + up to 5 rewarded-ad spins per day**, `X / 5 left today` counter, disabled **Watch Ad** button with live countdown once exhausted, and reward celebration even if the dialog closes mid-commit.
+- Upgraded Room + SQLCipher schema to version `10` (`MIGRATION_9_10`: `wheelAdSpinsUsed`, `wheelAdSpinsDay`) with HMAC-SHA256 signing, seamless one-time v9→v10 hash re-signing, and backwards-compatible cloud save encoding (`optInt`/`optLong`).
+- Added Play Games sign-in retry pill on the map, reward celebrations for Daily Login (1×, 2×, recovery) and More Coins ads, and hardened `isStorageReady()` guards in `UserProfileRepository`.
+- Fixed gameplay banner layout spacing so the shooter stays aligned with the bottom banner container.
+- Added signing keystore (`*.jks`, `*.keystore`), `/app/release/`, and `.kotlin/` to `.gitignore`.
+- Converted 111 drawable PNG/JPG assets to WebP (`cwebp -q 85 -alpha_q 95 -m 4`), reducing drawable size from `17.38 MB` to `2.37 MB` (`-86.4%`) and `app-release.aab` from `41 MB` to `30 MB` (`-27%`). Launcher icons and `home_play.gif` remain unchanged.
+- Preserved the existing local profile and banana balance during upgrade; no wallet reset is part of this release.
+- Verification: `126` unit tests passed (`0` failed); R8-minified release AAB built with zero missing rules; deployed and verified cleanly on Samsung S23 (`RZCW217QQZH`).
 
 ## v1.0.0.9 changelog
 

@@ -1034,6 +1034,90 @@ fun QuitGameDialogOverlay(
     }
 }
 
+@Composable
+fun WinSaveFailedDialogOverlay(
+    visible: Boolean,
+    onRetry: () -> Unit,
+    onExitToMap: () -> Unit
+) {
+    GameDialogOverlay(visible = visible, onDismissRequest = {}) {
+        val dimens = MonkeyPopTheme.dimens
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = dimens.spacing.md),
+            contentAlignment = Alignment.Center
+        ) {
+            val cardWidth = compactDialogWidth(
+                dimens.dialog.width,
+                maxWidth, maxHeight
+            )
+            val bodySize = (cardWidth.value * 0.056f).coerceIn(14f, 18f).sp
+            val pillHeight = cardWidth * 0.165f
+            val btnTextSize = (cardWidth.value * 0.064f).coerceIn(16f, 21f).sp
+
+            JungleDialogCard(
+                title = stringResource(id = R.string.txt_win_save_failed_title),
+                cardWidth = cardWidth,
+                showCloseButton = false,
+                contentTopPadding = cardWidth * 0.18f,
+                contentBottomPadding = cardWidth * 0.105f,
+                contentHorizontalPadding = cardWidth * 0.09f,
+                modifier = Modifier.popInEntrance(delayIndex = 0)
+            ) {
+                Text(
+                    text = stringResource(id = R.string.txt_win_save_failed_message),
+                    fontFamily = BalooFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = bodySize,
+                    lineHeight = bodySize * 1.25f,
+                    color = JunglePalette.TextDark,
+                    textAlign = TextAlign.Center,
+                    maxLines = 4
+                )
+
+                Spacer(modifier = Modifier.height(cardWidth * 0.08f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.045f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    JungleGlossyPillButton(
+                        style = JungleButtonStyle.ORANGE,
+                        onClick = onExitToMap,
+                        height = pillHeight,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        OutlinedBalooText(
+                            text = stringResource(id = R.string.txt_map),
+                            fontSize = btnTextSize,
+                            fillColor = JungleButtonStyle.ORANGE.textColor,
+                            outlineColor = JungleButtonStyle.ORANGE.textOutline,
+                            outlineWidthDp = 1.5.dp
+                        )
+                    }
+
+                    JungleGlossyPillButton(
+                        style = JungleButtonStyle.GREEN,
+                        onClick = onRetry,
+                        height = pillHeight,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        OutlinedBalooText(
+                            text = stringResource(id = R.string.txt_retry),
+                            fontSize = btnTextSize,
+                            fillColor = JungleButtonStyle.GREEN.textColor,
+                            outlineColor = JungleButtonStyle.GREEN.textOutline,
+                            outlineWidthDp = 2.dp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Preview(name = "Start Dialog", device = "spec:width=360dp,height=800dp,dpi=420")
 @Composable
 private fun StartDialogPreview() {

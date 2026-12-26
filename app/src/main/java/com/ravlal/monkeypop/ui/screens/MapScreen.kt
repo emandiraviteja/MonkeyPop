@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
@@ -64,13 +65,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -87,8 +89,12 @@ import com.ravlal.monkeypop.ui.components.BannerAd
 import com.ravlal.monkeypop.data.local.UserProfileEntity
 import com.ravlal.monkeypop.data.repository.OneShotTokenGate
 import com.ravlal.monkeypop.ui.components.BounceImageButton
+import com.ravlal.monkeypop.ui.components.JungleBackButton
 import com.ravlal.monkeypop.ui.components.SampledImage
 import com.ravlal.monkeypop.data.repository.DailyLoginPolicy
+import com.ravlal.monkeypop.data.repository.WheelDailyPolicy
+import com.ravlal.monkeypop.data.repository.WheelSpinClaimResult
+import com.ravlal.monkeypop.data.repository.WheelStatus
 import com.ravlal.monkeypop.game.mission.DailyMissionGenerator
 import com.ravlal.monkeypop.ui.dialogs.AdCoinDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.AdLivesDialogOverlay
@@ -106,6 +112,7 @@ import com.ravlal.monkeypop.ui.dialogs.SettingDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.ShopDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.ShopProductUi
 import com.ravlal.monkeypop.ui.dialogs.WheelDialogOverlay
+import com.ravlal.monkeypop.ui.theme.BalooFontFamily
 import com.ravlal.monkeypop.ui.theme.Brown
 import com.ravlal.monkeypop.ui.theme.MonkeyPopTheme
 import com.ravlal.monkeypop.ui.theme.White
@@ -158,6 +165,15 @@ class MapScreenState(
     var livesTimeText by mutableStateOf(initialLivesTime)
     var livesFull by mutableStateOf(initialLivesFull)
     var wheelReady by mutableStateOf(initialWheelReady)
+    var wheelStatus by mutableStateOf(
+        WheelStatus(
+            effectiveToday = 1L,
+            freeSpinAvailable = initialWheelReady,
+            adSpinsUsedToday = 0,
+            maxAdSpinsPerDay = WheelDailyPolicy.MAX_AD_SPINS_PER_DAY,
+            millisUntilReset = 0L
+        )
+    )
 
     // Dialog states
     var showSettings by mutableStateOf(false)
@@ -181,11 +197,32 @@ class MapScreenState(
     var purchaseInFlight by mutableStateOf(false)
     var pendingPurchaseTransactionId by mutableStateOf<String?>(null)
     var newBoosterRes by mutableStateOf<Int?>(null)
+    var newBoosterTitle by mutableStateOf<String?>(null)
+    var newBoosterAmountLabel by mutableStateOf<String?>(null)
     var showLevelAfterNewBooster by mutableStateOf(false)
     var showAdCoin by mutableStateOf(false)
-    var showAdLives by mutableStateOf(false)
     var showError by mutableStateOf(false)
+    var cloudSignInFailed by mutableStateOf(false)
     var pendingRetryAction by mutableStateOf<(() -> Unit)?>(null)
+
+    fun showReward(
+        @DrawableRes drawableRes: Int,
+        title: String? = null,
+        amountLabel: String? = null,
+        openLevelAfter: Boolean = false
+    ) {
+        newBoosterTitle = title
+        newBoosterAmountLabel = amountLabel
+        showLevelAfterNewBooster = openLevelAfter
+        newBoosterRes = drawableRes
+    }
+
+    fun clearReward() {
+        newBoosterRes = null
+        newBoosterTitle = null
+        newBoosterAmountLabel = null
+        showLevelAfterNewBooster = false
+    }
 }
 
 interface MapScreenActions {
@@ -211,7 +248,8 @@ interface MapScreenActions {
     fun onPlayWinSound()
     suspend fun getLevelDialogData(level: Int): LevelDialogData?
     fun isWheelReady(): Boolean
-    suspend fun onWheelSpinReward(degreeMod360: Int, transactionId: String, freeSpin: Boolean): Int // durably grants and returns drawableResId
+    fun onRefreshWheelStatus() {}
+    suspend fun onWheelSpinReward(degreeMod360: Int, transactionId: String, freeSpin: Boolean): Pair<WheelSpinClaimResult, Int> // durably grants and returns (result, drawableResId)
     fun onRequestWheelAd()
     fun onRequestCoinAd()
     fun onRequestLivesAd()
@@ -219,6 +257,7 @@ interface MapScreenActions {
     fun onClaimDailyLoginToday() {}
     fun onRequestDailyLogin2xAd() {}
     fun onRequestDailyLoginRecoverAd(dayIndex: Int) {}
+    fun onRetryCloudSignIn() {}
     suspend fun onPurchaseProduct(product: ShopProductUi, transactionId: String): Boolean // false if insufficient coins or persistence failed
     fun hasEnoughLives(): Boolean
     fun onStartGame(level: Int)
@@ -265,8 +304,8 @@ fun MapScreen(
     onBackActionReady: ((() -> Unit) -> Unit)? = null
 ) {
     val dimens = MonkeyPopTheme.dimens
-    val context = LocalContext.current
-    val debugLevels = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+    val debugLevels = com.ravlal.monkeypop.BuildConfig.DEBUG &&
+        !com.ravlal.monkeypop.BuildConfig.RELEASE_LIKE_TEST
     val missionEpochDay = remember { currentLocalEpochDay() }
     val dailyMissions = remember(missionEpochDay) { DailyMissionGenerator.generate(missionEpochDay) }
     var showLevelJump by remember { mutableStateOf(false) }
@@ -317,12 +356,13 @@ fun MapScreen(
         actions.onRefreshDailyLogin()
     }
 
+    var navigatingBack by remember { mutableStateOf(false) }
     val handleBack: () -> Unit = {
         when {
             showLevelJump -> showLevelJump = false
             state.resettingTestProgress -> Unit
             state.showError -> { state.showError = false; actions.onDialogDismiss() }
-            state.newBoosterRes != null -> { state.newBoosterRes = null; actions.onDialogDismiss() }
+            state.newBoosterRes != null -> { state.clearReward(); actions.onDialogDismiss() }
             state.confirmProduct != null -> { state.confirmProduct = null; actions.onDialogDismiss() }
             state.showAdCoin -> { state.showAdCoin = false; actions.onDialogDismiss() }
             state.showShop -> { state.showShop = false; actions.onDialogDismiss() }
@@ -331,7 +371,11 @@ fun MapScreen(
             state.levelDialog != null -> { state.levelDialog = null; actions.onDialogDismiss() }
             state.showSettings -> { state.showSettings = false; actions.onDialogDismiss() }
             state.showPlayerName -> { state.showPlayerName = false; actions.onDialogDismiss() }
-            else -> actions.onNavigateBackToMenu()
+            !navigatingBack -> {
+                navigatingBack = true
+                actions.onButtonClick()
+                actions.onNavigateBackToMenu()
+            }
         }
     }
 
@@ -344,8 +388,7 @@ fun MapScreen(
             state.confirmProduct = null
             if (purchased) {
                 state.pendingPurchaseTransactionId = null
-                state.showLevelAfterNewBooster = false
-                state.newBoosterRes = product.imageRes
+                state.showReward(product.imageRes)
                 actions.onPlayWinSound()
             } else if (state.coin >= product.price) {
                 // Retry the same receipt ID: an interrupted response must never charge twice.
@@ -361,18 +404,32 @@ fun MapScreen(
 
     fun startFreeWheelSpin(targetDegree: Int, transactionId: String) {
         if (state.wheelSpinPending) return
+        actions.onRefreshWheelStatus()
+        if (!state.wheelStatus.freeSpinAvailable) return
         state.wheelSpinPending = true
         scope.launch {
-            val prizeRes = actions.onWheelSpinReward(targetDegree % 360, transactionId, freeSpin = true)
+            val (outcome, prizeRes) = actions.onWheelSpinReward(targetDegree % 360, transactionId, freeSpin = true)
             state.wheelSpinPending = false
-            if (prizeRes != 0) {
-                state.preparedWheelPrizeRes = prizeRes
-                state.wheelReady = false
-                state.wheelTargetDegree = targetDegree
-                state.wheelSpinToken++
-            } else {
-                state.pendingRetryAction = { startFreeWheelSpin(targetDegree, transactionId) }
-                state.showError = true
+            actions.onRefreshWheelStatus()
+            when (outcome) {
+                WheelSpinClaimResult.COMMITTED -> {
+                    if (prizeRes != 0) {
+                        if (state.showWheel) {
+                            state.preparedWheelPrizeRes = prizeRes
+                            state.wheelTargetDegree = targetDegree
+                            state.wheelSpinToken++
+                        } else {
+                            // Player closed wheel while commit finished: still celebrate the reward.
+                            state.showReward(prizeRes, openLevelAfter = false)
+                            actions.onPlayWinSound()
+                        }
+                    }
+                }
+                WheelSpinClaimResult.INELIGIBLE -> Unit
+                WheelSpinClaimResult.RETRYABLE_FAILURE -> {
+                    state.pendingRetryAction = { startFreeWheelSpin(targetDegree, transactionId) }
+                    state.showError = true
+                }
             }
         }
     }
@@ -401,7 +458,7 @@ fun MapScreen(
             state.showShop || state.showSettings || state.showPlayerName
         if (!anyOpen && page == unlockedPage) {
             if (actions.isWheelReady()) {
-                state.wheelReady = true
+                actions.onRefreshWheelStatus()
                 state.wheelOpenLevelAfterPrize = state.currentLevel < MAP_TOTAL_LEVELS
                 state.showWheel = true
                 actions.onDialogShow()
@@ -499,7 +556,7 @@ fun MapScreen(
                     enablePulse = state.wheelReady,
                     onClick = {
                         actions.onButtonClick()
-                        state.wheelReady = actions.isWheelReady()
+                        actions.onRefreshWheelStatus()
                         state.wheelOpenLevelAfterPrize = false
                         state.showWheel = true
                         actions.onDialogShow()
@@ -508,7 +565,7 @@ fun MapScreen(
                         .align(Alignment.TopStart)
                         .padding(
                             start = dimens.spacing.sm,
-                            top = dimens.image.stateBarHeight + dimens.spacing.md
+                            top = dimens.image.stateBarHeight + dimens.spacing.lg + dimens.spacing.sm
                         )
                         .size(dimens.button.wheel)
                 )
@@ -517,7 +574,7 @@ fun MapScreen(
                         .align(Alignment.TopEnd)
                         .padding(
                             end = dimens.spacing.sm,
-                            top = dimens.image.stateBarHeight + dimens.spacing.md
+                            top = dimens.image.stateBarHeight + dimens.spacing.lg + dimens.spacing.sm
                         ),
                     verticalArrangement = Arrangement.spacedBy(dimens.spacing.lg),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -561,6 +618,7 @@ fun MapScreen(
 
                 MapStateBar(
                     coin = state.coin,
+                    onBackClick = handleBack,
                     onShopClick = {
                         actions.onButtonClick()
                         state.showShop = true
@@ -593,6 +651,36 @@ fun MapScreen(
                         .padding(dimens.spacing.sm)
                         .size(dimens.button.round)
                 )
+
+                // Subtle retry pill shown only when silent Play Games sign-in failed.
+                if (state.cloudSignInFailed) {
+                    val retryDesc = stringResource(id = R.string.txt_cloud_signin_retry_desc)
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = dimens.spacing.sm)
+                            .heightIn(min = 48.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xE6FFF4D2))
+                            .border(2.dp, Color(0xFF7D4814), CircleShape)
+                            .semantics { contentDescription = retryDesc }
+                            .clickable(role = Role.Button) {
+                                actions.onButtonClick()
+                                actions.onRetryCloudSignIn()
+                            }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(id = R.string.txt_cloud_signin_retry),
+                            fontFamily = BalooFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = Color(0xFF4A1F06),
+                            maxLines = 1
+                        )
+                    }
+                }
 
                 // Player profile button mirrors the settings button on the opposite side.
                 BounceImageButton(
@@ -715,24 +803,10 @@ fun MapScreen(
             }
         )
 
-        NewBoosterDialogOverlay(
-            visible = state.newBoosterRes != null,
-            drawableRes = state.newBoosterRes ?: R.drawable.product_fireball,
-            onNext = {
-                actions.onButtonClick()
-                val showLvl = state.showLevelAfterNewBooster
-                state.newBoosterRes = null
-                state.showLevelAfterNewBooster = false
-                actions.onDialogDismiss()
-                if (showLvl && state.currentLevel < MAP_TOTAL_LEVELS) {
-                    openLevelDialog(state.currentLevel)
-                }
-            }
-        )
-
         WheelDialogOverlay(
             visible = state.showWheel,
-            wheelReady = state.wheelReady,
+            wheelStatus = state.wheelStatus,
+            spinPending = state.wheelSpinPending,
             spinTriggerToken = state.wheelSpinToken,
             targetDegree = state.wheelTargetDegree,
             onSpinSound = { actions.onWheelSpinSound() },
@@ -744,13 +818,20 @@ fun MapScreen(
                 actions.onButtonClick()
                 actions.onRequestWheelAd()
             },
+            onCountdownFinished = {
+                actions.onRefreshWheelStatus()
+            },
             onSpinComplete = { _ ->
                 if (state.wheelAwardGate.claim(state.wheelSpinToken)) {
                     val openLvl = state.wheelOpenLevelAfterPrize
                     state.showWheel = false
-                    state.showLevelAfterNewBooster = openLvl
                     // The wheel payout is committed before the animation starts.
-                    state.newBoosterRes = state.preparedWheelPrizeRes.takeIf { it != 0 }
+                    val prizeRes = state.preparedWheelPrizeRes.takeIf { it != 0 }
+                    if (prizeRes != null) {
+                        state.showReward(prizeRes, openLevelAfter = openLvl)
+                    } else {
+                        state.showLevelAfterNewBooster = openLvl
+                    }
                     actions.onPlayWinSound()
                 }
             },
@@ -799,6 +880,23 @@ fun MapScreen(
                 actions.onButtonClick()
                 state.showAdCoin = false
                 actions.onDialogDismiss()
+            }
+        )
+
+        // Rendered after DailyLogin, Shop, Wheel, and AdCoin so celebrations always appear on top.
+        NewBoosterDialogOverlay(
+            visible = state.newBoosterRes != null,
+            drawableRes = state.newBoosterRes ?: R.drawable.product_fireball,
+            title = state.newBoosterTitle,
+            amountLabel = state.newBoosterAmountLabel,
+            onNext = {
+                actions.onButtonClick()
+                val showLvl = state.showLevelAfterNewBooster
+                state.clearReward()
+                actions.onDialogDismiss()
+                if (showLvl && state.currentLevel < MAP_TOTAL_LEVELS) {
+                    openLevelDialog(state.currentLevel)
+                }
             }
         )
 
@@ -872,6 +970,7 @@ fun MapScreen(
 @Composable
 private fun MapStateBar(
     coin: Int,
+    onBackClick: () -> Unit,
     onShopClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -896,10 +995,16 @@ private fun MapStateBar(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = dimens.spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.End
+                .padding(horizontal = dimens.spacing.sm, vertical = 2.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            JungleBackButton(
+                onClick = onBackClick,
+                size = dimens.button.round.coerceAtMost(barHeight),
+                contentDescription = "Back to home"
+            )
+
             // Keep the existing balance pill at the far right of the header.
             Box(
                 modifier = Modifier
@@ -1180,7 +1285,8 @@ private val PreviewMapActions = object : MapScreenActions {
     override fun onPlayWinSound() {}
     override suspend fun getLevelDialogData(level: Int): LevelDialogData? = null
     override fun isWheelReady() = true
-    override suspend fun onWheelSpinReward(degreeMod360: Int, transactionId: String, freeSpin: Boolean) = 0
+    override suspend fun onWheelSpinReward(degreeMod360: Int, transactionId: String, freeSpin: Boolean) =
+        WheelSpinClaimResult.INELIGIBLE to 0
     override fun onRequestWheelAd() {}
     override fun onRequestCoinAd() {}
     override fun onRequestLivesAd() {}

@@ -55,6 +55,7 @@ import com.ravlal.monkeypop.ui.screens.MapScreenState
 import com.ravlal.monkeypop.ui.screens.MenuScreen
 import com.ravlal.monkeypop.ui.screens.MenuScreenActions
 import com.ravlal.monkeypop.data.repository.DailyLoginPolicy
+import com.ravlal.monkeypop.data.repository.WheelSpinClaimResult
 import com.ravlal.monkeypop.services.cloud.PlayGamesCloudSave
 import com.ravlal.ravlal_gameengine.GameView
 import kotlin.random.Random
@@ -322,6 +323,12 @@ private fun MapRoute(
         }
     }
 
+    LaunchedEffect(mainActivity, state) {
+        mainActivity.playGamesSignInFailed.collect { failed ->
+            state.cloudSignInFailed = failed
+        }
+    }
+
     LaunchedEffect(repo, state) {
         repo.profileFlow.collect { profile ->
             state.completedLevels = profile.completedLevels
@@ -329,6 +336,9 @@ private fun MapRoute(
             state.coin = profile.coins
             state.playerName = profile.playerName
             state.dailyLoginStatus = repo.getDailyLoginStatus()
+            val wheelStatus = repo.getWheelStatus()
+            state.wheelStatus = wheelStatus
+            state.wheelReady = wheelStatus.freeSpinAvailable
         }
     }
 
@@ -347,7 +357,9 @@ private fun MapRoute(
                     state.completedLevels = repo.snapshot.completedLevels
                     state.currentLevel = repo.currentLevel
                     state.coin = repo.getItemNum(Item.COIN)
-                    state.wheelReady = wheelTimer.isWheelReady
+                    val wheelStatus = repo.getWheelStatus()
+                    state.wheelStatus = wheelStatus
+                    state.wheelReady = wheelStatus.freeSpinAvailable
                     state.dailyLoginStatus = repo.getDailyLoginStatus()
                 }
                 Lifecycle.Event.ON_PAUSE -> {
@@ -376,22 +388,61 @@ private fun MapRoute(
         }
     }
 
-    val grantWheelPrize: suspend (Int, String, Boolean) -> Int = { degreeMod360, transactionId, freeSpin ->
-        val segment = UserProfileEntity.WHEEL_REWARD_SEGMENT_DEGREES
-        val prize = when {
-            degreeMod360 < segment -> prizeManager.getPrize(PrizeManager.PRIZE_FIREBALL)
-            degreeMod360 < segment * 2 -> prizeManager.getPrize(PrizeManager.PRIZE_BOMB)
-            degreeMod360 < segment * 3 -> prizeManager.getPrize(PrizeManager.PRIZE_COIN_50)
-            degreeMod360 < segment * 4 -> prizeManager.getPrize(PrizeManager.PRIZE_COLOR_BALL)
-            else -> prizeManager.getPrize(PrizeManager.PRIZE_COIN_150)
-        }
-        if (!repo.addItemDurably(
-                prize.name, prize.num, transactionId, operation = "wheel-reward",
-                wheelTimeMillis = if (freeSpin) System.currentTimeMillis() else null
-            )) 0 else {
+    fun resolveWheelPrize(degreeMod360: Int) = when {
+        degreeMod360 < UserProfileEntity.WHEEL_REWARD_SEGMENT_DEGREES -> prizeManager.getPrize(PrizeManager.PRIZE_FIREBALL)
+        degreeMod360 < UserProfileEntity.WHEEL_REWARD_SEGMENT_DEGREES * 2 -> prizeManager.getPrize(PrizeManager.PRIZE_BOMB)
+        degreeMod360 < UserProfileEntity.WHEEL_REWARD_SEGMENT_DEGREES * 3 -> prizeManager.getPrize(PrizeManager.PRIZE_COIN_50)
+        degreeMod360 < UserProfileEntity.WHEEL_REWARD_SEGMENT_DEGREES * 4 -> prizeManager.getPrize(PrizeManager.PRIZE_COLOR_BALL)
+        else -> prizeManager.getPrize(PrizeManager.PRIZE_COIN_150)
+    }
+
+    fun refreshWheelStatus() {
+        val status = repo.getWheelStatus()
+        state.wheelStatus = status
+        state.wheelReady = status.freeSpinAvailable
+    }
+
+    val grantWheelPrize: suspend (Int, String, Boolean) -> Pair<WheelSpinClaimResult, Int> = { degreeMod360, transactionId, freeSpin ->
+        val prize = resolveWheelPrize(degreeMod360)
+        val outcome = repo.claimWheelSpinDurably(
+            name = prize.name,
+            delta = prize.num,
+            transactionId = transactionId,
+            freeSpin = freeSpin
+        )
+        refreshWheelStatus()
+        if (outcome == WheelSpinClaimResult.COMMITTED) {
             state.coin = repo.getItemNum(Item.COIN)
-            prize.drawableResId
+            outcome to prize.drawableResId
+        } else {
+            outcome to 0
         }
+    }
+
+    fun showDailyRewardCelebration(
+        reward: com.ravlal.monkeypop.data.repository.DailyReward,
+        multiplier: Int,
+        title: String
+    ) {
+        val qty = (reward.amount.toLong() * multiplier).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val drawable = when (reward.item) {
+            Item.COIN -> when (qty) {
+                UserProfileEntity.WHEEL_SMALL_COIN_REWARD -> R.drawable.product_coin_50
+                UserProfileEntity.WHEEL_LARGE_COIN_REWARD -> R.drawable.product_coin_150
+                else -> R.drawable.coin
+            }
+            Item.COLOR_BALL -> R.drawable.product_color_ball
+            Item.FIREBALL -> R.drawable.product_fireball
+            Item.BOMB -> R.drawable.product_bomb
+            else -> R.drawable.coin
+        }
+        state.showReward(
+            drawableRes = drawable,
+            title = title,
+            amountLabel = DailyLoginPolicy.formatRewardSummary(reward, multiplier),
+            openLevelAfter = false
+        )
+        soundManager.playSound(MySoundEvent.PLAYER_WIN)
     }
 
     fun persistBananaAdReward(transactionId: String) {
@@ -401,11 +452,15 @@ private fun MapRoute(
             transactionId,
             "reward-ad"
         ) { committed ->
-            if (committed) {
-                state.coin = repo.getItemNum(Item.COIN)
-            } else {
-                state.pendingRetryAction = { persistBananaAdReward(transactionId) }
-                state.showError = true
+            if (!mainActivity.isFinishing && !mainActivity.isDestroyed) {
+                if (committed) {
+                    state.coin = repo.getItemNum(Item.COIN)
+                    state.showReward(R.drawable.product_coin_50)
+                    soundManager.playSound(MySoundEvent.PLAYER_WIN)
+                } else {
+                    state.pendingRetryAction = { persistBananaAdReward(transactionId) }
+                    state.showError = true
+                }
             }
         }
     }
@@ -413,24 +468,33 @@ private fun MapRoute(
     fun startAdWheelSpin(target: Int, transactionId: String) {
         if (state.wheelSpinPending) return
         state.wheelSpinPending = true
-        val segment = UserProfileEntity.WHEEL_REWARD_SEGMENT_DEGREES
-        val prize = when {
-            target % 360 < segment -> prizeManager.getPrize(PrizeManager.PRIZE_FIREBALL)
-            target % 360 < segment * 2 -> prizeManager.getPrize(PrizeManager.PRIZE_BOMB)
-            target % 360 < segment * 3 -> prizeManager.getPrize(PrizeManager.PRIZE_COIN_50)
-            target % 360 < segment * 4 -> prizeManager.getPrize(PrizeManager.PRIZE_COLOR_BALL)
-            else -> prizeManager.getPrize(PrizeManager.PRIZE_COIN_150)
-        }
-        repo.enqueueDurableItemTransaction(prize.name, prize.num, transactionId, "wheel-reward") { committed ->
+        val prize = resolveWheelPrize(target % 360)
+        repo.enqueueWheelSpinTransaction(
+            name = prize.name,
+            delta = prize.num,
+            transactionId = transactionId,
+            freeSpin = false
+        ) { outcome ->
             state.wheelSpinPending = false
-            if (committed) {
-                state.coin = repo.getItemNum(Item.COIN)
-                state.preparedWheelPrizeRes = prize.drawableResId
-                state.wheelTargetDegree = target
-                state.wheelSpinToken += 1
-            } else {
-                state.pendingRetryAction = { startAdWheelSpin(target, transactionId) }
-                state.showError = true
+            refreshWheelStatus()
+            when (outcome) {
+                WheelSpinClaimResult.COMMITTED -> {
+                    state.coin = repo.getItemNum(Item.COIN)
+                    if (state.showWheel) {
+                        state.preparedWheelPrizeRes = prize.drawableResId
+                        state.wheelTargetDegree = target
+                        state.wheelSpinToken += 1
+                    } else {
+                        // Player closed wheel before ad payout finished: still show celebration.
+                        state.showReward(prize.drawableResId, openLevelAfter = false)
+                        soundManager.playSound(MySoundEvent.PLAYER_WIN)
+                    }
+                }
+                WheelSpinClaimResult.INELIGIBLE -> Unit
+                WheelSpinClaimResult.RETRYABLE_FAILURE -> {
+                    state.pendingRetryAction = { startAdWheelSpin(target, transactionId) }
+                    state.showError = true
+                }
             }
         }
     }
@@ -438,7 +502,7 @@ private fun MapRoute(
     val actions = remember(mainActivity, state) {
         object : MapScreenActions {
             override suspend fun getLevelStars(first: Int, last: Int) = repo.getLevelStars(first, last)
-            override fun canResetTestProgress(): Boolean = mainActivity.isDebugBuild
+            override fun canResetTestProgress(): Boolean = mainActivity.debugFeaturesEnabled
             override fun onResetTestProgress() {
                 mainActivity.lifecycleScope.launch {
                     val result = mainActivity.resetTestProgress()
@@ -446,14 +510,18 @@ private fun MapRoute(
                     if (result == PlayGamesCloudSave.Result.Restored) {
                         if (soundManager.musicState != repo.isMusicEnabled) soundManager.switchMusicState()
                         if (soundManager.soundState != repo.isSoundEnabled) soundManager.switchSoundState()
-                        Toast.makeText(mainActivity, "Test progress reset", Toast.LENGTH_LONG).show()
+                        Toast.makeText(
+                            mainActivity,
+                            mainActivity.getString(R.string.txt_test_progress_reset),
+                            Toast.LENGTH_LONG
+                        ).show()
                         onResetComplete()
                     } else {
                         val message = when (result) {
-                            PlayGamesCloudSave.Result.Offline -> "Connect to the internet to reset."
-                            PlayGamesCloudSave.Result.NotSignedIn -> "Sign in to Play Games to reset."
-                            PlayGamesCloudSave.Result.Conflict -> "Save conflict. Check your cloud progress before retrying."
-                            else -> "Reset could not be confirmed. Check your cloud progress before retrying."
+                            PlayGamesCloudSave.Result.Offline -> mainActivity.getString(R.string.txt_reset_offline)
+                            PlayGamesCloudSave.Result.NotSignedIn -> mainActivity.getString(R.string.txt_reset_not_signed_in)
+                            PlayGamesCloudSave.Result.Conflict -> mainActivity.getString(R.string.txt_reset_conflict)
+                            else -> mainActivity.getString(R.string.txt_reset_unconfirmed)
                         }
                         Toast.makeText(mainActivity, message, Toast.LENGTH_LONG).show()
                     }
@@ -512,17 +580,24 @@ private fun MapRoute(
                         monkeyRes = levelType.animalDrawableId
                     )
                 } catch (error: RuntimeException) {
-                    android.util.Log.w("MapScreen", "Level unavailable: $level", error)
+                    com.ravlal.monkeypop.services.diagnostics.CrashReporter.recordNonFatal(
+                        "map_level_dialog_load_failed",
+                        error,
+                        mapOf("level" to level.toString())
+                    )
                     null
                 }
             }
 
             override fun isWheelReady(): Boolean = wheelTimer.isWheelReady
-            override suspend fun onWheelSpinReward(degreeMod360: Int, transactionId: String, freeSpin: Boolean): Int {
+            override fun onRefreshWheelStatus() = refreshWheelStatus()
+            override suspend fun onWheelSpinReward(degreeMod360: Int, transactionId: String, freeSpin: Boolean): Pair<WheelSpinClaimResult, Int> {
                 return grantWheelPrize(degreeMod360, transactionId, freeSpin)
             }
 
             override fun onRequestWheelAd() {
+                refreshWheelStatus()
+                if (state.wheelSpinPending || !state.wheelStatus.canWatchAd) return
                 showAdWithFallback(AdManager.Reward.SPIN, object : AdManager.AdRewardListener {
                     override fun onEarnReward(transactionId: String) {
                         startAdWheelSpin(
@@ -576,9 +651,11 @@ private fun MapRoute(
                     if (!mainActivity.isFinishing && !mainActivity.isDestroyed) {
                         if (ok) {
                             state.coin = repo.getItemNum(Item.COIN)
-                            soundManager.playSound(MySoundEvent.PLAYER_WIN)
-                            val msg = "${DailyLoginPolicy.formatRewardSummary(reward, 1)} claimed!"
-                            Toast.makeText(mainActivity, msg, Toast.LENGTH_SHORT).show()
+                            showDailyRewardCelebration(
+                                reward = reward,
+                                multiplier = 1,
+                                title = mainActivity.getString(R.string.txt_daily_reward_title)
+                            )
                         } else {
                             state.showError = true
                         }
@@ -615,9 +692,11 @@ private fun MapRoute(
                             if (!mainActivity.isFinishing && !mainActivity.isDestroyed) {
                                 if (ok) {
                                     state.coin = repo.getItemNum(Item.COIN)
-                                    soundManager.playSound(MySoundEvent.PLAYER_WIN)
-                                    val msg = "${DailyLoginPolicy.formatRewardSummary(reward, 2)} claimed!"
-                                    Toast.makeText(mainActivity, msg, Toast.LENGTH_SHORT).show()
+                                    showDailyRewardCelebration(
+                                        reward = reward,
+                                        multiplier = 2,
+                                        title = mainActivity.getString(R.string.txt_daily_reward_2x_title)
+                                    )
                                 } else {
                                     state.showError = true
                                 }
@@ -653,9 +732,14 @@ private fun MapRoute(
                             if (!mainActivity.isFinishing && !mainActivity.isDestroyed) {
                                 if (ok) {
                                     state.coin = repo.getItemNum(Item.COIN)
-                                    soundManager.playSound(MySoundEvent.PLAYER_WIN)
-                                    val msg = "Day ${entry.reward.day} recovered: ${DailyLoginPolicy.formatRewardSummary(entry.reward, 1)}!"
-                                    Toast.makeText(mainActivity, msg, Toast.LENGTH_SHORT).show()
+                                    showDailyRewardCelebration(
+                                        reward = entry.reward,
+                                        multiplier = 1,
+                                        title = mainActivity.getString(
+                                            R.string.txt_daily_reward_recovered_title,
+                                            entry.reward.day
+                                        )
+                                    )
                                 } else {
                                     state.showError = true
                                 }
@@ -673,6 +757,7 @@ private fun MapRoute(
             }
 
             override fun hasEnoughLives(): Boolean = livesTimer.isEnoughLives
+            override fun onRetryCloudSignIn() = mainActivity.retryPlayGamesSignIn()
             override fun onStartGame(level: Int) = onStartGame(level)
             override fun onNavigateBackToMenu() = onNavigateBackToMenu()
         }
@@ -695,7 +780,16 @@ private fun GameRoute(
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
         } catch (error: RuntimeException) {
-            Toast.makeText(mainActivity, "This level could not be loaded.", Toast.LENGTH_LONG).show()
+            com.ravlal.monkeypop.services.diagnostics.CrashReporter.recordNonFatal(
+                "game_level_preload_failed",
+                error,
+                mapOf("level" to level.toString())
+            )
+            Toast.makeText(
+                mainActivity,
+                mainActivity.getString(R.string.txt_level_load_failed_toast),
+                Toast.LENGTH_LONG
+            ).show()
             onExitToMap()
         }
     }
@@ -744,6 +838,7 @@ private fun GameRouteContent(
             lifecycleOwner.lifecycle.removeObserver(observer)
             gameRef.value?.stopOnce()
             gameRef.value = null
+            mainActivity.requestCloudSync()
         }
     }
 
@@ -760,23 +855,47 @@ private fun GameRouteContent(
                     }
                 } catch (exception: RuntimeException) {
                     gameLoadFailed = true
+                    com.ravlal.monkeypop.services.diagnostics.CrashReporter.recordNonFatal(
+                        "game_view_init_failed",
+                        exception,
+                        mapOf("level" to level.toString())
+                    )
                     Toast.makeText(
                         mainActivity,
-                        "This level could not be loaded. Returning to the map.",
+                        mainActivity.getString(R.string.txt_level_view_failed_toast),
                         Toast.LENGTH_LONG
                     ).show()
                     onExitToMap()
                 }
             }
 
+            private var quitOpenedFromBack = false
+
+            override fun onBackClick() {
+                if (leavingSession || hudState.showQuitConfirm) return
+                val isPlaying = gameRef.value?.gameController?.playing == true
+                if (!hudState.showPause && isPlaying) {
+                    quitOpenedFromBack = true
+                    soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+                    gameRef.value?.pause()
+                    hudState.showQuitConfirm = true
+                } else if (hudState.showPause && !hudState.requiresResumeTap) {
+                    quitOpenedFromBack = false
+                    soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+                    hudState.showQuitConfirm = true
+                }
+            }
+
             override fun onPauseClick() {
                 if (leavingSession || hudState.showPause || gameRef.value?.gameController?.playing != true) return
+                quitOpenedFromBack = false
                 soundManager.playSound(MySoundEvent.BUTTON_CLICK)
                 gameRef.value?.pause()
             }
 
             override fun onResumeGame() {
                 if (leavingSession || !hudState.showPause || hudState.showQuitConfirm) return
+                quitOpenedFromBack = false
                 soundManager.playSound(MySoundEvent.BUTTON_CLICK)
                 gameRef.value?.resumeFromDialog()
             }
@@ -784,6 +903,7 @@ private fun GameRouteContent(
             override fun onQuitGame() {
                 if (leavingSession || !hudState.showQuitConfirm) return
                 leavingSession = true
+                quitOpenedFromBack = false
                 soundManager.playSound(MySoundEvent.BUTTON_CLICK)
                 hudState.showQuitConfirm = false
                 gameRef.value?.quitToMap()
@@ -791,6 +911,7 @@ private fun GameRouteContent(
 
             override fun onQuitRequest() {
                 if (leavingSession || !hudState.showPause) return
+                quitOpenedFromBack = false
                 soundManager.playSound(MySoundEvent.BUTTON_CLICK)
                 hudState.showQuitConfirm = true
             }
@@ -798,11 +919,16 @@ private fun GameRouteContent(
             override fun onQuitCancel() {
                 soundManager.playSound(MySoundEvent.BUTTON_CLICK)
                 hudState.showQuitConfirm = false
+                if (quitOpenedFromBack) {
+                    quitOpenedFromBack = false
+                    gameRef.value?.resumeFromDialog()
+                }
             }
 
             override fun onRestartGame() {
                 if (leavingSession || (!hudState.showPause && !hudState.showLoss)) return
                 leavingSession = true
+                quitOpenedFromBack = false
                 gameRef.value?.gameController?.discardCheckpoint()
                 soundManager.playSound(MySoundEvent.BUTTON_CLICK)
                 hudState.showQuitConfirm = false
@@ -882,6 +1008,17 @@ private fun GameRouteContent(
                 if (leavingSession || hudState.winDialog == null) return
                 leavingSession = true
                 gameRef.value?.gameController?.onWinNext()
+            }
+
+            override fun onWinSaveRetry() {
+                if (leavingSession || !hudState.showWinSaveFailed) return
+                gameRef.value?.gameController?.onWinSaveRetry()
+            }
+
+            override fun onWinSaveExit() {
+                if (leavingSession || !hudState.showWinSaveFailed) return
+                leavingSession = true
+                gameRef.value?.gameController?.onWinSaveExit()
             }
 
             override fun onLossDialogShown() {

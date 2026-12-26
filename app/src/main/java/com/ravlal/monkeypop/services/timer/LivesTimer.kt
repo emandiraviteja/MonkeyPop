@@ -4,10 +4,36 @@ import android.app.Activity
 import android.os.Handler
 import android.os.Looper
 import android.os.CountDownTimer
+import android.os.SystemClock
 import com.ravlal.monkeypop.R
 import com.ravlal.monkeypop.data.local.UserProfileEntity
 import com.ravlal.monkeypop.data.repository.UserProfileRepository
 import java.util.Locale
+
+internal object LivesTimerClock {
+    const val MAX_CLOCK_SKEW_MS = 60_000L
+
+    /**
+     * Resolves remaining cooldown millis safely across restarts and backward clock jumps.
+     * - If wall clock rolled backward (`endTime - now > cooldownMs + skew`), preserves
+     *   [savedMillisLeft] instead of resetting the player's partial progress.
+     */
+    fun resolveRemainingMillis(
+        nowMillis: Long,
+        endTimeMillis: Long,
+        savedMillisLeft: Long,
+        cooldownMs: Long
+    ): Long {
+        if (endTimeMillis <= 0L) {
+            return savedMillisLeft.takeIf { it > 0L }?.coerceAtMost(cooldownMs) ?: cooldownMs
+        }
+        val remaining = endTimeMillis - nowMillis
+        if (remaining > cooldownMs + MAX_CLOCK_SKEW_MS) {
+            return savedMillisLeft.takeIf { it > 0L }?.coerceAtMost(cooldownMs) ?: cooldownMs
+        }
+        return remaining.coerceAtMost(cooldownMs)
+    }
+}
 
 /**
  * Backed by the encrypted Room `user_profile` table via [UserProfileRepository].
@@ -24,6 +50,7 @@ class LivesTimer(private val activity: Activity) {
         private set
     private var timeLeftInMillis: Long = 0L
     private var endTime: Long = 0L
+    private var monotonicEndElapsedMs: Long = 0L
 
     fun interface OnLivesChangedListener {
         fun onLivesChanged(lives: Int, timeText: String, isFull: Boolean)
@@ -48,10 +75,15 @@ class LivesTimer(private val activity: Activity) {
         }
 
         endTime = profileRepo.livesEndTime
-        timeLeftInMillis = if (endTime > 0L) {
-            (endTime - System.currentTimeMillis()).coerceAtMost(LIVES_CD)
+        timeLeftInMillis = if (monotonicEndElapsedMs > 0L) {
+            (monotonicEndElapsedMs - SystemClock.elapsedRealtime()).coerceAtMost(LIVES_CD)
         } else {
-            profileRepo.livesMillisLeft.takeIf { it > 0L } ?: LIVES_CD
+            LivesTimerClock.resolveRemainingMillis(
+                nowMillis = System.currentTimeMillis(),
+                endTimeMillis = endTime,
+                savedMillisLeft = profileRepo.livesMillisLeft,
+                cooldownMs = LIVES_CD
+            )
         }
 
         if (timeLeftInMillis < 0L) {
@@ -95,6 +127,7 @@ class LivesTimer(private val activity: Activity) {
             if (livesNum == LIVES_MAX) {
                 timeLeftInMillis = 0L
                 endTime = 0L
+                monotonicEndElapsedMs = 0L
                 cancelTimer()
             }
         }
@@ -144,9 +177,12 @@ class LivesTimer(private val activity: Activity) {
 
     private fun startTimer() {
         val generation = ++timerGeneration
-        endTime = System.currentTimeMillis() + timeLeftInMillis
+        val safeDuration = timeLeftInMillis.coerceIn(1L, LIVES_CD)
+        timeLeftInMillis = safeDuration
+        endTime = System.currentTimeMillis() + safeDuration
+        monotonicEndElapsedMs = SystemClock.elapsedRealtime() + safeDuration
         countDownTimer?.cancel()
-        countDownTimer = object : CountDownTimer(timeLeftInMillis, 1000) {
+        countDownTimer = object : CountDownTimer(safeDuration, 1000) {
             override fun onTick(millisUntilFinished: Long) {
                 if (generation != timerGeneration) return
                 timeLeftInMillis = millisUntilFinished
@@ -163,6 +199,7 @@ class LivesTimer(private val activity: Activity) {
                     } else {
                         timeLeftInMillis = 0L
                         endTime = 0L
+                        monotonicEndElapsedMs = 0L
                     }
                 }
                 persist()

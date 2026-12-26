@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -196,6 +197,15 @@ internal enum class JungleButtonStyle(
         border = Color(0xFF7D4814),
         textColor = Color(0xFF3E1B06),
         textOutline = Color.Transparent
+    ),
+    DISABLED(
+        top = Color(0xFFB5BEC4),
+        mid = Color(0xFF8C979E),
+        bottom = Color(0xFF6B757B),
+        lip = Color(0xFF4F575C),
+        border = Color(0xFF3E4549),
+        textColor = Color(0xFFEAECEF),
+        textOutline = Color(0xFF4A5257)
     )
 }
 
@@ -223,7 +233,7 @@ internal fun OutlinedBalooText(
     )
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         if (outlineColor != Color.Transparent && strokePx > 0f) {
-            // Subtle drop shadow under stroke
+            // Subtle drop shadow under stroke (decorative only)
             Text(
                 text = text,
                 style = baseStyle.copy(
@@ -237,7 +247,9 @@ internal fun OutlinedBalooText(
                 maxLines = maxLines,
                 softWrap = maxLines > 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.offset(y = 2.dp)
+                modifier = Modifier
+                    .offset(y = 2.dp)
+                    .clearAndSetSemantics {}
             )
             Text(
                 text = text,
@@ -251,7 +263,8 @@ internal fun OutlinedBalooText(
                 ),
                 maxLines = maxLines,
                 softWrap = maxLines > 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clearAndSetSemantics {}
             )
         }
         Text(
@@ -1110,12 +1123,13 @@ internal fun JungleGlossyPillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     height: Dp = 50.dp,
+    enabled: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.94f else 1f,
+        targetValue = if (enabled && pressed) 0.94f else 1f,
         animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
         label = "pillScale"
     )
@@ -1129,6 +1143,7 @@ internal fun JungleGlossyPillButton(
                 scaleY = scale
             }
             .clickable(
+                enabled = enabled,
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
@@ -1142,7 +1157,7 @@ internal fun JungleGlossyPillButton(
                 .height(faceHeight),
             contentAlignment = Alignment.Center
         ) {
-            JunglePillFace(style)
+            JunglePillFace(if (enabled) style else JungleButtonStyle.DISABLED)
             Box(modifier = Modifier.fillMaxSize().padding(bottom = faceHeight * 0.07f),
                 contentAlignment = Alignment.Center, content = content)
         }
@@ -1213,19 +1228,22 @@ internal fun JungleWatchAdButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     height: Dp = 50.dp,
-    fontSize: TextUnit = 20.sp
+    fontSize: TextUnit = 20.sp,
+    enabled: Boolean = true
 ) {
+    val buttonStyle = if (enabled) JungleButtonStyle.BLUE else JungleButtonStyle.DISABLED
     JungleGlossyPillButton(
         style = JungleButtonStyle.BLUE,
         onClick = onClick,
         height = height,
+        enabled = enabled,
         modifier = modifier
     ) {
         OutlinedBalooText(
             text = "Watch Ad",
             fontSize = fontSize,
-            fillColor = JungleButtonStyle.BLUE.textColor,
-            outlineColor = JungleButtonStyle.BLUE.textOutline,
+            fillColor = buttonStyle.textColor,
+            outlineColor = buttonStyle.textOutline,
             outlineWidthDp = 2.dp
         )
     }

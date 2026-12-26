@@ -16,12 +16,14 @@ class InputController(private val game: Game) : TouchController() {
 
     private val shootThreshold = game.screenHeight * 4 / 5f - game.pixelFactor * 500
     @Volatile var shotInFlight = false
+    @Volatile var isSwapTap: ((x: Float, y: Float) -> Boolean)? = null
     private val pendingAim = AtomicReference<AimState?>(null)
     // One player command per update. Do not replay a burst on later shots.
     private val command = AtomicReference<(() -> Unit)?>(null)
     private val pendingActions = ArrayBlockingQueue<() -> Unit>(MAX_PENDING_ACTIONS)
     private var activePointerId = MotionEvent.INVALID_POINTER_ID
     private var aimGestureActive = false
+    private var swapTapActive = false
     private var lastAimX = 0f
     private var lastAimY = 0f
 
@@ -36,6 +38,7 @@ class InputController(private val game: Game) : TouchController() {
     fun cancelGesture() {
         activePointerId = MotionEvent.INVALID_POINTER_ID
         aimGestureActive = false
+        swapTapActive = false
         command.set(null)
         pendingAim.set(AimState(lastAimX, lastAimY, false))
     }
@@ -72,7 +75,9 @@ class InputController(private val game: Game) : TouchController() {
                 val y = event.getY(event.actionIndex).coerceIn(0f, game.screenHeight.toFloat())
                 lastAimX = x
                 lastAimY = y
-                aimGestureActive = !shotInFlight && y < shootThreshold
+                val canAim = !shotInFlight && y < shootThreshold
+                aimGestureActive = canAim
+                swapTapActive = !shotInFlight && !canAim && isSwapTap?.invoke(x, y) == true
                 pendingAim.set(AimState(x, y, aimGestureActive))
             }
 
@@ -84,6 +89,9 @@ class InputController(private val game: Game) : TouchController() {
                     val y = event.getY(index).coerceIn(0f, game.screenHeight.toFloat())
                     lastAimX = x
                     lastAimY = y
+                    if (swapTapActive && isSwapTap?.invoke(x, y) != true) {
+                        swapTapActive = false
+                    }
                     pendingAim.set(AimState(x, y, aimGestureActive && y < shootThreshold))
                 }
             }
@@ -99,8 +107,10 @@ class InputController(private val game: Game) : TouchController() {
                 lastAimX = x
                 lastAimY = y
                 val shouldShoot = aimGestureActive && y < shootThreshold
+                val shouldSwap = !shouldShoot && swapTapActive && isSwapTap?.invoke(x, y) == true
                 activePointerId = MotionEvent.INVALID_POINTER_ID
                 aimGestureActive = false
+                swapTapActive = false
                 pendingAim.set(AimState(x, y, false))
                 if (shouldShoot) {
                     submitCommand {
@@ -108,6 +118,8 @@ class InputController(private val game: Game) : TouchController() {
                         mYUp = y
                         game.gameEngine.onGameEvent(MyGameEvent.SHOOT_BUBBLE)
                     }
+                } else if (shouldSwap) {
+                    switchBubble()
                 }
             }
 
@@ -117,6 +129,7 @@ class InputController(private val game: Game) : TouchController() {
             MotionEvent.ACTION_CANCEL -> {
                 activePointerId = MotionEvent.INVALID_POINTER_ID
                 aimGestureActive = false
+                swapTapActive = false
                 pendingAim.set(AimState(lastAimX, lastAimY, false))
             }
         }

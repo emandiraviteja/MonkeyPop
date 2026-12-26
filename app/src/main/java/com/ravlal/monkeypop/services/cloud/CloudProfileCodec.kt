@@ -22,6 +22,8 @@ internal object CloudProfileCodec {
         .put("livesMillisLeft", p.livesMillisLeft)
         .put("livesEndTime", p.livesEndTime)
         .put("wheelLastSpinTime", p.wheelLastSpinTime)
+        .put("wheelAdSpinsUsed", p.wheelAdSpinsUsed)
+        .put("wheelAdSpinsDay", p.wheelAdSpinsDay)
         .put("dailyCycle", p.dailyCycle)
         .put("dailyStartDay", p.dailyStartDay)
         .put("dailyClaimedMask", p.dailyClaimedMask)
@@ -60,6 +62,8 @@ internal object CloudProfileCodec {
             livesMillisLeft = json.getLong("livesMillisLeft"),
             livesEndTime = json.getLong("livesEndTime"),
             wheelLastSpinTime = json.getLong("wheelLastSpinTime"),
+            wheelAdSpinsUsed = json.optInt("wheelAdSpinsUsed", 0).coerceIn(0, UserProfileEntity.WHEEL_MAX_AD_SPINS_PER_DAY),
+            wheelAdSpinsDay = json.optLong("wheelAdSpinsDay", 0L).coerceAtLeast(0L),
             dailyCycle = json.optInt("dailyCycle", 1).coerceAtLeast(1),
             dailyStartDay = json.optLong("dailyStartDay", 0L).coerceAtLeast(0L),
             dailyClaimedMask = json.optInt("dailyClaimedMask", 0) and DailyLoginPolicy.FULL_MASK,

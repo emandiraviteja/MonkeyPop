@@ -16,11 +16,12 @@ android {
     defaultConfig {
         applicationId "com.ravlal.monkeypop"
         buildConfigField "boolean", "ADS_ENABLED", "false"
+        buildConfigField "boolean", "RELEASE_LIKE_TEST", "false"
         resValue "string", "game_services_project_id", (project.findProperty("playGamesProjectId") ?: "")
         minSdk 24
         targetSdk 36
-        versionCode 9
-        versionName "1.0.0.9"
+        versionCode 10
+        versionName "1.0.0.10"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -29,10 +30,11 @@ android {
         debug {
             // Opt in only for isolated ad testing; normal debug builds remain ad-free.
             buildConfigField "boolean", "ADS_ENABLED", "${(project.findProperty('monkeypopDebugAds') ?: 'false').toString().toBoolean()}"
+            buildConfigField "boolean", "RELEASE_LIKE_TEST", "${(project.findProperty('monkeypopReleaseLikeTest') ?: 'false').toString().toBoolean()}"
         }
         release {
-            // Keep release ads off during testing. Publish with -PmonkeypopReleaseAds=true.
-            buildConfigField "boolean", "ADS_ENABLED", "${(project.findProperty('monkeypopReleaseAds') ?: 'false').toString().toBoolean()}"
+            // Release builds enable production ads by default; override with -PmonkeypopReleaseAds=false for ad-free testing.
+            buildConfigField "boolean", "ADS_ENABLED", "${(project.findProperty('monkeypopReleaseAds') ?: 'true').toString().toBoolean()}"
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
