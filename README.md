@@ -595,6 +595,14 @@ Targets, shots, rows, colors, and pattern labels below are read from the bundled
 | 2,161–2,200 | 40 | Double Shooter + Balance |
 | 2,201–2,230 | 30 | Moving Launcher + Double Shooter + Balance |
 
+## v1.0.0.10 changelog
+
+- Added a release-like debug test mode with Google test ad units and normal level locks; debug level jump and test reset are hidden in this mode.
+- Preserved the existing local profile and banana balance during the in-place test install; no wallet reset or grant is part of this build setup.
+- Improved reward-ad retry handling to recheck consent and wait for an available ad before showing it.
+- Added the Play signing and debug SHA fingerprint setup notes for Firebase authentication.
+- Verification: release-like debug APK built; 115 unit tests passed. The test banner was confirmed on the Samsung S23. Rewarded-ad playback still depends on network availability and Google consent.
+
 ## v1.0.0.9 changelog
 
 - Added encrypted settled-turn game checkpoints and resume after an app restart, including board state, special bubbles, queue strategy, moves, score, objectives, timer, and recovery-offer limits.
