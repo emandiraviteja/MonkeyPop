@@ -37,6 +37,9 @@ import com.ravlal.monkeypop.shop.Item
 import com.ravlal.monkeypop.game.level.MyLevelManager
 import com.ravlal.monkeypop.services.ads.AdManager
 import com.ravlal.monkeypop.services.ads.ConsentManager
+import com.ravlal.monkeypop.services.analytics.AnalyticsTracker
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Event
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Parameter
 import com.ravlal.monkeypop.services.sound.MySoundManager
 import com.ravlal.monkeypop.services.timer.LivesTimer
 import com.ravlal.monkeypop.ui.navigation.MonkeyPopNavHost
@@ -93,9 +96,11 @@ class MainActivity : GameActivity() {
 
     internal fun retryPlayGamesSignIn() {
         val saveClient = cloudSave ?: return
+        AnalyticsTracker.log(Event.CLOUD_SIGN_IN_STARTED, mapOf(Parameter.SOURCE to "manual"))
         PlayGames.getGamesSignInClient(this).signIn()
             .addOnCompleteListener { task ->
                 if (task.isSuccessful && task.result.isAuthenticated) {
+                    AnalyticsTracker.log(Event.CLOUD_SIGN_IN_SUCCEEDED, mapOf(Parameter.SOURCE to "manual"))
                     _playGamesSignInFailed.value = false
                     requestCloudSync()
                     lifecycleScope.launch {
@@ -104,6 +109,13 @@ class MainActivity : GameActivity() {
                         }
                     }
                 } else {
+                    AnalyticsTracker.log(
+                        Event.CLOUD_SIGN_IN_FAILED,
+                        mapOf(
+                            Parameter.SOURCE to "manual",
+                            Parameter.ERROR_CODE to (task.exception?.javaClass?.simpleName ?: "unauthenticated"),
+                        )
+                    )
                     _playGamesSignInFailed.value = true
                     Log.w("PlayGamesCloudSave", "Manual Play Games sign-in failed", task.exception)
                     CrashReporter.recordNonFatalMessage(
@@ -153,7 +165,14 @@ class MainActivity : GameActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) acceptLauncherIntent(intent)
+        if (savedInstanceState == null) {
+            acceptLauncherIntent(intent)
+            AnalyticsTracker.log(
+                Event.APP_OPENED,
+                mapOf(Parameter.SOURCE to (intent?.action ?: "launcher"))
+            )
+            AnalyticsTracker.log(Event.SESSION_STARTED)
+        }
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         setTheme(R.style.Theme_MonkeyPop)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -272,19 +291,36 @@ class MainActivity : GameActivity() {
                             PlayGamesCloudSave.Result.NotSignedIn -> {
                                 if (!signInRequested) {
                                     signInRequested = true
+                                    AnalyticsTracker.log(Event.CLOUD_SIGN_IN_STARTED, mapOf(Parameter.SOURCE to "auto"))
                                     PlayGames.getGamesSignInClient(this@MainActivity).signIn()
                                         .addOnCompleteListener { task ->
                                             if (task.isSuccessful) {
                                                 Log.d("PlayGamesCloudSave", "Sign-in authenticated: ${task.result.isAuthenticated}")
                                                 _playGamesSignInFailed.value = !task.result.isAuthenticated
                                                 if (task.result.isAuthenticated) {
+                                                    AnalyticsTracker.log(Event.CLOUD_SIGN_IN_SUCCEEDED, mapOf(Parameter.SOURCE to "auto"))
                                                     lifecycleScope.launch {
                                                         if (cloudSave.sync() == PlayGamesCloudSave.Result.RestoreAvailable) {
                                                             offerCloudRestore(cloudSave)
                                                         }
                                                     }
+                                                } else {
+                                                    AnalyticsTracker.log(
+                                                        Event.CLOUD_SIGN_IN_FAILED,
+                                                        mapOf(
+                                                            Parameter.SOURCE to "auto",
+                                                            Parameter.ERROR_CODE to "unauthenticated",
+                                                        )
+                                                    )
                                                 }
                                             } else {
+                                                AnalyticsTracker.log(
+                                                    Event.CLOUD_SIGN_IN_FAILED,
+                                                    mapOf(
+                                                        Parameter.SOURCE to "auto",
+                                                        Parameter.ERROR_CODE to (task.exception?.javaClass?.simpleName ?: "exception"),
+                                                    )
+                                                )
                                                 _playGamesSignInFailed.value = true
                                                 Log.w("PlayGamesCloudSave", "Play Games sign-in failed", task.exception)
                                                 if (!signInFailureReported) {
@@ -361,10 +397,18 @@ class MainActivity : GameActivity() {
 
     private fun showCloudRestorePrompt(cloud: UserProfileEntity) {
         restorePromptShown = true
+        AnalyticsTracker.log(
+            Event.CLOUD_RESTORE_PROMPTED,
+            mapOf(
+                Parameter.LEVEL to cloud.currentLevel,
+                Parameter.STARS to cloud.totalStars,
+            )
+        )
         _cloudRestoreChoice.value = CloudRestoreChoice(userProfileRepository.snapshot, cloud)
     }
 
     internal fun dismissCloudRestorePrompt() {
+        AnalyticsTracker.log(Event.CLOUD_RESTORE_DECLINED)
         _cloudRestoreChoice.value = null
     }
 
@@ -374,6 +418,10 @@ class MainActivity : GameActivity() {
         val saveClient = this.cloudSave ?: return
         lifecycleScope.launch {
             val result = saveClient.restoreChosenCloud(choice.local, choice.cloud)
+            AnalyticsTracker.log(
+                Event.CLOUD_RESTORE_COMPLETED,
+                mapOf(Parameter.SYNC_RESULT to result.name.lowercase())
+            )
             val message = if (result == PlayGamesCloudSave.Result.Restored) {
                 val manager = soundManager as? MySoundManager
                 if (manager != null) {
@@ -389,6 +437,9 @@ class MainActivity : GameActivity() {
     }
 
     override fun onStop() {
+        if (!isChangingConfigurations) {
+            AnalyticsTracker.log(Event.APP_BACKGROUNDED)
+        }
         if (::userProfileRepository.isInitialized) {
             lifecycleScope.launch(Dispatchers.IO) { userProfileRepository.flushPendingWrites() }
         }

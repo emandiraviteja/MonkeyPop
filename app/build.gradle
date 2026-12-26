@@ -17,6 +17,7 @@ android {
         applicationId "com.ravlal.monkeypop"
         buildConfigField "boolean", "ADS_ENABLED", "false"
         buildConfigField "boolean", "RELEASE_LIKE_TEST", "false"
+        buildConfigField "boolean", "ANALYTICS_ENABLED", "false"
         resValue "string", "game_services_project_id", (project.findProperty("playGamesProjectId") ?: "")
         minSdk 24
         targetSdk 36
@@ -31,10 +32,14 @@ android {
             // Opt in only for isolated ad testing; normal debug builds remain ad-free.
             buildConfigField "boolean", "ADS_ENABLED", "${(project.findProperty('monkeypopDebugAds') ?: 'false').toString().toBoolean()}"
             buildConfigField "boolean", "RELEASE_LIKE_TEST", "${(project.findProperty('monkeypopReleaseLikeTest') ?: 'false').toString().toBoolean()}"
+            // Disabled in debug by default; override with -PmonkeypopDebugAnalytics=true to verify events.
+            buildConfigField "boolean", "ANALYTICS_ENABLED", "${(project.findProperty('monkeypopDebugAnalytics') ?: 'false').toString().toBoolean()}"
         }
         release {
             // Release builds enable production ads by default; override with -PmonkeypopReleaseAds=false for ad-free testing.
             buildConfigField "boolean", "ADS_ENABLED", "${(project.findProperty('monkeypopReleaseAds') ?: 'true').toString().toBoolean()}"
+            // Release builds enable Firebase Analytics by default; override with -PmonkeypopReleaseAnalytics=false to disable.
+            buildConfigField "boolean", "ANALYTICS_ENABLED", "${(project.findProperty('monkeypopReleaseAnalytics') ?: 'true').toString().toBoolean()}"
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

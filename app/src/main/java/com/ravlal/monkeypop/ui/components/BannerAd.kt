@@ -37,6 +37,9 @@ import com.google.android.gms.ads.LoadAdError
 import com.ravlal.monkeypop.services.ads.AdManager
 import com.ravlal.monkeypop.services.ads.AdRetryPolicy
 import com.ravlal.monkeypop.services.ads.ConsentManager
+import com.ravlal.monkeypop.services.analytics.AnalyticsTracker
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Event
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Parameter
 
 private const val BANNER_TAG = "BannerAd"
 private const val MIN_BANNER_WIDTH_DP = 180
@@ -92,9 +95,31 @@ fun BannerAd(
                         retryAttempt = 0
                     }
 
+                    override fun onAdImpression() {
+                        AnalyticsTracker.log(
+                            Event.AD_IMPRESSION,
+                            mapOf(Parameter.AD_FORMAT to "banner", Parameter.AD_PLACEMENT to "banner")
+                        )
+                    }
+
+                    override fun onAdClicked() {
+                        AnalyticsTracker.log(
+                            Event.AD_CLICKED,
+                            mapOf(Parameter.AD_FORMAT to "banner", Parameter.AD_PLACEMENT to "banner")
+                        )
+                    }
+
                     override fun onAdFailedToLoad(error: LoadAdError) {
                         isLoaded = false
                         Log.w(BANNER_TAG, "Banner failed ($adUnit): code=${error.code} msg=${error.message}")
+                        AnalyticsTracker.log(
+                            Event.AD_LOAD_FAILED,
+                            mapOf(
+                                Parameter.AD_FORMAT to "banner",
+                                Parameter.AD_PLACEMENT to "banner",
+                                Parameter.ERROR_CODE to error.code,
+                            )
+                        )
                         if (retryAttempt < AdRetryPolicy.MAX_RETRY_ATTEMPTS) {
                             retryAttempt += 1
                         }

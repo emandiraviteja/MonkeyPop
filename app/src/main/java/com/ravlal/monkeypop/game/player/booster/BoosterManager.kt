@@ -8,6 +8,9 @@ import com.ravlal.monkeypop.game.MyGame
 import java.util.UUID
 import com.ravlal.monkeypop.game.bubble.BubbleSystem
 import com.ravlal.monkeypop.shop.Item
+import com.ravlal.monkeypop.services.analytics.AnalyticsTracker
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Event
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Parameter
 import com.ravlal.ravlal_gameengine.Game
 
 class BoosterManager(
@@ -60,9 +63,38 @@ class BoosterManager(
             canStart = useState.active != ActiveBooster.NONE || canActivateBetweenShots()
         )
         when (result) {
-            BoosterToggleResult.ACTIVATE -> bubble.addToGame()
-            BoosterToggleResult.CANCEL -> bubble.removeFromGame()
-            BoosterToggleResult.IGNORE -> return
+            BoosterToggleResult.ACTIVATE -> {
+                bubble.addToGame()
+                AnalyticsTracker.log(
+                    Event.BOOSTER_ACTIVATED,
+                    mapOf(
+                        Parameter.BOOSTER_TYPE to booster.name.lowercase(),
+                        Parameter.LEVEL to myGame.hudState.level,
+                    )
+                )
+            }
+            BoosterToggleResult.CANCEL -> {
+                bubble.removeFromGame()
+                AnalyticsTracker.log(
+                    Event.BOOSTER_CANCELLED,
+                    mapOf(
+                        Parameter.BOOSTER_TYPE to booster.name.lowercase(),
+                        Parameter.LEVEL to myGame.hudState.level,
+                    )
+                )
+            }
+            BoosterToggleResult.IGNORE -> {
+                if (stock <= 0 && useState.active == ActiveBooster.NONE) {
+                    AnalyticsTracker.log(
+                        Event.BOOSTER_OUT_OF_STOCK,
+                        mapOf(
+                            Parameter.BOOSTER_TYPE to booster.name.lowercase(),
+                            Parameter.LEVEL to myGame.hudState.level,
+                        )
+                    )
+                }
+                return
+            }
         }
         val current = useState.active
         mHudState.postOnMain { mHudState.activeBooster = current }
@@ -84,6 +116,13 @@ class BoosterManager(
             ActiveBooster.BOMB_BUBBLE -> Item.BOMB
             ActiveBooster.NONE -> return
         }
+        AnalyticsTracker.log(
+            Event.BOOSTER_USED,
+            mapOf(
+                Parameter.BOOSTER_TYPE to consumed.name.lowercase(),
+                Parameter.LEVEL to myGame.hudState.level,
+            )
+        )
         mProfileRepo.enqueueDurableItemTransaction(
             name = item,
             delta = -1,

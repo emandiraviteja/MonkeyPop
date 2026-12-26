@@ -1,6 +1,9 @@
 package com.ravlal.monkeypop.game.counter.combo
 
 import com.ravlal.monkeypop.game.MyGameEvent
+import com.ravlal.monkeypop.services.analytics.AnalyticsTracker
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Event
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Parameter
 import com.ravlal.ravlal_gameengine.Game
 import com.ravlal.ravlal_gameengine.entity.GameObject
 import com.ravlal.ravlal_gameengine.event.GameEvent
@@ -21,7 +24,16 @@ class ComboCounter(game: Game) : GameObject(game) {
         if (comboHaveChanged) {
             totalTime += elapsedMillis
             if (totalTime >= 500L) {
-                comboText.activate(getCombo())
+                val combo = getCombo()
+                AnalyticsTracker.log(
+                    Event.COMBO_TRIGGERED,
+                    mapOf(
+                        Parameter.COMBO_SIZE to consecutiveHits,
+                        Parameter.RESULT to combo.name.lowercase(),
+                        Parameter.LEVEL to mGame.level.mLevel,
+                    )
+                )
+                comboText.activate(combo)
                 comboHaveChanged = false
                 consecutiveHits = 0
                 totalTime = 0L

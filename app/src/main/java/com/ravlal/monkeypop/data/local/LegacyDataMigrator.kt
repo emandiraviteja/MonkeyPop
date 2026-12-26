@@ -7,6 +7,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import com.ravlal.monkeypop.data.security.SecureKeyStoreManager
+import com.ravlal.monkeypop.services.analytics.AnalyticsTracker
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Event
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Parameter
 
 /**
  * One-time migrator copying legacy plaintext SQLite (stars.db) and SharedPreferences
@@ -116,6 +119,14 @@ object LegacyDataMigrator {
             hintEnabled = hintEnabled,
             musicEnabled = UserProfileEntity.DEFAULT_MUSIC_ENABLED,
             soundEnabled = UserProfileEntity.DEFAULT_SOUND_ENABLED
+        )
+        AnalyticsTracker.log(
+            Event.DATA_MIGRATION_COMPLETED,
+            mapOf(
+                Parameter.LEVEL to maxCompletedLevel,
+                Parameter.STARS to totalStars,
+                Parameter.AMOUNT to coins,
+            )
         )
         return profile.copy(integrityHash = SecureKeyStoreManager.computeIntegrityHash(profile))
     }

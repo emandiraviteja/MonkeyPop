@@ -2,6 +2,9 @@ package com.ravlal.monkeypop.services.diagnostics
 
 import android.util.Log
 import com.google.firebase.crashlytics.FirebaseCrashlytics
+import com.ravlal.monkeypop.services.analytics.AnalyticsTracker
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Event
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Parameter
 
 /**
  * Safe wrapper around Firebase Crashlytics for non-fatal error reporting and custom keys.
@@ -35,6 +38,13 @@ object CrashReporter {
             metadata.forEach { (k, v) -> crashlytics.setCustomKey(k, v) }
             crashlytics.recordException(throwable)
         }
+        AnalyticsTracker.log(
+            Event.NON_FATAL_ERROR,
+            mapOf(
+                Parameter.ERROR_CODE to tag.take(40),
+                Parameter.ERROR_MESSAGE to (throwable.message ?: throwable.javaClass.simpleName),
+            )
+        )
     }
 
     fun recordNonFatalMessage(
@@ -50,5 +60,12 @@ object CrashReporter {
             crashlytics.log("[$tag] $message")
             crashlytics.recordException(IllegalStateException("[$tag] $message"))
         }
+        AnalyticsTracker.log(
+            Event.NON_FATAL_ERROR,
+            mapOf(
+                Parameter.ERROR_CODE to tag.take(40),
+                Parameter.ERROR_MESSAGE to message,
+            )
+        )
     }
 }

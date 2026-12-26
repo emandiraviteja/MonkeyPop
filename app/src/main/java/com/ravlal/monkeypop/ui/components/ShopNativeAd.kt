@@ -34,6 +34,9 @@ import com.ravlal.monkeypop.R
 import com.ravlal.monkeypop.services.ads.AdManager
 import com.ravlal.monkeypop.services.ads.AdRetryPolicy
 import com.ravlal.monkeypop.services.ads.ConsentManager
+import com.ravlal.monkeypop.services.analytics.AnalyticsTracker
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Event
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Parameter
 import java.util.concurrent.atomic.AtomicBoolean
 
 private const val NATIVE_AD_TAG = "ShopNativeAd"
@@ -192,8 +195,30 @@ fun ShopNativeAd(modifier: Modifier = Modifier) {
                     }
                     .withAdListener(
                         object : AdListener() {
+                            override fun onAdImpression() {
+                                AnalyticsTracker.log(
+                                    Event.AD_IMPRESSION,
+                                    mapOf(Parameter.AD_FORMAT to "native", Parameter.AD_PLACEMENT to "shop")
+                                )
+                            }
+
+                            override fun onAdClicked() {
+                                AnalyticsTracker.log(
+                                    Event.AD_CLICKED,
+                                    mapOf(Parameter.AD_FORMAT to "native", Parameter.AD_PLACEMENT to "shop")
+                                )
+                            }
+
                             override fun onAdFailedToLoad(error: LoadAdError) {
                                 Log.w(NATIVE_AD_TAG, "Native ad failed: code=${error.code} msg=${error.message}")
+                                AnalyticsTracker.log(
+                                    Event.AD_LOAD_FAILED,
+                                    mapOf(
+                                        Parameter.AD_FORMAT to "native",
+                                        Parameter.AD_PLACEMENT to "shop",
+                                        Parameter.ERROR_CODE to error.code,
+                                    )
+                                )
                                 visibility = View.GONE
                                 if (!active.get()) return
                                 retryAttempt += 1

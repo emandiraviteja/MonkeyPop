@@ -24,9 +24,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.ravlal.monkeypop.services.ads.AdManager
+import com.ravlal.monkeypop.services.analytics.AnalyticsTracker
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Event
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Parameter
 import com.ravlal.monkeypop.MainActivity
 import com.ravlal.monkeypop.R
 import com.ravlal.monkeypop.data.local.UserProfileEntity
@@ -66,6 +70,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import androidx.compose.runtime.snapshotFlow
 
 /** Survives Activity recreation so earned ad rewards still commit durably to Room. */
 private val dailyRewardScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -88,6 +93,19 @@ fun MonkeyPopNavHost(mainActivity: MainActivity) {
         repository.profileFlow.map { it.reducedMotionEnabled }.distinctUntilChanged()
     }.collectAsState(initial = repository.isReducedMotionEnabled)
     val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    LaunchedEffect(currentRoute) {
+        val screenName = when {
+            currentRoute == Routes.MENU -> "menu"
+            currentRoute == Routes.MAP -> "map"
+            currentRoute?.startsWith("game") == true -> "game"
+            else -> null
+        }
+        if (screenName != null) {
+            AnalyticsTracker.logScreen(screenName)
+        }
+    }
     var pendingTransition by remember { mutableStateOf<(() -> Unit)?>(null) }
     var openProfile by remember { mutableStateOf(false) }
 
@@ -227,7 +245,14 @@ private fun MenuRoute(
     val actions = remember(mainActivity, repo, soundManager, onNavigateToMap) {
         object : MenuScreenActions {
             override fun hasProfileName(): Boolean = repo.isProfileNameSet
-            override fun onSaveProfileName(name: String): Boolean = repo.savePlayerName(name)
+            override fun onSaveProfileName(name: String): Boolean {
+                val hadName = repo.isProfileNameSet
+                val saved = repo.savePlayerName(name)
+                if (saved) {
+                    AnalyticsTracker.log(if (hadName) Event.PROFILE_UPDATED else Event.PROFILE_CREATED)
+                }
+                return saved
+            }
             override fun getMusicEnabled(): Boolean = soundManager.musicState
             override fun getSoundEnabled(): Boolean = soundManager.soundState
             override fun getHapticsEnabled(): Boolean = repo.isHapticsEnabled
@@ -238,37 +263,64 @@ private fun MenuRoute(
                 soundManager.switchMusicState()
                 val enabled = soundManager.musicState
                 repo.isMusicEnabled = enabled
+                AnalyticsTracker.log(
+                    Event.SETTING_CHANGED,
+                    mapOf(Parameter.SETTING_NAME to "music", Parameter.SETTING_VALUE to enabled)
+                )
                 return enabled
             }
             override fun onToggleSound(): Boolean {
                 soundManager.switchSoundState()
                 val enabled = soundManager.soundState
                 repo.isSoundEnabled = enabled
+                AnalyticsTracker.log(
+                    Event.SETTING_CHANGED,
+                    mapOf(Parameter.SETTING_NAME to "sound", Parameter.SETTING_VALUE to enabled)
+                )
                 return enabled
             }
             override fun onToggleHaptics(): Boolean {
                 val enabled = !repo.isHapticsEnabled
                 repo.isHapticsEnabled = enabled
+                AnalyticsTracker.log(
+                    Event.SETTING_CHANGED,
+                    mapOf(Parameter.SETTING_NAME to "haptics", Parameter.SETTING_VALUE to enabled)
+                )
                 return enabled
             }
             override fun onToggleReducedMotion(): Boolean {
                 repo.isReducedMotionEnabled = !repo.isReducedMotionEnabled
+                AnalyticsTracker.log(
+                    Event.SETTING_CHANGED,
+                    mapOf(Parameter.SETTING_NAME to "reduced_motion", Parameter.SETTING_VALUE to repo.isReducedMotionEnabled)
+                )
                 return repo.isReducedMotionEnabled
             }
             override fun onToggleColorAssist(): Boolean {
                 repo.isColorAssistEnabled = !repo.isColorAssistEnabled
+                AnalyticsTracker.log(
+                    Event.SETTING_CHANGED,
+                    mapOf(Parameter.SETTING_NAME to "color_assist", Parameter.SETTING_VALUE to repo.isColorAssistEnabled)
+                )
                 return repo.isColorAssistEnabled
             }
             override fun onToggleHint(): Boolean {
                 val next = !repo.isHintEnabled
                 repo.isHintEnabled = next
+                AnalyticsTracker.log(
+                    Event.SETTING_CHANGED,
+                    mapOf(Parameter.SETTING_NAME to "hint", Parameter.SETTING_VALUE to next)
+                )
                 return next
             }
             override fun onPlayButtonClick() = soundManager.playSound(MySoundEvent.BUTTON_CLICK)
             override fun onDialogShow() = soundManager.playSound(MySoundEvent.SWEEP_IN)
             override fun onDialogDismiss() = soundManager.playSound(MySoundEvent.SWEEP_OUT)
             override fun onNavigateToMap() = onNavigateToMap()
-            override fun onExitApp() = mainActivity.finish()
+            override fun onExitApp() {
+                AnalyticsTracker.log(Event.APP_EXIT_CONFIRMED)
+                mainActivity.finish()
+            }
         }
     }
 
@@ -326,6 +378,36 @@ private fun MapRoute(
     LaunchedEffect(mainActivity, state) {
         mainActivity.playGamesSignInFailed.collect { failed ->
             state.cloudSignInFailed = failed
+        }
+    }
+
+    LaunchedEffect(state) {
+        var prevShop = state.showShop
+        snapshotFlow { state.showShop }.distinctUntilChanged().collect { open ->
+            if (open != prevShop) {
+                prevShop = open
+                AnalyticsTracker.log(if (open) Event.SHOP_OPENED else Event.SHOP_CLOSED)
+            }
+        }
+    }
+
+    LaunchedEffect(state) {
+        var prevWheel = state.showWheel
+        snapshotFlow { state.showWheel }.distinctUntilChanged().collect { open ->
+            if (open && !prevWheel) {
+                AnalyticsTracker.log(Event.WHEEL_OPENED)
+            }
+            prevWheel = open
+        }
+    }
+
+    LaunchedEffect(state) {
+        var prevDaily = state.showDailyLogin
+        snapshotFlow { state.showDailyLogin }.distinctUntilChanged().collect { open ->
+            if (open && !prevDaily) {
+                AnalyticsTracker.log(Event.DAILY_LOGIN_OPENED)
+            }
+            prevDaily = open
         }
     }
 
@@ -413,6 +495,20 @@ private fun MapRoute(
         refreshWheelStatus()
         if (outcome == WheelSpinClaimResult.COMMITTED) {
             state.coin = repo.getItemNum(Item.COIN)
+            AnalyticsTracker.log(
+                Event.WHEEL_SPUN,
+                mapOf(
+                    Parameter.PAYMENT_METHOD to if (freeSpin) "free" else "ad",
+                    Parameter.PRIZE_ID to prize.name,
+                )
+            )
+            AnalyticsTracker.log(
+                Event.WHEEL_REWARD_CLAIMED,
+                mapOf(
+                    Parameter.REWARD_TYPE to prize.name,
+                    Parameter.REWARD_AMOUNT to prize.num,
+                )
+            )
             outcome to prize.drawableResId
         } else {
             outcome to 0
@@ -454,7 +550,16 @@ private fun MapRoute(
         ) { committed ->
             if (!mainActivity.isFinishing && !mainActivity.isDestroyed) {
                 if (committed) {
-                    state.coin = repo.getItemNum(Item.COIN)
+                    val balance = repo.getItemNum(Item.COIN)
+                    state.coin = balance
+                    AnalyticsTracker.log(
+                        Event.COINS_EARNED,
+                        mapOf(
+                            Parameter.SOURCE to "banana_ad",
+                            Parameter.AMOUNT to UserProfileEntity.AD_COIN_REWARD,
+                            Parameter.BALANCE to balance,
+                        )
+                    )
                     state.showReward(R.drawable.product_coin_50)
                     soundManager.playSound(MySoundEvent.PLAYER_WIN)
                 } else {
@@ -480,6 +585,20 @@ private fun MapRoute(
             when (outcome) {
                 WheelSpinClaimResult.COMMITTED -> {
                     state.coin = repo.getItemNum(Item.COIN)
+                    AnalyticsTracker.log(
+                        Event.WHEEL_SPUN,
+                        mapOf(
+                            Parameter.PAYMENT_METHOD to "ad",
+                            Parameter.PRIZE_ID to prize.name,
+                        )
+                    )
+                    AnalyticsTracker.log(
+                        Event.WHEEL_REWARD_CLAIMED,
+                        mapOf(
+                            Parameter.REWARD_TYPE to prize.name,
+                            Parameter.REWARD_AMOUNT to prize.num,
+                        )
+                    )
                     if (state.showWheel) {
                         state.preparedWheelPrizeRes = prize.drawableResId
                         state.wheelTargetDegree = target
@@ -508,6 +627,7 @@ private fun MapRoute(
                     val result = mainActivity.resetTestProgress()
                     state.resettingTestProgress = false
                     if (result == PlayGamesCloudSave.Result.Restored) {
+                        AnalyticsTracker.log(Event.PROFILE_RESET, mapOf(Parameter.SOURCE to "debug_reset"))
                         if (soundManager.musicState != repo.isMusicEnabled) soundManager.switchMusicState()
                         if (soundManager.soundState != repo.isSoundEnabled) soundManager.switchSoundState()
                         Toast.makeText(
@@ -537,30 +657,54 @@ private fun MapRoute(
                 soundManager.switchMusicState()
                 val enabled = soundManager.musicState
                 repo.isMusicEnabled = enabled
+                AnalyticsTracker.log(
+                    Event.SETTING_CHANGED,
+                    mapOf(Parameter.SETTING_NAME to "music", Parameter.SETTING_VALUE to enabled)
+                )
                 return enabled
             }
             override fun onToggleSound(): Boolean {
                 soundManager.switchSoundState()
                 val enabled = soundManager.soundState
                 repo.isSoundEnabled = enabled
+                AnalyticsTracker.log(
+                    Event.SETTING_CHANGED,
+                    mapOf(Parameter.SETTING_NAME to "sound", Parameter.SETTING_VALUE to enabled)
+                )
                 return enabled
             }
             override fun onToggleHaptics(): Boolean {
                 val enabled = !repo.isHapticsEnabled
                 repo.isHapticsEnabled = enabled
+                AnalyticsTracker.log(
+                    Event.SETTING_CHANGED,
+                    mapOf(Parameter.SETTING_NAME to "haptics", Parameter.SETTING_VALUE to enabled)
+                )
                 return enabled
             }
             override fun onToggleReducedMotion(): Boolean {
                 repo.isReducedMotionEnabled = !repo.isReducedMotionEnabled
+                AnalyticsTracker.log(
+                    Event.SETTING_CHANGED,
+                    mapOf(Parameter.SETTING_NAME to "reduced_motion", Parameter.SETTING_VALUE to repo.isReducedMotionEnabled)
+                )
                 return repo.isReducedMotionEnabled
             }
             override fun onToggleColorAssist(): Boolean {
                 repo.isColorAssistEnabled = !repo.isColorAssistEnabled
+                AnalyticsTracker.log(
+                    Event.SETTING_CHANGED,
+                    mapOf(Parameter.SETTING_NAME to "color_assist", Parameter.SETTING_VALUE to repo.isColorAssistEnabled)
+                )
                 return repo.isColorAssistEnabled
             }
             override fun onToggleHint(): Boolean {
                 val next = !repo.isHintEnabled
                 repo.isHintEnabled = next
+                AnalyticsTracker.log(
+                    Event.SETTING_CHANGED,
+                    mapOf(Parameter.SETTING_NAME to "hint", Parameter.SETTING_VALUE to next)
+                )
                 return next
             }
             override fun onButtonClick() = soundManager.playSound(MySoundEvent.BUTTON_CLICK)
@@ -651,6 +795,15 @@ private fun MapRoute(
                     if (!mainActivity.isFinishing && !mainActivity.isDestroyed) {
                         if (ok) {
                             state.coin = repo.getItemNum(Item.COIN)
+                            AnalyticsTracker.log(
+                                Event.DAILY_REWARD_CLAIMED,
+                                mapOf(
+                                    Parameter.DAY_INDEX to status.todayIndex,
+                                    Parameter.REWARD_TYPE to reward.item,
+                                    Parameter.REWARD_AMOUNT to reward.amount,
+                                    Parameter.PAYMENT_METHOD to "free",
+                                )
+                            )
                             showDailyRewardCelebration(
                                 reward = reward,
                                 multiplier = 1,
@@ -692,6 +845,15 @@ private fun MapRoute(
                             if (!mainActivity.isFinishing && !mainActivity.isDestroyed) {
                                 if (ok) {
                                     state.coin = repo.getItemNum(Item.COIN)
+                                    AnalyticsTracker.log(
+                                        Event.DAILY_REWARD_CLAIMED,
+                                        mapOf(
+                                            Parameter.DAY_INDEX to dayIndex,
+                                            Parameter.REWARD_TYPE to reward.item,
+                                            Parameter.REWARD_AMOUNT to reward.amount * 2,
+                                            Parameter.PAYMENT_METHOD to "ad_2x",
+                                        )
+                                    )
                                     showDailyRewardCelebration(
                                         reward = reward,
                                         multiplier = 2,
@@ -732,6 +894,15 @@ private fun MapRoute(
                             if (!mainActivity.isFinishing && !mainActivity.isDestroyed) {
                                 if (ok) {
                                     state.coin = repo.getItemNum(Item.COIN)
+                                    AnalyticsTracker.log(
+                                        Event.DAILY_REWARD_CLAIMED,
+                                        mapOf(
+                                            Parameter.DAY_INDEX to dayIndex,
+                                            Parameter.REWARD_TYPE to entry.reward.item,
+                                            Parameter.REWARD_AMOUNT to entry.reward.amount,
+                                            Parameter.PAYMENT_METHOD to "ad_recover",
+                                        )
+                                    )
                                     showDailyRewardCelebration(
                                         reward = entry.reward,
                                         multiplier = 1,
@@ -751,14 +922,37 @@ private fun MapRoute(
             }
 
             override suspend fun onPurchaseProduct(product: ShopProductUi, transactionId: String): Boolean {
-                if (!repo.purchaseItemDurably(product.id, product.price, transactionId)) return false
-                state.coin = repo.getItemNum(Item.COIN)
+                val ok = repo.purchaseItemDurably(product.id, product.price, transactionId)
+                if (!ok) {
+                    AnalyticsTracker.log(
+                        Event.PURCHASE_FAILED,
+                        mapOf(
+                            Parameter.ITEM_ID to product.id,
+                            Parameter.AMOUNT to product.price,
+                        )
+                    )
+                    return false
+                }
+                val balance = repo.getItemNum(Item.COIN)
+                state.coin = balance
+                AnalyticsTracker.log(
+                    Event.ITEM_PURCHASED,
+                    mapOf(
+                        Parameter.ITEM_ID to product.id,
+                        Parameter.CURRENCY to "coins",
+                        Parameter.AMOUNT to product.price,
+                        Parameter.BALANCE to balance,
+                    )
+                )
                 return true
             }
 
             override fun hasEnoughLives(): Boolean = livesTimer.isEnoughLives
             override fun onRetryCloudSignIn() = mainActivity.retryPlayGamesSignIn()
-            override fun onStartGame(level: Int) = onStartGame(level)
+            override fun onStartGame(level: Int) {
+                AnalyticsTracker.log(Event.LEVEL_SELECTED, mapOf(Parameter.LEVEL to level))
+                onStartGame(level)
+            }
             override fun onNavigateBackToMenu() = onNavigateBackToMenu()
         }
     }
@@ -889,6 +1083,7 @@ private fun GameRouteContent(
             override fun onPauseClick() {
                 if (leavingSession || hudState.showPause || gameRef.value?.gameController?.playing != true) return
                 quitOpenedFromBack = false
+                AnalyticsTracker.log(Event.LEVEL_PAUSED, mapOf(Parameter.LEVEL to level))
                 soundManager.playSound(MySoundEvent.BUTTON_CLICK)
                 gameRef.value?.pause()
             }
@@ -896,6 +1091,7 @@ private fun GameRouteContent(
             override fun onResumeGame() {
                 if (leavingSession || !hudState.showPause || hudState.showQuitConfirm) return
                 quitOpenedFromBack = false
+                AnalyticsTracker.log(Event.LEVEL_RESUMED, mapOf(Parameter.LEVEL to level))
                 soundManager.playSound(MySoundEvent.BUTTON_CLICK)
                 gameRef.value?.resumeFromDialog()
             }
@@ -904,6 +1100,7 @@ private fun GameRouteContent(
                 if (leavingSession || !hudState.showQuitConfirm) return
                 leavingSession = true
                 quitOpenedFromBack = false
+                AnalyticsTracker.log(Event.LEVEL_QUIT, mapOf(Parameter.LEVEL to level))
                 soundManager.playSound(MySoundEvent.BUTTON_CLICK)
                 hudState.showQuitConfirm = false
                 gameRef.value?.quitToMap()
@@ -929,6 +1126,7 @@ private fun GameRouteContent(
                 if (leavingSession || (!hudState.showPause && !hudState.showLoss)) return
                 leavingSession = true
                 quitOpenedFromBack = false
+                AnalyticsTracker.log(Event.LEVEL_REPLAYED, mapOf(Parameter.LEVEL to level))
                 gameRef.value?.gameController?.discardCheckpoint()
                 soundManager.playSound(MySoundEvent.BUTTON_CLICK)
                 hudState.showQuitConfirm = false
@@ -955,6 +1153,10 @@ private fun GameRouteContent(
                 val enabled = soundManager.musicState
                 hudState.musicEnabled = enabled
                 mainActivity.userProfileRepository.isMusicEnabled = enabled
+                AnalyticsTracker.log(
+                    Event.SETTING_CHANGED,
+                    mapOf(Parameter.SETTING_NAME to "music", Parameter.SETTING_VALUE to enabled)
+                )
             }
 
             override fun onToggleSound() {
@@ -962,6 +1164,10 @@ private fun GameRouteContent(
                 val enabled = soundManager.soundState
                 hudState.soundEnabled = enabled
                 mainActivity.userProfileRepository.isSoundEnabled = enabled
+                AnalyticsTracker.log(
+                    Event.SETTING_CHANGED,
+                    mapOf(Parameter.SETTING_NAME to "sound", Parameter.SETTING_VALUE to enabled)
+                )
             }
 
             override fun onStartDialogShown() {
@@ -1007,6 +1213,7 @@ private fun GameRouteContent(
             override fun onWinNext() {
                 if (leavingSession || hudState.winDialog == null) return
                 leavingSession = true
+                AnalyticsTracker.log(Event.LEVEL_NEXT_CLICKED, mapOf(Parameter.LEVEL to level))
                 gameRef.value?.gameController?.onWinNext()
             }
 

@@ -19,6 +19,9 @@ import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAd
 import com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAdLoadCallback
 import com.ravlal.monkeypop.BuildConfig
 import com.ravlal.monkeypop.R
+import com.ravlal.monkeypop.services.analytics.AnalyticsTracker
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Event
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Parameter
 import com.ravlal.monkeypop.services.diagnostics.CrashReporter
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -123,6 +126,11 @@ class AdManager(private val activity: Activity) {
         if (destroyed || !ADS_ENABLED || !sdkInitialized) return
         if (rewards.containsKey(kind) || !loading.add(kind)) return
         rewardRetryRunnables.remove(kind)?.let(mainHandler::removeCallbacks)
+        val placement = kind.name.lowercase()
+        AnalyticsTracker.log(
+            Event.AD_REQUESTED,
+            mapOf(Parameter.AD_FORMAT to "rewarded_interstitial", Parameter.AD_PLACEMENT to placement)
+        )
         RewardedInterstitialAd.load(
             activity,
             activity.getString(kind.unit),
@@ -139,6 +147,14 @@ class AdManager(private val activity: Activity) {
                     loading.remove(kind)
                     val msg = "RewardedInterstitial($kind) failed to load: code=${error.code} domain=${error.domain} msg=${error.message}"
                     Log.w(TAG, msg)
+                    AnalyticsTracker.log(
+                        Event.AD_LOAD_FAILED,
+                        mapOf(
+                            Parameter.AD_FORMAT to "rewarded_interstitial",
+                            Parameter.AD_PLACEMENT to placement,
+                            Parameter.ERROR_CODE to error.code,
+                        )
+                    )
                     reportAdErrorOnce("reward_load_${kind.name}_${error.code}", msg)
                     scheduleRewardRetry(kind)
                 }
@@ -184,18 +200,57 @@ class AdManager(private val activity: Activity) {
                 requestAd(kind)
             }
         }
+        val placement = kind.name.lowercase()
         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
-            override fun onAdDismissedFullScreenContent() = finish()
+            override fun onAdShowedFullScreenContent() {
+                AnalyticsTracker.log(
+                    Event.AD_SHOWN,
+                    mapOf(Parameter.AD_FORMAT to "rewarded_interstitial", Parameter.AD_PLACEMENT to placement)
+                )
+            }
+            override fun onAdImpression() {
+                AnalyticsTracker.log(
+                    Event.AD_IMPRESSION,
+                    mapOf(Parameter.AD_FORMAT to "rewarded_interstitial", Parameter.AD_PLACEMENT to placement)
+                )
+            }
+            override fun onAdClicked() {
+                AnalyticsTracker.log(
+                    Event.AD_CLICKED,
+                    mapOf(Parameter.AD_FORMAT to "rewarded_interstitial", Parameter.AD_PLACEMENT to placement)
+                )
+            }
+            override fun onAdDismissedFullScreenContent() {
+                AnalyticsTracker.log(
+                    Event.AD_DISMISSED,
+                    mapOf(Parameter.AD_FORMAT to "rewarded_interstitial", Parameter.AD_PLACEMENT to placement)
+                )
+                finish()
+            }
             override fun onAdFailedToShowFullScreenContent(error: AdError) {
                 val msg = "RewardedInterstitial($kind) failed to show: code=${error.code} msg=${error.message}"
                 Log.w(TAG, msg)
+                AnalyticsTracker.log(
+                    Event.AD_FAILED_TO_SHOW,
+                    mapOf(
+                        Parameter.AD_FORMAT to "rewarded_interstitial",
+                        Parameter.AD_PLACEMENT to placement,
+                        Parameter.ERROR_CODE to error.code,
+                    )
+                )
                 reportAdErrorOnce("reward_show_${kind.name}_${error.code}", msg)
                 finish()
             }
         }
         try {
             ad.show(activity) {
-                if (completion.markEarned()) listener.onEarnReward(transactionId)
+                if (completion.markEarned()) {
+                    AnalyticsTracker.log(
+                        Event.AD_REWARD_GRANTED,
+                        mapOf(Parameter.AD_FORMAT to "rewarded_interstitial", Parameter.AD_PLACEMENT to placement)
+                    )
+                    listener.onEarnReward(transactionId)
+                }
             }
         } catch (e: RuntimeException) {
             Log.w(TAG, "RewardedInterstitial($kind) show threw", e)
@@ -211,6 +266,10 @@ class AdManager(private val activity: Activity) {
         interstitialRetryRunnable?.let(mainHandler::removeCallbacks)
         interstitialRetryRunnable = null
         interstitialLoading = true
+        AnalyticsTracker.log(
+            Event.AD_REQUESTED,
+            mapOf(Parameter.AD_FORMAT to "interstitial", Parameter.AD_PLACEMENT to "level_break")
+        )
         InterstitialAd.load(
             activity,
             activity.getString(R.string.ad_level_interstitial),
@@ -227,6 +286,14 @@ class AdManager(private val activity: Activity) {
                     interstitialLoading = false
                     val msg = "Interstitial failed to load: code=${error.code} domain=${error.domain} msg=${error.message}"
                     Log.w(TAG, msg)
+                    AnalyticsTracker.log(
+                        Event.AD_LOAD_FAILED,
+                        mapOf(
+                            Parameter.AD_FORMAT to "interstitial",
+                            Parameter.AD_PLACEMENT to "level_break",
+                            Parameter.ERROR_CODE to error.code,
+                        )
+                    )
                     reportAdErrorOnce("interstitial_load_${error.code}", msg)
                     scheduleInterstitialRetry()
                 }
@@ -271,10 +338,42 @@ class AdManager(private val activity: Activity) {
             onFinished()
         }
         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
-            override fun onAdDismissedFullScreenContent() = finish()
+            override fun onAdShowedFullScreenContent() {
+                AnalyticsTracker.log(
+                    Event.AD_SHOWN,
+                    mapOf(Parameter.AD_FORMAT to "interstitial", Parameter.AD_PLACEMENT to "level_break")
+                )
+            }
+            override fun onAdImpression() {
+                AnalyticsTracker.log(
+                    Event.AD_IMPRESSION,
+                    mapOf(Parameter.AD_FORMAT to "interstitial", Parameter.AD_PLACEMENT to "level_break")
+                )
+            }
+            override fun onAdClicked() {
+                AnalyticsTracker.log(
+                    Event.AD_CLICKED,
+                    mapOf(Parameter.AD_FORMAT to "interstitial", Parameter.AD_PLACEMENT to "level_break")
+                )
+            }
+            override fun onAdDismissedFullScreenContent() {
+                AnalyticsTracker.log(
+                    Event.AD_DISMISSED,
+                    mapOf(Parameter.AD_FORMAT to "interstitial", Parameter.AD_PLACEMENT to "level_break")
+                )
+                finish()
+            }
             override fun onAdFailedToShowFullScreenContent(error: AdError) {
                 val msg = "Interstitial failed to show: code=${error.code} msg=${error.message}"
                 Log.w(TAG, msg)
+                AnalyticsTracker.log(
+                    Event.AD_FAILED_TO_SHOW,
+                    mapOf(
+                        Parameter.AD_FORMAT to "interstitial",
+                        Parameter.AD_PLACEMENT to "level_break",
+                        Parameter.ERROR_CODE to error.code,
+                    )
+                )
                 reportAdErrorOnce("interstitial_show_${error.code}", msg)
                 finish()
             }

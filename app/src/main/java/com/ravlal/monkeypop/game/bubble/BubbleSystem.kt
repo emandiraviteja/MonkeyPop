@@ -12,6 +12,9 @@ import com.ravlal.monkeypop.game.player.BasicBubble
 import com.ravlal.monkeypop.game.player.PlayerBubble
 import com.ravlal.monkeypop.game.level.MyLevel
 import com.ravlal.monkeypop.game.level.LevelType
+import com.ravlal.monkeypop.services.analytics.AnalyticsTracker
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Event
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Parameter
 import com.ravlal.ravlal_gameengine.Game
 import java.util.ArrayDeque
 import java.util.LinkedList
@@ -86,12 +89,23 @@ class BubbleSystem(private val mGame: Game) {
             pieces.filter { !it.gate }.forEach { key ->
                 key.onCollected = {
                     keysRemaining = (keysRemaining - 1).coerceAtLeast(0)
+                    AnalyticsTracker.log(
+                        Event.KEY_COLLECTED,
+                        mapOf(
+                            Parameter.LEVEL to level.mLevel,
+                            Parameter.KEYS_REMAINING to keysRemaining,
+                        )
+                    )
                     (mGame as? MyGame)?.hudState?.let { hud ->
                         hud.postOnMain { hud.keysRemaining = keysRemaining }
                     }
                     if (keysRemaining == 0) {
                         keyGates.forEach { it.unlock() }
                         keyGateOpened = true
+                        AnalyticsTracker.log(
+                            Event.KEY_GATE_OPENED,
+                            mapOf(Parameter.LEVEL to level.mLevel)
+                        )
                     }
                 }
             }

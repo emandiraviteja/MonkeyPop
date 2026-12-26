@@ -13,6 +13,7 @@ import android.util.Log
 import com.google.android.ump.ConsentInformation
 import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.UserMessagingPlatform
+import com.ravlal.monkeypop.services.analytics.AnalyticsTracker
 import com.ravlal.monkeypop.services.diagnostics.CrashReporter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -185,10 +186,12 @@ object ConsentManager {
         openPrivacyPolicyWithFallback(context) == PrivacyPolicyOpenResult.OPENED
 
     private fun updateState(info: ConsentInformation) {
-        _adsConsentGranted.value = AdManager.ADS_ENABLED && info.canRequestAds()
+        val canRequestAds = info.canRequestAds()
+        _adsConsentGranted.value = AdManager.ADS_ENABLED && canRequestAds
         _privacyOptionsRequired.value = AdManager.ADS_ENABLED &&
             info.privacyOptionsRequirementStatus ==
             ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
+        AnalyticsTracker.updateConsent(canRequestAds)
     }
 }
 

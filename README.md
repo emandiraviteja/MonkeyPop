@@ -595,20 +595,6 @@ Targets, shots, rows, colors, and pattern labels below are read from the bundled
 | 2,161–2,200 | 40 | Double Shooter + Balance |
 | 2,201–2,230 | 30 | Moving Launcher + Double Shooter + Balance |
 
-## v1.0.0.10 changelog
-
-- Added release-ready advertising configuration: production AdMob units are enabled by default in release builds (override with `-PmonkeypopReleaseAds=false`), while debug builds are isolated to Google test ad units via `app/src/debug/res/values/ad_ids.xml`.
-- Added UMP consent handling, Privacy Options access, Privacy Policy link in Settings, and improved rewarded-ad retry handling.
-- Added a release-like debug test mode with Google test ad units and normal level locks; debug level jump and test reset are hidden in this mode.
-- Aligned the Daily Bonus Wheel with Daily Login using local midnight resets (`00:00` DST-safe) and clock-rollback protection: **1 free spin + up to 5 rewarded-ad spins per day**, `X / 5 left today` counter, disabled **Watch Ad** button with live countdown once exhausted, and reward celebration even if the dialog closes mid-commit.
-- Upgraded Room + SQLCipher schema to version `10` (`MIGRATION_9_10`: `wheelAdSpinsUsed`, `wheelAdSpinsDay`) with HMAC-SHA256 signing, seamless one-time v9→v10 hash re-signing, and backwards-compatible cloud save encoding (`optInt`/`optLong`).
-- Added Play Games sign-in retry pill on the map, reward celebrations for Daily Login (1×, 2×, recovery) and More Coins ads, and hardened `isStorageReady()` guards in `UserProfileRepository`.
-- Fixed gameplay banner layout spacing so the shooter stays aligned with the bottom banner container.
-- Added signing keystore (`*.jks`, `*.keystore`), `/app/release/`, and `.kotlin/` to `.gitignore`.
-- Converted 111 drawable PNG/JPG assets to WebP (`cwebp -q 85 -alpha_q 95 -m 4`), reducing drawable size from `17.38 MB` to `2.37 MB` (`-86.4%`) and `app-release.aab` from `41 MB` to `30 MB` (`-27%`). Launcher icons and `home_play.gif` remain unchanged.
-- Preserved the existing local profile and banana balance during upgrade; no wallet reset is part of this release.
-- Verification: `126` unit tests passed (`0` failed); R8-minified release AAB built with zero missing rules; deployed and verified cleanly on Samsung S23 (`RZCW217QQZH`).
-
 ## v1.0.0.9 changelog
 
 - Added encrypted settled-turn game checkpoints and resume after an app restart, including board state, special bubbles, queue strategy, moves, score, objectives, timer, and recovery-offer limits.
@@ -618,3 +604,18 @@ Targets, shots, rows, colors, and pattern labels below are read from the bundled
 - Added a deterministic five-mission-per-day generator. Debug builds log the generated mission preview to Logcat under `DailyMissionPreview`; this is a generator preview, not a completed daily-challenge UI or reward flow.
 - Ads remain disabled by default in both build variants.
 - Verification: 99 unit tests passed; 10 connected tests passed on both the emulator and Samsung S23; debug APK build passed. The latest Logcat-preview change was build-verified.
+
+## v1.0.0.10 changelog
+
+- Added release-ready advertising configuration: production AdMob units are enabled by default in release builds (override with `-PmonkeypopReleaseAds=false`), while debug builds are isolated to Google test ad units via `app/src/debug/res/values/ad_ids.xml`.
+- Added UMP consent handling, Privacy Options access, Privacy Policy link in Settings, and improved rewarded-ad retry handling.
+- Wired zero-PII Firebase Analytics across lifecycle, navigation, level funnel, gameplay, boosters, economy, shop, daily login, wheel, ads, Play Games cloud save, settings, migration, and non-fatal errors via `AnalyticsTracker` and `FirebaseAnalyticsEvents`. Collection stays disabled in `AndroidManifest.xml` and is enabled dynamically by `BuildConfig.ANALYTICS_ENABLED` (default `false` in debug, override with `-PmonkeypopDebugAnalytics=true`; default `true` in release, override with `-PmonkeypopReleaseAnalytics=false`), with Google Consent Mode v2 synced from UMP.
+- Added a release-like debug test mode with Google test ad units and normal level locks; debug level jump and test reset are hidden in this mode.
+- Aligned the Daily Bonus Wheel with Daily Login using local midnight resets (`00:00` DST-safe) and clock-rollback protection: **1 free spin + up to 5 rewarded-ad spins per day**, `X / 5 left today` counter, disabled **Watch Ad** button with live countdown once exhausted, and reward celebration even if the dialog closes mid-commit.
+- Upgraded Room + SQLCipher schema to version `10` (`MIGRATION_9_10`: `wheelAdSpinsUsed`, `wheelAdSpinsDay`) with HMAC-SHA256 signing, seamless one-time v9→v10 hash re-signing, and backwards-compatible cloud save encoding (`optInt`/`optLong`).
+- Added Play Games sign-in retry pill on the map, reward celebrations for Daily Login (1×, 2×, recovery) and More Coins ads, and hardened `isStorageReady()` guards in `UserProfileRepository`.
+- Fixed gameplay banner layout spacing so the shooter stays aligned with the bottom banner container.
+- Added signing keystore (`*.jks`, `*.keystore`), `/app/release/`, and `.kotlin/` to `.gitignore`.
+- Converted 111 drawable PNG/JPG assets to WebP (`cwebp -q 85 -alpha_q 95 -m 4`), reducing drawable size from `17.38 MB` to `2.37 MB` (`-86.4%`) and `app-release.aab` from `41 MB` to `30 MB` (`-27%`). Launcher icons and `home_play.gif` remain unchanged.
+- Preserved the existing local profile and banana balance during upgrade; no wallet reset is part of this release.
+- Verification: `131` unit tests passed (`0` failed); R8-minified release AAB built with zero missing rules; deployed and verified cleanly on Samsung S23 (`RZCW217QQZH`).

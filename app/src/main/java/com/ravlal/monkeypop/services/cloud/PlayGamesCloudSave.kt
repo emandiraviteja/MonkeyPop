@@ -22,6 +22,9 @@ import java.util.zip.GZIPOutputStream
 import com.google.android.gms.tasks.Tasks
 import com.ravlal.monkeypop.data.local.UserProfileEntity
 import com.ravlal.monkeypop.data.repository.UserProfileRepository
+import com.ravlal.monkeypop.services.analytics.AnalyticsTracker
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Event
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Parameter
 import com.ravlal.monkeypop.services.diagnostics.CrashReporter
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
@@ -74,9 +77,11 @@ internal class PlayGamesCloudSave(
                 _syncState.value = SyncState.NOT_SIGNED_IN
                 return@withContext Result.NotSignedIn
             }
+            AnalyticsTracker.log(Event.CLOUD_SYNC_STARTED)
             val playerId = await(PlayGames.getPlayersClient(activity).currentPlayerId)
             val previousPlayer = preferences.getString("player", null)
             if (previousPlayer != null && previousPlayer != playerId) {
+                AnalyticsTracker.log(Event.CLOUD_CONFLICT_DETECTED, mapOf(Parameter.REASON to "player_changed"))
                 _syncState.value = SyncState.CONFLICT
                 return@withContext conflict()
             }
@@ -84,10 +89,12 @@ internal class PlayGamesCloudSave(
             val client = PlayGames.getSnapshotsClient(activity)
             val opened = await(client.open(SAVE_NAME, true))
             if (opened.isConflict) {
+                AnalyticsTracker.log(Event.CLOUD_CONFLICT_DETECTED, mapOf(Parameter.REASON to "snapshot_conflict"))
                 _syncState.value = SyncState.CONFLICT
                 return@withContext conflict()
             }
             val snapshot = opened.data ?: run {
+                AnalyticsTracker.log(Event.CLOUD_SYNC_FAILED, mapOf(Parameter.ERROR_CODE to "snapshot_null"))
                 _syncState.value = SyncState.UNAVAILABLE
                 return@withContext Result.Unavailable
             }
@@ -112,32 +119,47 @@ internal class PlayGamesCloudSave(
                     lastSyncedFingerprint = previousData
                 )) {
                     CloudSavePolicy.Decision.ASK_TO_RESTORE -> {
+                        AnalyticsTracker.log(
+                            Event.CLOUD_SYNC_COMPLETED,
+                            mapOf(Parameter.SYNC_RESULT to "restore_available")
+                        )
                         _syncState.value = SyncState.RESTORE_AVAILABLE
                         return@withContext Result.RestoreAvailable
                     }
                     CloudSavePolicy.Decision.RESTORE_REMOTE -> {
                         val profile = remoteProfile ?: run {
+                            AnalyticsTracker.log(Event.CLOUD_CONFLICT_DETECTED, mapOf(Parameter.REASON to "decode_null"))
                             _syncState.value = SyncState.CONFLICT
                             return@withContext conflict()
                         }
                         if (!repository.restoreCloudProfileDurably(local, profile)) {
+                            AnalyticsTracker.log(Event.CLOUD_CONFLICT_DETECTED, mapOf(Parameter.REASON to "restore_rejected"))
                             _syncState.value = SyncState.CONFLICT
                             return@withContext conflict()
                         }
                         repository.clearActiveGameCheckpoint()
                         preferences.edit().putString("player", playerId)
                             .putString("last_cloud_fingerprint", remoteFingerprint).commit()
+                        AnalyticsTracker.log(
+                            Event.CLOUD_SYNC_COMPLETED,
+                            mapOf(Parameter.SYNC_RESULT to "restored")
+                        )
                         _syncState.value = SyncState.SYNCED
                         return@withContext Result.Restored
                     }
                     CloudSavePolicy.Decision.CONFLICT -> {
                         // Both devices may have spent coins. Don't guess which balance is correct.
+                        AnalyticsTracker.log(Event.CLOUD_CONFLICT_DETECTED, mapOf(Parameter.REASON to "diverged"))
                         _syncState.value = SyncState.CONFLICT
                         return@withContext conflict()
                     }
                     CloudSavePolicy.Decision.SYNCHRONIZED -> {
                         preferences.edit().putString("player", playerId)
                             .putString("last_cloud_fingerprint", remoteFingerprint).commit()
+                        AnalyticsTracker.log(
+                            Event.CLOUD_SYNC_COMPLETED,
+                            mapOf(Parameter.SYNC_RESULT to "synced")
+                        )
                         _syncState.value = SyncState.SYNCED
                         return@withContext Result.Synced
                     }
@@ -146,10 +168,12 @@ internal class PlayGamesCloudSave(
 
                 // A sign-in switch while the snapshot was open must not copy profiles across accounts.
                 if (await(PlayGames.getPlayersClient(activity).currentPlayerId) != playerId) {
+                    AnalyticsTracker.log(Event.CLOUD_CONFLICT_DETECTED, mapOf(Parameter.REASON to "player_switched"))
                     _syncState.value = SyncState.CONFLICT
                     return@withContext conflict()
                 }
                 if (!writePayload(snapshot, client, localData)) {
+                    AnalyticsTracker.log(Event.CLOUD_SYNC_FAILED, mapOf(Parameter.ERROR_CODE to "write_failed"))
                     _syncState.value = SyncState.UNAVAILABLE
                     return@withContext Result.Unavailable
                 }
@@ -157,6 +181,10 @@ internal class PlayGamesCloudSave(
                 closed = true
                 preferences.edit().putString("player", playerId)
                     .putString("last_cloud_fingerprint", localFingerprint).commit()
+                AnalyticsTracker.log(
+                    Event.CLOUD_SYNC_COMPLETED,
+                    mapOf(Parameter.SYNC_RESULT to "uploaded")
+                )
                 _syncState.value = SyncState.SYNCED
                 Result.Synced
             } finally {
@@ -170,6 +198,10 @@ internal class PlayGamesCloudSave(
             }
         } catch (error: Exception) {
             Log.w(TAG, "Cloud sync unavailable", error)
+            AnalyticsTracker.log(
+                Event.CLOUD_SYNC_FAILED,
+                mapOf(Parameter.ERROR_CODE to error.javaClass.simpleName)
+            )
             reportCloudError("sync_failed", error)
             _syncState.value = SyncState.UNAVAILABLE
             Result.Unavailable

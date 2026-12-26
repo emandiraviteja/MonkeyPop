@@ -8,6 +8,9 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import com.ravlal.monkeypop.services.ads.AdManager
 import com.ravlal.monkeypop.services.ads.ConsentManager
+import com.ravlal.monkeypop.services.analytics.AnalyticsTracker
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Event
+import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Parameter
 import com.ravlal.monkeypop.MainActivity
 import com.ravlal.monkeypop.R
 import com.ravlal.monkeypop.data.local.UserProfileEntity
@@ -295,6 +298,20 @@ class GameController(
                 if (purchased == RecoveryPurchaseOutcome.PURCHASED) {
                     recoveryTransactionAwaitingUse = recoveryTransactionId
                     recoveryTransactionId = null
+                    val levelNum = (mGame.level as? MyLevel)?.mLevel ?: 0
+                    val isTimeOffer = (mGame.level as? MyLevel)?.isTimed == true && timedExtraOffer
+                    AnalyticsTracker.log(
+                        Event.COINS_SPENT,
+                        mapOf(
+                            Parameter.SOURCE to if (isTimeOffer) "extra_time" else "extra_moves",
+                            Parameter.AMOUNT to UserProfileEntity.EXTRA_MOVES_PRICE,
+                            Parameter.LEVEL to levelNum,
+                        )
+                    )
+                    AnalyticsTracker.log(
+                        if (isTimeOffer) Event.EXTRA_TIME_ACCEPTED else Event.EXTRA_MOVE_ACCEPTED,
+                        mapOf(Parameter.LEVEL to levelNum, Parameter.PAYMENT_METHOD to "coins")
+                    )
                     if ((mGame.level as? MyLevel)?.isTimed == true) {
                         val wasTimeOffer = timedExtraOffer
                         timedExtraOffer = false
@@ -356,6 +373,10 @@ class GameController(
                     mWinText.activate()
                     createConfetti(2000L)
                     mGame.soundManager.playSound(MySoundEvent.PLAYER_WIN)
+                    AnalyticsTracker.log(
+                        Event.BONUS_TIME_STARTED,
+                        mapOf(Parameter.LEVEL to (mGame.level as MyLevel).mLevel)
+                    )
                     mState = GameControllerState.BONUS_TIME
                     mTotalMillis = 0L
                 }
@@ -381,14 +402,27 @@ class GameController(
                         coinPrice = UserProfileEntity.EXTRA_MOVES_PRICE
                     )
                     coinOfferAvailable = false
+                    val offerLevel = (mGame.level as MyLevel).mLevel
                     when (offer) {
                         RecoveryOffer.COIN_MOVES, RecoveryOffer.COIN_TIME -> {
+                            AnalyticsTracker.log(
+                                if (offer == RecoveryOffer.COIN_TIME) Event.EXTRA_TIME_OFFERED else Event.EXTRA_MOVE_OFFERED,
+                                mapOf(Parameter.LEVEL to offerLevel, Parameter.PAYMENT_METHOD to "coins")
+                            )
                             mHudState.postOnMain { mHudState.moveOfferBalance = balance }
                         }
                         RecoveryOffer.AD_MOVES -> {
+                            AnalyticsTracker.log(
+                                Event.EXTRA_MOVE_OFFERED,
+                                mapOf(Parameter.LEVEL to offerLevel, Parameter.PAYMENT_METHOD to "ad")
+                            )
                             offerAdMoves(extraTime = false)
                         }
                         RecoveryOffer.AD_TIME -> {
+                            AnalyticsTracker.log(
+                                Event.EXTRA_TIME_OFFERED,
+                                mapOf(Parameter.LEVEL to offerLevel, Parameter.PAYMENT_METHOD to "ad")
+                            )
                             adOfferAvailable = false
                             timedExtraOffer = false
                             mHudState.postOnMain { mHudState.showExtraTime = true }
@@ -535,6 +569,14 @@ class GameController(
         if (cleared && used <= objective.shotLimit) {
             challengeResolved = true
             gameEvent(MyGameEvent.CHALLENGE_COMPLETED)
+            AnalyticsTracker.log(
+                Event.CHALLENGE_COMPLETED,
+                mapOf(
+                    Parameter.LEVEL to (mGame.level as MyLevel).mLevel,
+                    Parameter.BUBBLE_COLOR to objective.color.name.lowercase(),
+                    Parameter.MOVES_USED to used,
+                )
+            )
             nearMissMillis = 1800L
             mHudState.postOnMain {
                 mHudState.challengeText = null
@@ -602,6 +644,16 @@ class GameController(
         mBasicBubble.enable = true
         boosterManager.setEnable(true)
         checkpointSaveRequested = true
+        AnalyticsTracker.log(
+            Event.LEVEL_STARTED,
+            mapOf(
+                Parameter.LEVEL to timedLevel.mLevel,
+                Parameter.LEVEL_TYPE to timedLevel.mLevelType?.name?.lowercase(),
+                Parameter.IS_TIMED to timedLevel.isTimed,
+                Parameter.HAS_DOUBLE_SHOOTER to (timedLevel.mLevelType == LevelType.DOUBLE_SHOOTER),
+                Parameter.HAS_MOVING_LAUNCHER to (timedLevel.mLevelType == LevelType.MOVING_LAUNCHER),
+            )
+        )
         if ((mGame.level as MyLevel).mLevelTutorial != null) {
             showTutorialDialog()
         }
@@ -646,6 +698,13 @@ class GameController(
             if (level.isTimed && timedRunning && activePlayMillis > 0L) {
                 (mGame as MyGame).pauseForInterruption()
             }
+            AnalyticsTracker.log(
+                Event.LEVEL_CHECKPOINT_RESTORED,
+                mapOf(
+                    Parameter.LEVEL to level.mLevel,
+                    Parameter.MOVES_REMAINING to saved.moves,
+                )
+            )
         }.onFailure { error ->
             com.ravlal.monkeypop.services.diagnostics.CrashReporter.recordNonFatal(
                 "checkpoint_restore_failed",
@@ -727,6 +786,13 @@ class GameController(
             tutorial.drawableId
         )
         mParent.soundManager.playSound(MySoundEvent.SWEEP_IN)
+        AnalyticsTracker.log(
+            Event.TUTORIAL_SHOWN,
+            mapOf(
+                Parameter.LEVEL to mGame.level.mLevel,
+                Parameter.TUTORIAL_TYPE to tutorial.name.lowercase(),
+            )
+        )
         mHudState.postOnMain { mHudState.tutorialDialog = data }
     }
 
@@ -734,6 +800,13 @@ class GameController(
         val current = mHudState.tutorialDialog ?: return
         mParent.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
         mParent.soundManager.playSound(MySoundEvent.SWEEP_OUT)
+        AnalyticsTracker.log(
+            Event.TUTORIAL_COMPLETED,
+            mapOf(
+                Parameter.LEVEL to mGame.level.mLevel,
+                Parameter.TUTORIAL_TYPE to current.tutorial.name.lowercase(),
+            )
+        )
         mHudState.tutorialDialog = null
         val repo = (mParent as MainActivity).userProfileRepository
 
@@ -801,6 +874,17 @@ class GameController(
             }
             val reward = maxOf(earlyReceipt.coinReward, finalReceipt.coinReward)
             val milestoneReached = earlyReceipt.milestoneReached || finalReceipt.milestoneReached
+            AnalyticsTracker.log(
+                Event.LEVEL_WON,
+                mapOf(
+                    Parameter.LEVEL to number,
+                    Parameter.LEVEL_TYPE to level.mLevelType?.name?.lowercase(),
+                    Parameter.SCORE to score,
+                    Parameter.STARS to stars,
+                    Parameter.REWARD_AMOUNT to reward,
+                    Parameter.DURATION_MS to activePlayMillis,
+                )
+            )
             val data = WinDialogData(number, score, stars, reward, milestoneReached)
             mParent.soundManager.playSound(MySoundEvent.GAME_COMPLETE)
             val showResult = { if (!exitRequested) mHudState.winDialog = data }
@@ -876,6 +960,22 @@ class GameController(
         clearCheckpoint()
         finishOfflineAttempt(won = false)
         mBasicBubble.completeLevel(false, activePlayMillis)
+        val failReason = when {
+            balanceLost -> "balance_lost"
+            boardBlocked -> "board_blocked"
+            (mGame.level as? MyLevel)?.isTimed == true && timedRemainingMillis <= 0L -> "out_of_time"
+            else -> "out_of_moves"
+        }
+        AnalyticsTracker.log(
+            Event.LEVEL_LOST,
+            mapOf(
+                Parameter.LEVEL to (mGame.level as MyLevel).mLevel,
+                Parameter.LEVEL_TYPE to (mGame.level as MyLevel).mLevelType?.name?.lowercase(),
+                Parameter.FAIL_REASON to failReason,
+                Parameter.SCORE to (mGame.level as MyLevel).mScore,
+                Parameter.DURATION_MS to activePlayMillis,
+            )
+        )
         mHudState.postOnMain {
             mHudState.lossBoardBlocked = boardBlocked
             mHudState.lossBalance = balanceLost
@@ -923,10 +1023,15 @@ class GameController(
         if (mHudState.moveOfferBalance == null || !awaitingMoves || exitRequested || winStarted) return
         mHudState.moveOfferBalance = null
         mParent.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+        val levelNum = (mGame.level as MyLevel).mLevel
         if (buy) {
             purchaseRequested = true
         } else {
             val wasTimeOffer = timedExtraOffer
+            AnalyticsTracker.log(
+                if (wasTimeOffer) Event.EXTRA_TIME_DECLINED else Event.EXTRA_MOVE_DECLINED,
+                mapOf(Parameter.LEVEL to levelNum, Parameter.PAYMENT_METHOD to "coins")
+            )
             offerAdMoves(extraTime = wasTimeOffer)
         }
     }
@@ -947,6 +1052,10 @@ class GameController(
         mHudState.showAdExtraMove = false
         val isExtraTime = mHudState.showExtraTime
         mHudState.showExtraTime = false
+        AnalyticsTracker.log(
+            if (isExtraTime) Event.EXTRA_TIME_DECLINED else Event.EXTRA_MOVE_DECLINED,
+            mapOf(Parameter.LEVEL to (mGame.level as MyLevel).mLevel, Parameter.PAYMENT_METHOD to "ad")
+        )
         if (isExtraTime) {
             timedExtraOffer = false
             showLossDialog()
@@ -1003,7 +1112,12 @@ class GameController(
 
     override fun onEarnReward(transactionId: String) {
         mGame.gameEngine.resumeGame()
+        val levelNum = (mGame.level as MyLevel).mLevel
         if (timedExtraOffer) {
+            AnalyticsTracker.log(
+                Event.EXTRA_TIME_ACCEPTED,
+                mapOf(Parameter.LEVEL to levelNum, Parameter.PAYMENT_METHOD to "ad")
+            )
             timedExtraOffer = false
             awaitingMoves = false
             timedRemainingMillis = EXTRA_TIME_SECONDS * 1000L
@@ -1014,6 +1128,10 @@ class GameController(
             checkpointSaveRequested = true
             return
         }
+        AnalyticsTracker.log(
+            Event.EXTRA_MOVE_ACCEPTED,
+            mapOf(Parameter.LEVEL to levelNum, Parameter.PAYMENT_METHOD to "ad")
+        )
         gameEvent(MyGameEvent.ADD_EXTRA_MOVE)
     }
 
