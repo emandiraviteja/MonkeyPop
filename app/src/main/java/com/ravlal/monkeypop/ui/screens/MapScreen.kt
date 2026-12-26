@@ -53,6 +53,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -444,7 +445,18 @@ fun MapScreen(
 
     val unlockedPage = LevelMapPaging.pageFor(state.currentLevel)
     val maxPage = LevelMapPaging.maxPage(state.currentLevel, debugLevels)
-    var page by rememberSaveable(unlockedPage) { mutableIntStateOf(unlockedPage) }
+    var savedUnlockedPage by rememberSaveable { mutableIntStateOf(unlockedPage) }
+    var savedPage by rememberSaveable { mutableIntStateOf(unlockedPage) }
+    val page = LevelMapPaging.resolvePage(
+        savedPage = savedPage,
+        savedUnlockedPage = savedUnlockedPage,
+        currentUnlockedPage = unlockedPage,
+        maxPage = maxPage
+    )
+    SideEffect {
+        if (savedPage != page) savedPage = page
+        if (savedUnlockedPage != unlockedPage) savedUnlockedPage = unlockedPage
+    }
     val pageRange = LevelMapPaging.range(page)
     val firstLevel = pageRange.first
     LaunchedEffect(firstLevel, state.currentLevel, state.completedLevels) {
@@ -456,7 +468,7 @@ fun MapScreen(
         delay(1200L)
         val anyOpen = state.showWheel || state.showDailyLogin || state.levelDialog != null ||
             state.showShop || state.showSettings || state.showPlayerName
-        if (!anyOpen && page == unlockedPage) {
+        if (!anyOpen && savedPage == LevelMapPaging.pageFor(state.currentLevel)) {
             if (actions.isWheelReady()) {
                 actions.onRefreshWheelStatus()
                 state.wheelOpenLevelAfterPrize = state.currentLevel < MAP_TOTAL_LEVELS
@@ -542,7 +554,7 @@ fun MapScreen(
                     onJump = if (debugLevels) ({ showLevelJump = true }) else null,
                     onStep = { step ->
                         actions.onButtonClick()
-                        page = (page + step).coerceIn(0, maxPage)
+                        savedPage = (page + step).coerceIn(0, maxPage)
                     },
                     modifier = Modifier.align(Alignment.BottomCenter)
                         .padding(horizontal = dimens.button.wheel + dimens.spacing.sm * 2,
@@ -653,15 +665,20 @@ fun MapScreen(
                 )
 
                 // Subtle retry pill shown only when silent Play Games sign-in failed.
+                // Anchored above the Settings button so it never overlaps the bottom chapter pager or Level 1.
                 if (state.cloudSignInFailed) {
                     val retryDesc = stringResource(id = R.string.txt_cloud_signin_retry_desc)
                     Box(
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = dimens.spacing.sm)
+                            .align(Alignment.BottomStart)
+                            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Start))
+                            .padding(
+                                start = dimens.spacing.sm,
+                                bottom = dimens.button.round + dimens.spacing.sm * 2
+                            )
                             .heightIn(min = 48.dp)
                             .clip(CircleShape)
-                            .background(Color(0xE6FFF4D2))
+                            .background(Color(0xF2FFF4D2))
                             .border(2.dp, Color(0xFF7D4814), CircleShape)
                             .semantics { contentDescription = retryDesc }
                             .clickable(role = Role.Button) {
@@ -734,7 +751,7 @@ fun MapScreen(
                     TextButton(
                         enabled = levelNumber != null,
                         onClick = {
-                            levelNumber?.let { page = (it - 1) / levelsPerPage }
+                            levelNumber?.let { savedPage = (it - 1) / levelsPerPage }
                             showLevelJump = false
                         }
                     ) { Text("Go") }

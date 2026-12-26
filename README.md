@@ -24,7 +24,7 @@ This README describes the checked-in implementation. Historical plans and previo
 | Setting | Current implementation |
 |---|---|
 | Application ID | `com.ravlal.monkeypop` |
-| Version | `1.0.0.10`, version code `10` |
+| Version | `1.0.0.11`, version code `11` |
 | Android SDK | Minimum 24; target 36; compile 37 |
 | Language / UI | Kotlin, Jetpack Compose, custom RavLal game engine |
 | Levels | 2,230 authored XML levels; higher levels use deterministic generation |
@@ -619,3 +619,12 @@ Targets, shots, rows, colors, and pattern labels below are read from the bundled
 - Converted 111 drawable PNG/JPG assets to WebP (`cwebp -q 85 -alpha_q 95 -m 4`), reducing drawable size from `17.38 MB` to `2.37 MB` (`-86.4%`) and `app-release.aab` from `41 MB` to `30 MB` (`-27%`). Launcher icons and `home_play.gif` remain unchanged.
 - Preserved the existing local profile and banana balance during upgrade; no wallet reset is part of this release.
 - Verification: `131` unit tests passed (`0` failed); R8-minified release AAB built with zero missing rules; deployed and verified cleanly on Samsung S23 (`RZCW217QQZH`).
+
+## v1.0.0.11 changelog
+
+- Fixed repeated Google Play Games sign-in dialog on cold starts by persisting `auto_signin_attempted` in `play_games_cloud_sync` `SharedPreferences` and clearing the retry pill state on `Synced`/`Restored`/`RestoreAvailable`.
+- Eliminated the 1-second initial-board flash when resuming mid-level from an active checkpoint by preloading and decoding `GameAttemptCheckpoint` on `Dispatchers.IO` before constructing `MyGame`, restoring synchronously inside `GameController.onStart()` before the first frame (skipped on Restart via `sessionKey == 0`).
+- Fixed Map chapter paging staying stuck on levels `1–10` after clearing milestone Level 10 and returning from the interstitial ad by persisting `savedUnlockedPage` alongside `savedPage` and resolving via `LevelMapPaging.resolvePage(...)`.
+- Hardened Play Games cloud restore: routed auto and manual sign-in callbacks through shared `handleSyncResult(...)` (handling `Conflict` and `Restored` instead of dropping them), removed the one-shot `conflictReported` lock, added `CloudRestoreGuard.isFresh(...)` and `CloudRestoreGuard.hasSameRestoreState(...)` so onboarding/metadata writes cannot block restore, and added Crashlytics non-fatal logging (`cloud_restore_failed`, `cloud_restore_stale_local`, `cloud_restore_storage_unavailable`).
+- Fixed `Cloud Sign-In` retry pill overlapping the `1–10` chapter pager on the Map by moving it to `Alignment.BottomStart` above the Settings button with cutout insets; verified zero overlap across phone, small phone, and landscape previews.
+- Verification: `135` unit tests passed (`0` failed); R8-minified release AAB built for Internal Testing QA.

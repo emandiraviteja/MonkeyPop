@@ -36,6 +36,8 @@ import com.ravlal.monkeypop.R
 import com.ravlal.monkeypop.data.local.UserProfileEntity
 import com.ravlal.monkeypop.ui.state.ActiveBooster
 import com.ravlal.monkeypop.ui.state.GameHudState
+import com.ravlal.monkeypop.game.GameAttemptCheckpoint
+import com.ravlal.monkeypop.game.GameAttemptCheckpointCodec
 import com.ravlal.monkeypop.game.MyGame
 import com.ravlal.monkeypop.shop.Item
 import com.ravlal.monkeypop.shop.PrizeManager
@@ -967,9 +969,31 @@ private fun GameRoute(
     onExitToMap: () -> Unit
 ) {
     var ready by remember(level) { mutableStateOf(false) }
+    var preloadedCheckpoint by remember(level) { mutableStateOf<GameAttemptCheckpoint?>(null) }
     LaunchedEffect(level) {
         try {
-            withContext(Dispatchers.IO) { mainActivity.levelManager.getLevel(level) }
+            val loaded = withContext(Dispatchers.IO) {
+                mainActivity.levelManager.getLevel(level)
+                val repo = mainActivity.userProfileRepository
+                val saved = runCatching { repo.getActiveGameCheckpoint() }.getOrNull()
+                if (saved != null && saved.level == level) {
+                    val decoded = runCatching {
+                        GameAttemptCheckpointCodec.decode(saved.payload, level)
+                    }.getOrNull()
+                    if (decoded == null || decoded.moves <= 0) {
+                        repo.invalidateAndQueueCheckpointClear()
+                        null
+                    } else {
+                        decoded
+                    }
+                } else {
+                    if (saved != null) {
+                        repo.invalidateAndQueueCheckpointClear()
+                    }
+                    null
+                }
+            }
+            preloadedCheckpoint = loaded
             ready = true
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
@@ -993,6 +1017,7 @@ private fun GameRoute(
         GameRouteContent(
             mainActivity = mainActivity,
             level = level,
+            preloadedCheckpoint = if (sessionKey == 0) preloadedCheckpoint else null,
             onExitToMap = onExitToMap,
             onRestart = { sessionKey += 1 }
         )
@@ -1003,10 +1028,21 @@ private fun GameRoute(
 private fun GameRouteContent(
     mainActivity: MainActivity,
     level: Int,
+    preloadedCheckpoint: GameAttemptCheckpoint?,
     onExitToMap: () -> Unit,
     onRestart: () -> Unit
 ) {
-    val hudState = remember(level) { GameHudState(initialLevel = level) }
+    val hudState = remember(level) {
+        GameHudState(initialLevel = level).also { hud ->
+            if (preloadedCheckpoint != null) {
+                hud.updateMoves(preloadedCheckpoint.moves)
+                hud.updateScore(preloadedCheckpoint.score)
+                hud.keysRemaining = preloadedCheckpoint.board.keysRemaining
+                hud.showBoosterBar = true
+                hud.showMoves = true
+            }
+        }
+    }
     val gameRef = remember(level) { mutableStateOf<MyGame?>(null) }
     val soundManager = remember(mainActivity) { mainActivity.soundManager as MySoundManager }
     var leavingSession by remember(level) { mutableStateOf(false) }
@@ -1036,12 +1072,19 @@ private fun GameRouteContent(
         }
     }
 
-    val actions = remember(mainActivity, level, hudState, onExitToMap, onRestart) {
+    val actions = remember(mainActivity, level, hudState, preloadedCheckpoint, onExitToMap, onRestart) {
         object : GameScreenActions {
             override fun onGameViewReady(gameView: GameView) {
                 if (gameRef.value != null || gameLoadFailed || leavingSession) return
                 try {
-                    val game = MyGame(mainActivity, gameView, level, hudState, onExitToMap)
+                    val game = MyGame(
+                        mainActivity,
+                        gameView,
+                        level,
+                        hudState,
+                        onExitToMap,
+                        preloadedCheckpoint
+                    )
                     gameRef.value = game
                     game.start()
                     if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {

@@ -1,9 +1,13 @@
 package com.ravlal.monkeypop
 
+import com.ravlal.monkeypop.data.local.UserProfileEntity
 import com.ravlal.monkeypop.services.cloud.CloudProgressMerger
+import com.ravlal.monkeypop.services.cloud.CloudRestoreGuard
 import com.ravlal.monkeypop.services.cloud.CloudSavePolicy
 import com.ravlal.monkeypop.services.cloud.CloudSyncBackoff
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CloudSavePolicyTest {
@@ -69,5 +73,47 @@ class CloudSavePolicyTest {
             listOf(-2, -1, 1, 5, 10),
             CloudProgressMerger.mergeSeenTutorials(listOf(5, -1, 1), listOf(-2, 1, 10))
         )
+    }
+
+    @Test
+    fun isFreshIgnoresOnboardingAndTutorialsButDetectsProgress() {
+        val freshWithOnboarding = UserProfileEntity(
+            playerName = "Ravi",
+            profileNameSet = true,
+            seenTutorialsJson = "[-1,1]",
+            musicEnabled = false,
+            soundEnabled = false
+        )
+        assertTrue(CloudRestoreGuard.isFresh(freshWithOnboarding))
+        assertFalse(CloudRestoreGuard.isFresh(freshWithOnboarding.copy(currentLevel = 2)))
+        assertFalse(CloudRestoreGuard.isFresh(freshWithOnboarding.copy(completedLevels = 1)))
+        assertFalse(CloudRestoreGuard.isFresh(freshWithOnboarding.copy(coins = UserProfileEntity.INITIAL_COINS + 10)))
+        assertFalse(CloudRestoreGuard.isFresh(freshWithOnboarding.copy(dailyStartDay = 20000L)))
+        assertFalse(CloudRestoreGuard.isFresh(freshWithOnboarding.copy(wheelLastSpinTime = 1234L)))
+    }
+
+    @Test
+    fun hasSameRestoreStateIgnoresMetadataAndPrefsButBlocksConcurrentEconomyOrProgress() {
+        val base = UserProfileEntity(createdAt = 100L, updatedAt = 100L)
+        val metadataChanged = base.copy(
+            updatedAt = 999L,
+            playerName = "Ravi",
+            profileNameSet = true,
+            musicEnabled = false,
+            soundEnabled = false,
+            reducedMotionEnabled = true,
+            colorAssistEnabled = true,
+            lives = 3,
+            livesMillisLeft = 5000L,
+            seenTutorialsJson = "[1]",
+            integrityHash = "abc"
+        )
+        assertTrue(CloudRestoreGuard.hasSameRestoreState(base, metadataChanged))
+        assertFalse(CloudRestoreGuard.hasSameRestoreState(base, base.copy(coins = base.coins + 50)))
+        assertFalse(CloudRestoreGuard.hasSameRestoreState(base, base.copy(currentLevel = 2)))
+        assertFalse(CloudRestoreGuard.hasSameRestoreState(base, base.copy(completedLevels = 1)))
+        assertFalse(CloudRestoreGuard.hasSameRestoreState(base, base.copy(colorBalls = 1)))
+        assertFalse(CloudRestoreGuard.hasSameRestoreState(base, base.copy(dailyClaimedMask = 1)))
+        assertFalse(CloudRestoreGuard.hasSameRestoreState(base, base.copy(wheelAdSpinsUsed = 1)))
     }
 }

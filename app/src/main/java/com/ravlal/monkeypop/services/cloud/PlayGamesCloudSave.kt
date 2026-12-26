@@ -42,7 +42,6 @@ internal class PlayGamesCloudSave(
     private val repository: UserProfileRepository
 ) {
     private val preferences = activity.getSharedPreferences("play_games_cloud_sync", Context.MODE_PRIVATE)
-    private var conflictReported = false
     private var cachedProfile: UserProfileEntity? = null
     private var cachedData: String? = null
     private val reportedErrorKeys = ConcurrentHashMap.newKeySet<String>()
@@ -113,7 +112,7 @@ internal class PlayGamesCloudSave(
                 val remoteProfile = if (remote.isNotEmpty()) CloudProfileCodec.decode(remote) else null
                 when (CloudSavePolicy.decide(
                     remoteExists = remote.isNotEmpty(),
-                    localIsFresh = isFresh(local),
+                    localIsFresh = CloudRestoreGuard.isFresh(local),
                     localFingerprint = localFingerprint,
                     remoteFingerprint = remoteFingerprint,
                     lastSyncedFingerprint = previousData
@@ -245,7 +244,6 @@ internal class PlayGamesCloudSave(
                     if (!repository.restoreCloudProfileDurably(expectedLocal, fresh)) return@withContext Result.Conflict
                     preferences.edit().putString("player", playerId)
                         .putString("last_cloud_fingerprint", fingerprint(data)).commit()
-                    conflictReported = false
                     Result.Restored
                 } finally {
                     if (!closed) {
@@ -422,23 +420,7 @@ internal class PlayGamesCloudSave(
             capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
-    private fun isFresh(p: UserProfileEntity): Boolean =
-        // A newly installed device may collect the profile name before cloud sync starts.
-        // Name entry alone must not prevent restoring the signed-in player's progress.
-        p.currentLevel == UserProfileEntity.STARTING_LEVEL &&
-            p.coins == UserProfileEntity.INITIAL_COINS &&
-            p.colorBalls == UserProfileEntity.STARTING_COLOR_BALLS &&
-            p.fireballs == UserProfileEntity.STARTING_FIREBALLS &&
-            p.bombs == UserProfileEntity.STARTING_BOMBS && p.completedLevels == 0 && p.levelStarsJson == "{}" &&
-            p.highScoresJson == "{}" && p.seenTutorialsJson == "[]" && p.wheelLastSpinTime == 0L &&
-            p.wheelAdSpinsUsed == 0 && p.wheelAdSpinsDay == 0L &&
-            p.dailyClaimedMask == 0 && p.dailyStartDay == 0L
-
-    private fun conflict(): Result {
-        if (conflictReported) return Result.Unavailable
-        conflictReported = true
-        return Result.Conflict
-    }
+    private fun conflict(): Result = Result.Conflict
 
     enum class Result { Synced, Restored, RestoreAvailable, Offline, NotSignedIn, Conflict, Unavailable }
     enum class SyncState { IDLE, SYNCING, SYNCED, OFFLINE, NOT_SIGNED_IN, CONFLICT, RESTORE_AVAILABLE, UNAVAILABLE }

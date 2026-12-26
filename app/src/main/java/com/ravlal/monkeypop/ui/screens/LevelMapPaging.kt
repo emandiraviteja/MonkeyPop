@@ -22,6 +22,20 @@ internal object LevelMapPaging {
         level in 1..UserProfileEntity.TOTAL_LEVELS &&
             (debugLevels || level <= currentLevel.coerceIn(1, UserProfileEntity.TOTAL_LEVELS))
 
+    fun resolvePage(
+        savedPage: Int,
+        savedUnlockedPage: Int,
+        currentUnlockedPage: Int,
+        maxPage: Int
+    ): Int {
+        val safeMax = maxPage.coerceAtLeast(0)
+        return if (currentUnlockedPage != savedUnlockedPage) {
+            currentUnlockedPage.coerceIn(0, safeMax)
+        } else {
+            savedPage.coerceIn(0, safeMax)
+        }
+    }
+
     fun labelFontSizeSp(labelLength: Int): Float =
         (17f * 13f / labelLength.coerceAtLeast(1)).coerceIn(9f, 17f)
 }

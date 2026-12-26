@@ -45,7 +45,8 @@ import com.ravlal.monkeypop.ui.state.WinDialogData
 class GameController(
     game: Game,
     private val mHudState: GameHudState,
-    private val mOnExitToMap: Runnable
+    private val mOnExitToMap: Runnable,
+    private val preloadedCheckpoint: GameAttemptCheckpoint? = null
 ) : GameObject(game), AdManager.AdRewardListener {
 
     private val mParent: GameActivity = game.gameActivity
@@ -167,16 +168,22 @@ class GameController(
         mRightConfetti.addToGame()
         val repository = activity.userProfileRepository
         checkpointWriteToken = repository.invalidateActiveGameCheckpoint()
-        activity.lifecycleScope.launch {
-            val saved = runCatching { repository.getActiveGameCheckpoint() }.getOrNull()
-            if (saved != null && saved.level == level.mLevel) {
-                pendingCheckpointRestore = runCatching {
-                    GameAttemptCheckpointCodec.decode(saved.payload, level.mLevel)
-                }.getOrNull()
-                if (pendingCheckpointRestore == null) clearCheckpoint()
-            } else if (saved != null) {
-                clearCheckpoint()
+        val preloaded = preloadedCheckpoint
+        if (preloaded != null) {
+            // Apply preloaded checkpoint synchronously before the first rendered frame to avoid flashing the initial board.
+            restoreCheckpoint(preloaded)
+            if (balanceLimit > 0) {
+                val (left, right) = mBubbleSystem.currentBalance()
+                mHudState.postOnMain {
+                    mHudState.balanceLimit = balanceLimit
+                    mHudState.balanceLeft = left
+                    mHudState.balanceRight = right
+                }
             }
+            pendingCheckpointRestore = null
+            checkpointLoadComplete = true
+        } else {
+            pendingCheckpointRestore = null
             checkpointLoadComplete = true
         }
     }

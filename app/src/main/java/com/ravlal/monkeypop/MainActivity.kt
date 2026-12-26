@@ -87,6 +87,10 @@ class MainActivity : GameActivity() {
     internal val playGamesSignInFailed = _playGamesSignInFailed.asStateFlow()
     private var signInFailureReported = false
     private var restorePromptShown = false
+    private var conflictToastShown = false
+    private val cloudPrefs by lazy {
+        getSharedPreferences(CLOUD_SYNC_PREFS, MODE_PRIVATE)
+    }
     val isDebugBuild: Boolean get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
     val debugFeaturesEnabled: Boolean get() = isDebugBuild && !BuildConfig.RELEASE_LIKE_TEST
 
@@ -102,11 +106,12 @@ class MainActivity : GameActivity() {
                 if (task.isSuccessful && task.result.isAuthenticated) {
                     AnalyticsTracker.log(Event.CLOUD_SIGN_IN_SUCCEEDED, mapOf(Parameter.SOURCE to "manual"))
                     _playGamesSignInFailed.value = false
-                    requestCloudSync()
+                    restorePromptShown = false
+                    conflictToastShown = false
                     lifecycleScope.launch {
-                        if (saveClient.sync() == PlayGamesCloudSave.Result.RestoreAvailable) {
-                            offerCloudRestore(saveClient)
-                        }
+                        val result = saveClient.sync()
+                        Log.d("PlayGamesCloudSave", "Post manual sign-in sync status: $result")
+                        handleSyncResult(saveClient, result)
                     }
                 } else {
                     AnalyticsTracker.log(
@@ -254,7 +259,7 @@ class MainActivity : GameActivity() {
         if (getString(R.string.game_services_project_id).isNotBlank()) {
             val cloudSave = PlayGamesCloudSave(this, userProfileRepository)
             this.cloudSave = cloudSave
-            var signInRequested = false
+            var signInRequested = cloudPrefs.getBoolean(KEY_AUTO_SIGNIN_ATTEMPTED, false)
             var consecutiveFailures = 0
             lifecycleScope.launch {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -271,26 +276,15 @@ class MainActivity : GameActivity() {
                         val succeeded = syncResult == PlayGamesCloudSave.Result.Synced ||
                             syncResult == PlayGamesCloudSave.Result.Restored ||
                             syncResult == PlayGamesCloudSave.Result.RestoreAvailable
+                        if (succeeded) {
+                            _playGamesSignInFailed.value = false
+                        }
                         consecutiveFailures = if (succeeded) 0 else (consecutiveFailures + 1).coerceAtMost(10)
                         when (syncResult) {
-                            PlayGamesCloudSave.Result.Restored -> {
-                                val manager = soundManager as? MySoundManager
-                                if (manager != null) {
-                                    if (manager.musicState != userProfileRepository.isMusicEnabled) manager.switchMusicState()
-                                    if (manager.soundState != userProfileRepository.isSoundEnabled) manager.switchSoundState()
-                                }
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    getString(R.string.txt_cloud_progress_restored),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                            PlayGamesCloudSave.Result.RestoreAvailable -> {
-                                offerCloudRestore(cloudSave)
-                            }
                             PlayGamesCloudSave.Result.NotSignedIn -> {
                                 if (!signInRequested) {
                                     signInRequested = true
+                                    cloudPrefs.edit().putBoolean(KEY_AUTO_SIGNIN_ATTEMPTED, true).apply()
                                     AnalyticsTracker.log(Event.CLOUD_SIGN_IN_STARTED, mapOf(Parameter.SOURCE to "auto"))
                                     PlayGames.getGamesSignInClient(this@MainActivity).signIn()
                                         .addOnCompleteListener { task ->
@@ -300,9 +294,10 @@ class MainActivity : GameActivity() {
                                                 if (task.result.isAuthenticated) {
                                                     AnalyticsTracker.log(Event.CLOUD_SIGN_IN_SUCCEEDED, mapOf(Parameter.SOURCE to "auto"))
                                                     lifecycleScope.launch {
-                                                        if (cloudSave.sync() == PlayGamesCloudSave.Result.RestoreAvailable) {
-                                                            offerCloudRestore(cloudSave)
-                                                        }
+                                                        val result = cloudSave.sync()
+                                                        Log.d("PlayGamesCloudSave", "Post auto sign-in sync status: $result")
+                                                        handleSyncResult(cloudSave, result)
+                                                        requestCloudSync()
                                                     }
                                                 } else {
                                                     AnalyticsTracker.log(
@@ -332,22 +327,11 @@ class MainActivity : GameActivity() {
                                                 }
                                             }
                                         }
+                                } else {
+                                    _playGamesSignInFailed.value = true
                                 }
                             }
-                            PlayGamesCloudSave.Result.Conflict -> {
-                                val cloud = cloudSave.readCloudProfile()
-                                if (cloud == null) {
-                                    Toast.makeText(
-                                        this@MainActivity,
-                                        getString(R.string.txt_cloud_conflict_safe),
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                } else if (!restorePromptShown) {
-                                    restorePromptShown = true
-                                    showCloudRestorePrompt(cloud)
-                                }
-                            }
-                            else -> Unit
+                            else -> handleSyncResult(cloudSave, syncResult)
                         }
                         val nextDelay = CloudSyncBackoff.nextDelayMs(succeeded, consecutiveFailures)
                         withTimeoutOrNull(nextDelay) {
@@ -374,6 +358,50 @@ class MainActivity : GameActivity() {
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) adManager.onMobileAdsInitialized()
             }
+        }
+    }
+
+    private suspend fun handleSyncResult(
+        cloudSave: PlayGamesCloudSave,
+        syncResult: PlayGamesCloudSave.Result
+    ) {
+        when (syncResult) {
+            PlayGamesCloudSave.Result.Synced -> {
+                _playGamesSignInFailed.value = false
+            }
+            PlayGamesCloudSave.Result.Restored -> {
+                _playGamesSignInFailed.value = false
+                val manager = soundManager as? MySoundManager
+                if (manager != null) {
+                    if (manager.musicState != userProfileRepository.isMusicEnabled) manager.switchMusicState()
+                    if (manager.soundState != userProfileRepository.isSoundEnabled) manager.switchSoundState()
+                }
+                Toast.makeText(
+                    this,
+                    getString(R.string.txt_cloud_progress_restored),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            PlayGamesCloudSave.Result.RestoreAvailable -> {
+                _playGamesSignInFailed.value = false
+                offerCloudRestore(cloudSave)
+            }
+            PlayGamesCloudSave.Result.Conflict -> {
+                val cloud = cloudSave.readCloudProfile()
+                if (cloud == null) {
+                    if (!conflictToastShown) {
+                        conflictToastShown = true
+                        Toast.makeText(
+                            this,
+                            getString(R.string.txt_cloud_conflict_safe),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                } else if (!restorePromptShown) {
+                    showCloudRestorePrompt(cloud)
+                }
+            }
+            else -> Unit
         }
     }
 
@@ -420,7 +448,10 @@ class MainActivity : GameActivity() {
             val result = saveClient.restoreChosenCloud(choice.local, choice.cloud)
             AnalyticsTracker.log(
                 Event.CLOUD_RESTORE_COMPLETED,
-                mapOf(Parameter.SYNC_RESULT to result.name.lowercase())
+                mapOf(
+                    Parameter.SYNC_RESULT to result.name.lowercase(),
+                    Parameter.LEVEL to choice.cloud.currentLevel,
+                )
             )
             val message = if (result == PlayGamesCloudSave.Result.Restored) {
                 val manager = soundManager as? MySoundManager
@@ -428,8 +459,14 @@ class MainActivity : GameActivity() {
                     if (manager.musicState != userProfileRepository.isMusicEnabled) manager.switchMusicState()
                     if (manager.soundState != userProfileRepository.isSoundEnabled) manager.switchSoundState()
                 }
+                requestCloudSync()
                 getString(R.string.txt_cloud_progress_restored)
             } else {
+                restorePromptShown = false
+                CrashReporter.recordNonFatalMessage(
+                    "cloud_restore_failed",
+                    "result=$result,localLvl=${choice.local.currentLevel},cloudLvl=${choice.cloud.currentLevel}"
+                )
                 getString(R.string.txt_cloud_restore_failed)
             }
             Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
@@ -506,5 +543,10 @@ class MainActivity : GameActivity() {
             audioManager.abandonAudioFocus(audioFocusListener)
         }
         audioFocusGranted = false
+    }
+
+    private companion object {
+        const val CLOUD_SYNC_PREFS = "play_games_cloud_sync"
+        const val KEY_AUTO_SIGNIN_ATTEMPTED = "auto_signin_attempted"
     }
 }

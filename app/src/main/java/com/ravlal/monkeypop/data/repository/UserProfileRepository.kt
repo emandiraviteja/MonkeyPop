@@ -28,6 +28,7 @@ import com.ravlal.monkeypop.data.local.UserProfileEntity
 import com.ravlal.monkeypop.data.security.SecureKeyStoreManager
 import com.ravlal.monkeypop.data.local.EconomyTransaction
 import com.ravlal.monkeypop.data.local.STATUS_PENDING
+import com.ravlal.monkeypop.services.cloud.CloudRestoreGuard
 import com.ravlal.monkeypop.services.diagnostics.CrashReporter
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.UUID
@@ -444,7 +445,18 @@ class UserProfileRepository private constructor(context: Context) {
     /** Replace local progress and profile atomically. Called from the cloud IO dispatcher. */
     fun restoreCloudProfileDurably(expected: UserProfileEntity, restored: UserProfileEntity): Boolean {
         synchronized(lock) {
-            if (snapshot != expected || !isStorageReady()) return false
+            if (!isStorageReady()) {
+                reportStorageMessage("cloud_restore_storage_unavailable", "storage unavailable during restore")
+                return false
+            }
+            if (!CloudRestoreGuard.hasSameRestoreState(expected, snapshot)) {
+                reportStorageMessage(
+                    "cloud_restore_stale_local",
+                    "expectedLvl=${expected.currentLevel},curLvl=${snapshot.currentLevel}," +
+                        "expectedCoins=${expected.coins},curCoins=${snapshot.coins}"
+                )
+                return false
+            }
             return try {
                 val signed = ioExecutor.submit<UserProfileEntity> {
                     var count = 0
@@ -495,6 +507,7 @@ class UserProfileRepository private constructor(context: Context) {
                 true
             } catch (error: Exception) {
                 Log.e(TAG, "Failed to restore profile", error)
+                reportStorageError("cloud_restore_failed", error)
                 false
             }
         }

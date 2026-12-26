@@ -41,4 +41,60 @@ class LevelMapPagingTest {
         assertTrue(LevelMapPaging.labelFontSizeSp("2147483631–2147483637".length) >= 9f)
         assertTrue(LevelMapPaging.labelFontSizeSp(20) < LevelMapPaging.labelFontSizeSp(10))
     }
+
+    @Test
+    fun resolvePageAdvancesWhenNewChapterUnlocksEvenWithStaleSavedPage() {
+        // Returning to MapScreen after clearing Level 10: saved state still holds page 0.
+        assertEquals(
+            1,
+            LevelMapPaging.resolvePage(
+                savedPage = 0,
+                savedUnlockedPage = 0,
+                currentUnlockedPage = 1,
+                maxPage = 1
+            )
+        )
+        // Cloud restore jumping ahead to chapter 3.
+        assertEquals(
+            2,
+            LevelMapPaging.resolvePage(
+                savedPage = 0,
+                savedUnlockedPage = 1,
+                currentUnlockedPage = 2,
+                maxPage = 2
+            )
+        )
+    }
+
+    @Test
+    fun resolvePagePreservesBrowsedPageWhileUnlockedChapterIsUnchanged() {
+        assertEquals(
+            0,
+            LevelMapPaging.resolvePage(
+                savedPage = 0,
+                savedUnlockedPage = 1,
+                currentUnlockedPage = 1,
+                maxPage = 1
+            )
+        )
+        assertEquals(
+            3,
+            LevelMapPaging.resolvePage(
+                savedPage = 3,
+                savedUnlockedPage = 0,
+                currentUnlockedPage = 0,
+                maxPage = 6
+            )
+        )
+        // Clamps out-of-range restored page safely.
+        assertEquals(
+            1,
+            LevelMapPaging.resolvePage(
+                savedPage = 5,
+                savedUnlockedPage = 1,
+                currentUnlockedPage = 1,
+                maxPage = 1
+            )
+        )
+    }
 }

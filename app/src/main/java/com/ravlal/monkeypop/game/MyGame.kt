@@ -24,7 +24,8 @@ class MyGame(
     gameView: GameView,
     level: Int,
     val hudState: GameHudState,
-    private val mOnExitToMap: Runnable
+    private val mOnExitToMap: Runnable,
+    preloadedCheckpoint: GameAttemptCheckpoint? = null
 ) : Game(activity, gameView) {
 
     private var quitToMapRequested = false
@@ -57,7 +58,7 @@ class MyGame(
 
         hudState.keysRemaining = if (levelType == LevelType.KEY_COLLECTION) myLevel.mBubble.count { it == 'z' } else -1
 
-        gameController = GameController(this, hudState, mOnExitToMap)
+        gameController = GameController(this, hudState, mOnExitToMap, preloadedCheckpoint)
         gameController.addToGame()
         MoveCounter(this).addToGame()
         ComboCounter(this).addToGame()
