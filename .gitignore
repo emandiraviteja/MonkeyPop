@@ -16,5 +16,8 @@ local.properties
 # Signing keys & local release outputs
 *.jks
 *.keystore
+keystore.properties
+play-service-account.json
+wordslist-*.json
 /app/release/
 .kotlin/

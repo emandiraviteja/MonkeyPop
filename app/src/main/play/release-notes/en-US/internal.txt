@@ -1,0 +1,6 @@
+v1.0.0.11 (Internal Testing)
+- Play Games sign-in prompts only once on cold start
+- Resuming a saved level no longer flashes the initial board
+- Map advances to levels 11-20 after completing Level 10
+- Improved Play Games cloud save restore reliability
+- Moved Cloud Sign-In button so it no longer overlaps the Map page selector

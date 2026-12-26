@@ -64,13 +64,35 @@ Add each new release section below (newest at the top).
 ## v1.0.0.11 (`versionCode 11`) — Testing Build
 
 **Build / Branch:** `release/1.0.0.11` (from `dev` with `v1.0.0.10` Findings #1, #2, #4, #5, #6 fixed)  
+**Test Device:** Samsung S23 (`RZCW217QQZH`) — Play Store Internal Testing update (`10` → `11`, `installerPackageName=com.android.vending`)  
+
+### Live QA Verification Status
+| # | Area | Status | Verification Notes |
+| --- | --- | --- | --- |
+| 1 | Play Games auto sign-in once | **PASS** | Cold restart (`21:56:52`, `PID=14597`) logged `Sync status: NotSignedIn` without re-prompting the sign-in dialog. |
+| 2 | Mid-level checkpoint resume (no flash) | **PASS** | Verified live on `v1.0.0.11` — resuming mid-level shows the saved board state with no initial-board flash. |
+| 3 | AdMob UMP consent (`code=3`) | **Open** | Still logged `[ump_info_update_failed] code=3` at `21:53:23`, `21:53:36`, and `21:56:52` for `ca-app-pub-4121966223103572~8985491731`. Also fired twice when sign-in dialog closed (optional dedupe in `ConsentManager.kt`). |
+| 4 | Map chapter advance past milestone | **PASS** | Verified live on `v1.0.0.11`: cleared Level 70 → milestone interstitial `AdActivity` played & closed (`22:10:53`) → Level 70 cleared → Next jumped directly to chapter **`71–80`** (`Level 80, locked` visible) and **auto-opened the `Level 71` popup**. Cloud synced (`22:11:40.501`). |
+| 5 | Play Games cloud sign-in & sync | **PASS** | Play Store `v1.0.0.11` APK uses V3.0 signer SHA-1 `35:91:43:B7:2B:85:6E:95:CB:AC:94:0C:BD:0C:84:71:B7:E8:CB:93` (+ V3.2 Hybrid PQC signer). Initially returned `DEVELOPER_ERROR (10002)`. Added matching Android OAuth client in `wordslist-a3bcb` (`995167710324`) and Play Games Services (`Use for new installs`, anti-piracy `Off`), published, tapped `Cloud Sign-In` → logged `Post manual sign-in sync status: Synced` (`22:04:44.407`) and cleared pill. |
+| 6 | Map `Cloud Sign-In` pill overlap | **PASS** | Verified live on S23: `Cloud Sign-In` (`[28,1792][348,1936]`) sits cleanly above `Settings` (`[28,1964][172,2108]`), zero overlap with chapter pager or Level 61. |
+
 **Included Fixes:**
 - Finding #1 — Play Games auto sign-in attempted once (persisted in `play_games_cloud_sync`).
 - Finding #2 — Checkpoint restored synchronously before the first rendered frame (no initial-board flash).
 - Finding #4 — Map advances cleanly past milestone chapters (Level 10 → 11–20) after interstitial ads.
-- Finding #5 — Cloud restore hardening (`handleSyncResult`, removed `conflictReported` lock, `CloudRestoreGuard`, Crashlytics restore errors). *(Play Console config also published with `Monkey Pop Play Store` `8A:A0:...` set for new installs.)*
+- Finding #5 — Cloud restore hardening (`handleSyncResult`, removed `conflictReported` lock, `CloudRestoreGuard`, Crashlytics restore errors). *(Play Console config updated with V3.0 signer `35:91:43:...` set for new installs alongside `8A:A0:...`.)*
 - Finding #6 — `Cloud Sign-In` retry pill moved above Settings (`Alignment.BottomStart`), clear of `1–10` pager on all form factors.
 
 **Still Open / Deferred:**
-- Finding #3 — AdMob UMP `code=3` log noise (verify CDN propagation on `v1.0.0.11` live test; optional `ConsentManager.kt` dedupe if still noisy).
+- Finding #3 — AdMob UMP `code=3` log noise (still firing on `onResume`, including after closing interstitial `AdActivity` at `22:11:28.803`; verify AdMob Privacy & messaging form + dedupe in `ConsentManager.kt` for `v1.0.0.12`).
 - Pre-production cleanup (future release): Reset Room DB to `version = 1` (keeping `UserProfileEntity.CURRENT_SCHEMA_VERSION` / `CloudProfileCodec`), add `android:appCategory="game"`, clean up `hapticsEnabled` mapping, Daily Missions UI & rewards (Phase 7), and review Firebase Analytics funnel & Crashlytics data.
+
+---
+
+## v1.0.0.12 (`versionCode 12`) — Planned Updates
+
+| # | Area | Status | Request / Plan |
+| --- | --- | --- | --- |
+| 1 | Gameplay UI — Ball & Shooter Size | **Planned** | Reduce the size of the bubbles/balls in the game UI **and** both shooter balls (current + next bubble). Confirm exact scale reduction on device/preview before shipping. |
+| 2 | Map / Profile UX — Move `Cloud Sign-In` Button | **Planned** | Move the `Cloud Sign-In` retry button off the Map and inside the **Player Profile** dialog (shown when `cloudSignInFailed` is true, hidden when signed in). Optional: small subtle indicator dot on the Profile icon when cloud sync isn't connected. |
+| 3 | AdMob UMP — Dedupe `code=3` Logging | **Planned** | Add session dedupe/cooldown in `ConsentManager.kt` so `ump_info_update_failed` (`code=3`) doesn't re-hit UMP or spam Crashlytics on every `onResume()` or ad close. Also re-verify after 24h CDN propagation. |

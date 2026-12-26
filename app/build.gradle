@@ -5,9 +5,17 @@ plugins {
     id 'com.google.devtools.ksp'
     id 'com.google.gms.google-services'
     id 'com.google.firebase.crashlytics'
+    id 'com.github.triplet.play'
 }
 
 apply from: 'level-index.gradle'
+
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+def keystoreProperties = new Properties()
+def hasReleaseKeystore = keystorePropertiesFile.exists()
+if (hasReleaseKeystore) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
 
 android {
     namespace 'com.ravlal.monkeypop'
@@ -27,6 +35,20 @@ android {
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            release {
+                def storeFilePath = keystoreProperties.getProperty('storeFile')
+                if (storeFilePath) {
+                    storeFile rootProject.file(storeFilePath)
+                }
+                storePassword keystoreProperties.getProperty('storePassword')
+                keyAlias keystoreProperties.getProperty('keyAlias')
+                keyPassword keystoreProperties.getProperty('keyPassword')
+            }
+        }
+    }
+
     buildTypes {
         debug {
             // Opt in only for isolated ad testing; normal debug builds remain ad-free.
@@ -43,6 +65,9 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (hasReleaseKeystore) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 
@@ -67,6 +92,16 @@ kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
+}
+
+play {
+    def credentialsPath = System.getenv('PLAY_SERVICE_ACCOUNT_JSON')
+            ?: project.findProperty('playServiceAccountFile')
+            ?: 'play-service-account.json'
+    serviceAccountCredentials.set(rootProject.file(credentialsPath))
+    track.set('internal')
+    releaseStatus.set(com.github.triplet.gradle.androidpublisher.ReleaseStatus.COMPLETED)
+    defaultToAppBundles.set(true)
 }
 
 dependencies {
