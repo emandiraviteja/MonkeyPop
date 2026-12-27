@@ -14,6 +14,7 @@ This README describes the checked-in implementation. Historical plans and previo
 - [Interface and dialogs](#interface-and-dialogs)
 - [Profile, persistence, and cloud saves](#profile-persistence-and-cloud-saves)
 - [Advertising](#advertising)
+- [Smart local push notifications](#smart-local-push-notifications)
 - [Project structure](#project-structure)
 - [Build and configuration](#build-and-configuration)
 - [Verification and release checklist](#verification-and-release-checklist)
@@ -24,7 +25,7 @@ This README describes the checked-in implementation. Historical plans and previo
 | Setting | Current implementation |
 |---|---|
 | Application ID | `com.ravlal.monkeypop` |
-| Version | `1.0.0.11`, version code `11` |
+| Version | `1.0.0.12`, version code `12` *(in progress on `dev`)* |
 | Android SDK | Minimum 24; target 36; compile 37 |
 | Language / UI | Kotlin, Jetpack Compose, custom RavLal game engine |
 | Levels | 2,230 authored XML levels; higher levels use deterministic generation |
@@ -298,6 +299,30 @@ Application ID: `ca-app-pub-4121966223103572~8985491731`.
 | `ad_reward_spin` | `ca-app-pub-4121966223103572/9508749268` |
 
 Ad IDs are identifiers, not signing secrets. Before re-enabling production ads, validate reward flows, consent/privacy requirements, placement safety, and release configuration. This README does not certify production ad readiness.
+
+## Smart local push notifications
+
+Local reminders use `WorkManager` (`androidx.work:work-runtime-ktx:2.12.0`) with `POST_NOTIFICATIONS` and a lightweight `SharedPreferences` snapshot (`smart_notifications_prefs`, no Room migration). Both `debug` and `release` use the exact same scheduling path.
+
+### Notification messages & timing
+
+| # | Type | When it fires | Title | Body | Condition / priority |
+|---:|---|---|---|---|---|
+| 1 | Daily Login (Streak) | Next local day at **09:00 AM** after leaving the app (stage 1) | `Keep Your {N}-Day Streak!` | `Claim today's Daily Login reward before it resets.` | `loginAvailableOnClose` or `streakCount > 0` (preferred over Wheel at same time) |
+| 2 | Daily Login (No Streak) | Next local day at **09:00 AM** after leaving the app (stage 1) | `Daily Reward Waiting!` | `Open Monkey Pop to claim today's free Daily Login bonus.` | `loginAvailableOnClose` when `streakCount == 0` |
+| 3 | Daily Wheel Ready | Next local day at **09:00 AM** after leaving the app (stage 1) | `Free Spin Ready!` | `Your Daily Bonus Wheel is ready — spin for free rewards!` | Used when Daily Login is already claimed and no active streak is prioritized |
+| 4 | 48h Comeback Nudge | **48 hours** after `lastOpenedMillis` (stage 2, shifted if in quiet hours) | `Miss Popping Bubbles?` | `The jungle misses you! Hop back into Monkey Pop for a quick level.` | Sent once after stage 1 if the player still hasn't returned; stops afterward until app is reopened |
+
+### Guardrails & controls
+
+| Rule | Behavior |
+|---|---|
+| First-install prompt | Requests `POST_NOTIFICATIONS` right after saving in `ProfileNameDialog` on Android 13+; auto-enables on API 24–32 with Settings toggle available |
+| Settings toggle | **Settings → Reminders** (`btn_bell_on` / `btn_bell_off`); when **OFF**, all pending work is canceled and any active notification is cleared immediately |
+| Quiet hours guard | **Never fires `22:00–07:59` local time**; shifts to **`09:00 AM` local** (`>= 22:00` → next morning, `< 08:00` → same morning). Enforced in `NotificationPolicy`, `SmartNotificationScheduler`, and `SmartNotificationWorker` (covers Doze delays) |
+| Max per day / anti-spam | Hard-capped at **1 notification per local calendar day** (`lastSentEpochDay`). At most 1 daily reward reminder → 1 48h comeback nudge → silence until the player returns |
+| App reopen reset | `onResume()` clears active reminder and resets `sentSinceLastOpen = false`; `onStop()` snapshots Wheel/Login/streak state and reschedules the single unique job (`monkeypop_smart_reminder`) |
+| Lives full reminder | Not scheduled (lives limit is currently disabled) |
 
 ## Project structure
 
@@ -629,3 +654,36 @@ Targets, shots, rows, colors, and pattern labels below are read from the bundled
 - Fixed `Cloud Sign-In` retry pill overlapping the `1–10` chapter pager on the Map by moving it to `Alignment.BottomStart` above the Settings button with cutout insets; verified zero overlap across phone, small phone, and landscape previews.
 - Added Gradle Play Publisher (`com.github.triplet.play` `3.13.0`, compatible with AGP `8.13.2`) locked to the `internal` track with guarded optional `keystore.properties` release signing, `app/src/main/play/release-notes/en-US/internal.txt` release notes, and `.gitignore` entries for `keystore.properties`, `play-service-account.json`, and `wordslist-*.json`.
 - Verification: `135` unit tests passed (`0` failed); R8-minified release AAB built and verified live via Play Store Internal Testing update (`v1.0.0.10` → `v1.0.0.11`) on Samsung S23 (`RZCW217QQZH`) — `#1` cold-start sign-in once, `#2` checkpoint resume with no board flash, `#4` milestone Level 70 → `71–80` + Level 71 auto-open, `#5` Play Games cloud sign-in/sync (after registering Play App Signing V3.0 SHA-1 `35:91:43:...` in Google Cloud & Play Games Services), and `#6` retry pill positioning all **PASS**. (`#3` AdMob UMP `code=3` remains open for 24h CDN propagation / `v1.0.0.12` dedupe.)
+
+## v1.0.0.12 changelog (in progress on `dev`)
+
+- **Gameplay & bug fixes:**
+  - Scaled bubble board and shooter/ring/collision/aiming geometry by ~10% (`BubbleSystem.DESIGN_WIDTH` `3900f` → `4333f`).
+  - Fixed disappearing-ball edge attachment via `BubbleResolution.matchingClusterAttachTarget(...)` (`ShotAttachmentFallbackTest`).
+- **UI, onboarding & polish:**
+  - Standardized button semantics across dialogs: **`GREEN`** primary/confirm (`ENTER` moved from `RED`), **`ORANGE`** safe cancel/dismiss (`Cancel` in Daily Login, `Stay` in Exit, `Not Now` in Cloud Restore), **`BLUE`** Watch Ad everywhere (`2× Claim (Ad)` → `Watch Ad 2×`), **`RED`** destructive/exit only.
+  - Redesigned **Settings** into 3 tabs (`Settings` / `Help` / `Leaderboards`), removed Settings button from Home, moved `Cloud Sign-In` retry pill into Profile, and added a `"I agree to the Privacy Policy"` checkbox in `ProfileNameDialog`.
+  - Upgraded **Settings Tab 1** to a premium **2×2 card grid** (`Music` / `Sound`, `Haptics` / `Reminders`) with status dots, `ON`/`OFF` micro-badges, full-width glossy golden **`★ Rate MonkeyPop`** button, and `Ad Privacy • Privacy Policy` links.
+  - Redesigned Android 12+ splash and full-bleed loading screen (`splash_logo.webp`, `menu_home_day`/`night`, `light_bg`, `logo`, golden spinner).
+  - Converted and square-balanced button assets to WebP (`btn_policy`, `btn_setting`, `btn_player`, `btn_wheel`, `btn_daily_login`, `btn_haptic_on/off`, `btn_bell_on/off`).
+- **Game feel, growth & monetization:**
+  - Added combo/cascade juice (`GREAT!`/`AMAZING!`/`POPTASTIC!` + 3D gold score digits, escalating pop pitch, micro screen-shake, sparkle burst + monkey cheer).
+  - Added near-miss `"Almost There!"` save flow with pulsing golden target highlights and explicit `"+5 Moves"` / `"Watch Ad +5"` prompts.
+  - Added throttled gameplay **Haptics** (`VIBRATE`, `GameHaptics`, default **OFF**) with `btn_haptic_on/off.webp` toggle in Settings and Pause dialog.
+  - Added **Google Play In-App Review API** (`review-ktx:2.0.2`, 3-star milestones starting Level 10, 30d/`+20` lvl cooldown, max 3) + **`★ Rate MonkeyPop`** fallback.
+  - Added opt-in **Win Dialog 2× Bonus Video Ad** (`WinBonusAdPolicy`, blue `Watch Ad • +N`, durable single-claim grant).
+  - Added **Play Games Highest Level Leaderboard & 20 milestone achievements** (`games-ids.xml`, `PlayGamesStats`).
+- **Retention — Smart local push notifications:**
+  - Added `WorkManager` (`2.12.0`) + `POST_NOTIFICATIONS` + monochrome `ic_stat_monkeypop.xml` for **Daily Login / Streak**, **Daily Wheel Ready**, and **48h Comeback Nudge** with quiet hours (`22:00–07:59` → `09:00 AM` local), max 1/day cap, first-install prompt after `ProfileNameDialog`, and Settings **Reminders** toggle (see table above).
+- **Verification:** `168` unit tests (`NotificationPolicyTest` exhaustive 24h quiet-hours check `7/7` passed); fresh install, all 4 notification previews, and Settings 2×2 preview verified on Samsung S23 (`RZCW217QQZH`).
+
+## Parked for future releases (Google Play Games Services)
+
+Free Play Games Services additions saved for upcoming releases (after `v1.0.0.12`):
+
+- **Extra Leaderboards** (via `allLeaderboardsIntent`): `Total Stars` and `High Score` (total or best single-level score).
+- **Skill-based Achievements** (`665 / 2,000` points remaining): incremental (*Pop 1,000 / 10,000 bubbles*, *Play 7 days in a row*, *Spin Daily Wheel 10 times*) and one-shot (*First 3-Star level*, *10 levels with 3 stars*, *Win without using a booster*).
+- **Friends Leaderboards:** verify the built-in `All / Friends` toggle once published.
+- **Events:** aggregate Play Console gameplay counters (bubbles popped, boosters used).
+- **Play Games Recall API** *(optional)*: cross-device continuity even without manual sign-in.
+
