@@ -64,6 +64,7 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
     private val mScoreEffect by lazy { ScoreEffect(game, lastBubbleColor.scoreDrawableId) }
     private val mFloaterEffect by lazy { FloaterEffect(game, mBubbleColor.drawableId) }
     @Volatile private var hinted = false
+    @Volatile private var targetHighlighted = false
     @Volatile private var decoyRevealed = false
     private val decoyBubble = (game.level as? MyLevel)?.mLevelType in
         setOf(LevelType.DECOY_BUBBLES, LevelType.DECOY_GATE_TIMED)
@@ -104,6 +105,7 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
     fun setBubbleColor(bubbleColor: BubbleColor) {
         if (bubbleColor != BubbleColor.BLANK) lastBubbleColor = bubbleColor
         hinted = false
+        targetHighlighted = false
         val wasBlank = mBubbleColor == BubbleColor.BLANK
         // A rapid shot can occupy a cell while the old pop is still shrinking.
         if (wasBlank) {
@@ -182,10 +184,14 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
         if (hinted && mBubbleColor != BubbleColor.BLANK) {
             HintEffect.draw(canvas, mX, mY, mWidth.toFloat())
         }
+        if (targetHighlighted && mBubbleColor != BubbleColor.BLANK) {
+            HintEffect.drawTargetHighlight(canvas, mX, mY, mWidth.toFloat())
+        }
     }
 
     override fun onRemove() {
         hinted = false
+        targetHighlighted = false
     }
 
     override fun onUpdate(elapsedMillis: Long) {
@@ -279,6 +285,7 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
         gameEvent(MyGameEvent.BUBBLE_POP)
         // FloaterEffect is its own Sprite, so clear and deactivate this cell immediately.
         hinted = false
+        targetHighlighted = false
         mPop = false
         mDepth = -1
         mScaleSpeed = 0f
@@ -352,6 +359,10 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
 
     fun addHint() {
         hinted = mBubbleColor != BubbleColor.BLANK
+    }
+
+    fun setTargetHighlight(highlighted: Boolean) {
+        targetHighlighted = highlighted && mBubbleColor != BubbleColor.BLANK
     }
 
     fun revealDecoy() {

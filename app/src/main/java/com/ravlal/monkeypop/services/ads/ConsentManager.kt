@@ -38,8 +38,16 @@ object ConsentManager {
     private val _privacyOptionsRequired = MutableStateFlow(false)
     val privacyOptionsRequired: StateFlow<Boolean> = _privacyOptionsRequired.asStateFlow()
 
+    private const val ERROR_CODE_MISCONFIGURATION = 3
+
     @Volatile
     private var lastUpdateSucceeded = false
+
+    @Volatile
+    private var misconfiguredThisSession = false
+
+    @Volatile
+    private var loggedInfoUpdateFailureCodes: Set<Int> = emptySet()
 
     @Volatile
     private var updateInFlight = false
@@ -58,7 +66,7 @@ object ConsentManager {
     /** Retries consent evaluation on resume if an earlier startup attempt failed offline. */
     fun retryConsentIfNeeded(activity: Activity, onAdsAllowed: () -> Unit = {}) {
         if (!AdManager.ADS_ENABLED || activity.isFinishing || activity.isDestroyed) return
-        if (lastUpdateSucceeded) {
+        if (lastUpdateSucceeded || misconfiguredThisSession) {
             if (_adsConsentGranted.value) onAdsAllowed()
             return
         }
@@ -105,6 +113,7 @@ object ConsentManager {
                 if (activity.isFinishing || activity.isDestroyed) {
                     updateInFlight = false
                     lastUpdateSucceeded = true
+                    misconfiguredThisSession = false
                     updateState(info)
                     onComplete(info.canRequestAds())
                     return@requestConsentInfoUpdate
@@ -112,6 +121,7 @@ object ConsentManager {
                 UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { formError ->
                     updateInFlight = false
                     lastUpdateSucceeded = true
+                    misconfiguredThisSession = false
                     if (formError != null) {
                         Log.w(TAG, "UMP consent form error (${formError.errorCode}): ${formError.message}")
                         CrashReporter.recordNonFatalMessage(
@@ -126,11 +136,18 @@ object ConsentManager {
             { requestError ->
                 updateInFlight = false
                 lastUpdateSucceeded = false
-                Log.w(TAG, "UMP consent info update failed (${requestError.errorCode}): ${requestError.message}")
-                CrashReporter.recordNonFatalMessage(
-                    "ump_info_update_failed",
-                    "code=${requestError.errorCode} msg=${requestError.message}"
-                )
+                val code = requestError.errorCode
+                if (code == ERROR_CODE_MISCONFIGURATION) {
+                    misconfiguredThisSession = true
+                }
+                if (code !in loggedInfoUpdateFailureCodes) {
+                    loggedInfoUpdateFailureCodes = loggedInfoUpdateFailureCodes + code
+                    Log.w(TAG, "UMP consent info update failed ($code): ${requestError.message}")
+                    CrashReporter.recordNonFatalMessage(
+                        "ump_info_update_failed",
+                        "code=$code msg=${requestError.message}"
+                    )
+                }
                 updateState(info)
                 onComplete(info.canRequestAds())
             },

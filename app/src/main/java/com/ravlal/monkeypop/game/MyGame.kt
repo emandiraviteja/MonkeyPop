@@ -9,6 +9,7 @@ import com.ravlal.monkeypop.game.counter.ScoreCounter
 import com.ravlal.monkeypop.game.counter.combo.ComboCounter
 import com.ravlal.monkeypop.game.counter.target.CollectTargetCounter
 import com.ravlal.monkeypop.game.counter.target.PopTargetCounter
+import com.ravlal.monkeypop.game.effect.ComboJuiceController
 import com.ravlal.monkeypop.game.input.InputController
 import com.ravlal.monkeypop.game.level.LevelType
 import com.ravlal.monkeypop.game.level.MyLevel
@@ -33,6 +34,7 @@ class MyGame(
 
     val inputController: InputController
     val gameController: GameController
+    val comboJuice: ComboJuiceController
 
     init {
         setPixelFactor(BubbleSystem.DESIGN_WIDTH)
@@ -58,6 +60,8 @@ class MyGame(
 
         hudState.keysRemaining = if (levelType == LevelType.KEY_COLLECTION) myLevel.mBubble.count { it == 'z' } else -1
 
+        comboJuice = ComboJuiceController(this, gameView)
+        comboJuice.addToGame()
         gameController = GameController(this, hudState, mOnExitToMap, preloadedCheckpoint)
         gameController.addToGame()
         MoveCounter(this).addToGame()

@@ -49,7 +49,11 @@ data class WinDialogData(
     val score: Int,
     val stars: Int,
     val coinReward: Int = UserProfileEntity.LEVEL_WIN_REWARD,
-    val milestoneReached: Boolean = false
+    val milestoneReached: Boolean = false,
+    val bonusAdAmount: Int = UserProfileEntity.LEVEL_WIN_REWARD,
+    val bonusAdAvailable: Boolean = false,
+    val bonusAdClaimed: Boolean = false,
+    val bonusAdLoading: Boolean = false
 )
 
 /**
@@ -131,6 +135,8 @@ class GameHudState(
     var moveOfferBalance by mutableStateOf<Int?>(null)
     var showAdExtraMove by mutableStateOf(false)
     var showExtraTime by mutableStateOf(false)
+    var extraOfferIsNearMiss by mutableStateOf(false)
+    var extraOfferBadgeText by mutableStateOf<String?>(null)
     var showError by mutableStateOf(false)
     var showWinSaveFailed by mutableStateOf(false)
     var winDialog by mutableStateOf<WinDialogData?>(null)
@@ -140,6 +146,7 @@ class GameHudState(
 
     var musicEnabled by mutableStateOf(true)
     var soundEnabled by mutableStateOf(true)
+    var hapticsEnabled by mutableStateOf(false)
 
     fun postOnMain(action: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) {

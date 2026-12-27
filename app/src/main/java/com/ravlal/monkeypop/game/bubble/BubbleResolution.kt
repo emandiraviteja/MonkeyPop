@@ -120,4 +120,95 @@ internal object BubbleResolution {
         val dy = cellY - y
         dx * dx + dy * dy
     }
+
+    /**
+     * Guaranteed fallback slot picker when a shot hits a packed cluster edge/corner bubble
+     * whose direct neighbors are all occupied. Prefers visible open cells adjacent to an
+     * occupied bubble, then any open occupied-adjacent cell, then any open cell on the board.
+     */
+    fun <T : Any> nearestAttachableFallback(
+        allCells: Iterable<T>,
+        x: Float,
+        y: Float,
+        isAvailable: (T) -> Boolean,
+        isVisible: (T) -> Boolean,
+        hasOccupiedNeighbor: (T) -> Boolean,
+        center: (T) -> Pair<Float, Float>
+    ): T? {
+        val available = allCells.filter(isAvailable)
+        if (available.isEmpty()) return null
+        return nearestAvailable(
+            available.filter { isVisible(it) && hasOccupiedNeighbor(it) },
+            x, y, { true }, center
+        ) ?: nearestAvailable(
+            available.filter(hasOccupiedNeighbor),
+            x, y, { true }, center
+        ) ?: nearestAvailable(
+            available.filter(isVisible),
+            x, y, { true }, center
+        ) ?: nearestAvailable(available, x, y, { true }, center)
+    }
+
+    /**
+     * When a matching shot hits a packed cluster bubble with no open direct neighbor,
+     * finds the nearest open cell adjacent to the hit bubble's local same-color cluster
+     * (within [maxDepth] hops) so the shot attaches to (and pops) the aimed cluster
+     * instead of warping onto a closer unrelated bubble below.
+     */
+    fun <T : Any, C : Any> matchingClusterAttachTarget(
+        hit: T,
+        shotColor: C,
+        neighbors: (T) -> Iterable<T>,
+        colorOf: (T) -> C,
+        x: Float,
+        y: Float,
+        isAvailable: (T) -> Boolean,
+        isVisible: (T) -> Boolean,
+        center: (T) -> Pair<Float, Float>,
+        maxDepth: Int = 3
+    ): T? {
+        if (colorOf(hit) != shotColor) return null
+        val cluster = connectedDepths(
+            root = hit,
+            neighbors = neighbors,
+            canTraverse = { colorOf(it) == shotColor },
+            maxDepth = maxDepth
+        ).map { it.first }
+        if (cluster.isEmpty()) return null
+        val adjacentOpen = cluster.asSequence()
+            .flatMap { neighbors(it).asSequence() }
+            .filter(isAvailable)
+            .distinct()
+            .toList()
+        if (adjacentOpen.isEmpty()) return null
+        return nearestAvailable(
+            adjacentOpen.filter(isVisible),
+            x, y, { true }, center
+        ) ?: nearestAvailable(adjacentOpen, x, y, { true }, center)
+    }
+
+    /**
+     * Picks the best open cell when a shot reaches the ceiling. Uses [primaryCandidates] first;
+     * if full or empty (e.g. packed top rows or gaps across `mRoot..mRoot+2`), falls back to
+     * visible occupied-adjacent open cells, then any open cell on the board.
+     */
+    fun <T : Any> ceilingAttachTarget(
+        primaryCandidates: Iterable<T>,
+        allCells: Iterable<T>,
+        x: Float,
+        y: Float,
+        isAvailable: (T) -> Boolean,
+        isVisible: (T) -> Boolean,
+        hasOccupiedNeighbor: (T) -> Boolean,
+        center: (T) -> Pair<Float, Float>
+    ): T? = nearestAvailable(primaryCandidates, x, y, isAvailable, center)
+        ?: nearestAttachableFallback(
+            allCells = allCells,
+            x = x,
+            y = y,
+            isAvailable = isAvailable,
+            isVisible = isVisible,
+            hasOccupiedNeighbor = hasOccupiedNeighbor,
+            center = center
+        )
 }

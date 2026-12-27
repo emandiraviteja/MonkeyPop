@@ -80,7 +80,7 @@ class ColorBubble(bubbleSystem: BubbleSystem, game: Game) :
 
     override fun onBubbleHit(bubble: Bubble) {
         if (!mConsume) {
-            val newBubble = mBubbleSystem.getCollidedBubble(this, bubble) ?: return
+            val newBubble = mBubbleSystem.getCollidedBubble(this, bubble) ?: bubble
             for (b in newBubble.mEdges) {
                 if (b != null && isColoredBubble(b)) {
                     bfs(b, b.mBubbleColor)

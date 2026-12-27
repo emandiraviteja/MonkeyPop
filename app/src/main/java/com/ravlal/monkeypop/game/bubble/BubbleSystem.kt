@@ -348,24 +348,27 @@ class BubbleSystem(private val mGame: Game) {
         var hit: Bubble? = null
         // Most flight frames are below the board. Skip whole grid rows that
         // cannot touch this short movement segment, including large obstacles.
-        val padding = radius + gridWidth * 3f
-        val lowY = minOf(y, y + dy * length) - padding
-        val highY = maxOf(y, y + dy * length) + padding
+        val minSegY = minOf(y, y + dy * length)
+        val maxSegY = maxOf(y, y + dy * length)
         for (row in mBubbleList) {
-            val rowY = row.firstOrNull()?.mY ?: continue
-            if (rowY < lowY || rowY > highY) continue
+            // Do not cull by row[0].mY: an empty row[0] shifts immediately during
+            // shiftBubble() while occupied bubbles in the same row wait 800ms, and
+            // SHIFTING_HEX rotates bubbles across neighboring rows.
             for (bubble in row) {
                 if (bubble.mBubbleColor == BubbleColor.BLANK || bubble.mBubbleColor == BubbleColor.DUMMY) continue
-                val by = bubble.mY + bubble.mHeight * 0.5f - y
                 val reach = radius + bubble.mWidth * 0.5f
-                if (by > reach || by < dy * length - reach) continue
+                val centerY = bubble.mY + bubble.mHeight * 0.5f
+                if (centerY < minSegY - reach || centerY > maxSegY + reach) continue
                 val entry = ShotGeometry.entryDistance(
                     x.toDouble(), y.toDouble(), dx.toDouble(), dy.toDouble(), nearest.toDouble(),
                     (bubble.mX + bubble.mWidth * 0.5f).toDouble(),
-                    (bubble.mY + bubble.mHeight * 0.5f).toDouble(), reach.toDouble()
+                    centerY.toDouble(), reach.toDouble()
                 ) ?: continue
                 if (fire) {
+                    val fx = bubble.mX + bubble.mWidth * 0.5f
+                    val fy = centerY
                     bubble.popBubble()
+                    (mGame as? MyGame)?.comboJuice?.onFirePop(fx, fy)
                 } else {
                     nearest = entry.toFloat()
                     hit = bubble
@@ -380,6 +383,12 @@ class BubbleSystem(private val mGame: Game) {
     private fun canAttach(cell: Bubble): Boolean =
         cell.mBubbleColor == BubbleColor.BLANK && cell.mX >= 0f &&
             cell.mX + gridWidth <= mGame.screenWidth + 0.5f
+
+    private fun isVisibleCell(cell: Bubble): Boolean =
+        cell.mY > -gridHeight * 0.5f
+
+    private fun hasOccupiedNeighbor(cell: Bubble): Boolean =
+        cell.mEdges.any { it != null && it.mBubbleColor != BubbleColor.BLANK }
 
     internal fun nearestSlot(bubble: Bubble, x: Float, y: Float): Bubble? {
         val candidates = if (bubble.mBubbleColor == BubbleColor.LARGE_ITEM) {
@@ -402,6 +411,8 @@ class BubbleSystem(private val mGame: Game) {
         } else null
         val x = playerBubble.mX + playerBubble.mWidth / 2f
         val y = playerBubble.mY + playerBubble.mHeight / 2f
+        val shotColor = (playerBubble as? BasicBubble)?.mBubbleColor
+            ?.takeIf(::isPlayerBubbleColor)
         val newBubble = special ?: nearestSlot(bubble, x, y) ?: mBubbleList.asSequence()
             .flatten()
             .filter { it.mBubbleColor != BubbleColor.BLANK && it.mBubbleColor != BubbleColor.DUMMY }
@@ -416,6 +427,40 @@ class BubbleSystem(private val mGame: Game) {
                 val dx = it.mX + it.mWidth / 2f - x
                 val dy = it.mY + it.mHeight / 2f - y
                 dx * dx + dy * dy
+            }
+            ?: shotColor?.let { color ->
+                BubbleResolution.matchingClusterAttachTarget(
+                    hit = bubble,
+                    shotColor = color,
+                    neighbors = { it.mEdges.filterNotNull() },
+                    colorOf = { it.mBubbleColor },
+                    x = x,
+                    y = y,
+                    isAvailable = ::canAttach,
+                    isVisible = ::isVisibleCell,
+                    center = { it.mX + gridWidth / 2f to it.mY + gridWidth / 2f }
+                )
+            }
+            ?: BubbleResolution.nearestAttachableFallback(
+                allCells = mBubbleList.asSequence().flatten().asIterable(),
+                x = x,
+                y = y,
+                isAvailable = ::canAttach,
+                isVisible = ::isVisibleCell,
+                hasOccupiedNeighbor = ::hasOccupiedNeighbor,
+                center = { it.mX + gridWidth / 2f to it.mY + gridWidth / 2f }
+            )
+            ?: run {
+                addRow()
+                BubbleResolution.nearestAttachableFallback(
+                    allCells = mBubbleList.last(),
+                    x = x,
+                    y = y,
+                    isAvailable = ::canAttach,
+                    isVisible = { true },
+                    hasOccupiedNeighbor = ::hasOccupiedNeighbor,
+                    center = { it.mX + gridWidth / 2f to it.mY + gridWidth / 2f }
+                )
             }
         if (newBubble != null && newBubble.mRow == mTotalRow - 1) {
             addRow()
@@ -437,15 +482,32 @@ class BubbleSystem(private val mGame: Game) {
     /** Attach a regular shot to the nearest open cell in the ceiling row. */
     fun addCeilingBubble(basicBubble: BasicBubble, onAttached: () -> Unit): Boolean {
         val bubbleCenterX = basicBubble.mX + basicBubble.mWidth / 2f
-        val candidates = if (mRoot <= 0) mBubbleList.first().asSequence() else
-            mBubbleList.asSequence().drop(mRoot).take(3).flatten()
-                .filter { candidate -> candidate.mEdges.any { it != null && it.mBubbleColor != BubbleColor.BLANK } }
-        val target = candidates.filter(::canAttach).minByOrNull {
-                val dx = it.mX + it.mWidth / 2f - bubbleCenterX
-                val dy = it.mY + it.mHeight / 2f - (basicBubble.mY + basicBubble.mHeight / 2f)
-                dx * dx + dy * dy
-            }
-            ?: return false
+        val bubbleCenterY = basicBubble.mY + basicBubble.mHeight / 2f
+        val safeRoot = mRoot.coerceIn(0, (mTotalRow - 1).coerceAtLeast(0))
+        val primaryCandidates = if (safeRoot <= 0) mBubbleList.first().asSequence() else
+            mBubbleList.asSequence().drop(safeRoot).take(3).flatten()
+                .filter(::hasOccupiedNeighbor)
+        val target = BubbleResolution.ceilingAttachTarget(
+            primaryCandidates = primaryCandidates.asIterable(),
+            allCells = mBubbleList.asSequence().flatten().asIterable(),
+            x = bubbleCenterX,
+            y = bubbleCenterY,
+            isAvailable = ::canAttach,
+            isVisible = ::isVisibleCell,
+            hasOccupiedNeighbor = ::hasOccupiedNeighbor,
+            center = { it.mX + gridWidth / 2f to it.mY + gridWidth / 2f }
+        ) ?: run {
+            addRow()
+            BubbleResolution.nearestAttachableFallback(
+                allCells = mBubbleList.last(),
+                x = bubbleCenterX,
+                y = bubbleCenterY,
+                isAvailable = ::canAttach,
+                isVisible = { true },
+                hasOccupiedNeighbor = ::hasOccupiedNeighbor,
+                center = { it.mX + gridWidth / 2f to it.mY + gridWidth / 2f }
+            )
+        } ?: return false
         onAttached()
         if (target.mRow == mTotalRow - 1) addRow()
         attachBubble(basicBubble, target)
@@ -665,7 +727,16 @@ class BubbleSystem(private val mGame: Game) {
         if (playerShot && size == 2 && isPlayerBubbleColor(bubble.mBubbleColor)) {
             onNearMiss?.invoke(bubble.mBubbleColor)
         }
-        if (size >= 3) rotateAfterPop = true
+        if (size >= 3) {
+            rotateAfterPop = true
+            var sumX = 0f
+            var sumY = 0f
+            for (b in mRemovedList) {
+                sumX += b.mX + b.mWidth * 0.5f
+                sumY += b.mY + b.mHeight * 0.5f
+            }
+            (mGame as? MyGame)?.comboJuice?.onClusterPopped(size, sumX / size, sumY / size)
+        }
         val adjacentKeys = if (size >= 3) mRemovedList.asSequence()
             .flatMap { it.mEdges.asSequence().filterNotNull() }
             .filterIsInstance<KeyPieceBubble>().filter { it.isActiveKey }.distinct().toList()
@@ -735,10 +806,25 @@ class BubbleSystem(private val mGame: Game) {
             neighbors = { cell -> cell.mEdges.filterNotNull() },
             isOccupied = { cell -> cell.mBubbleColor != BubbleColor.BLANK }
         )
+        var dropCount = 0
+        var dropSumX = 0f
+        var dropSumY = 0f
         for (row in mBubbleList) {
             for (cell in row) {
-                if (cell !in connected && cell.mBubbleColor != BubbleColor.BLANK) cell.popFloater()
+                if (cell !in connected && cell.mBubbleColor != BubbleColor.BLANK) {
+                    dropCount++
+                    dropSumX += cell.mX + cell.mWidth * 0.5f
+                    dropSumY += cell.mY + cell.mHeight * 0.5f
+                    cell.popFloater()
+                }
             }
+        }
+        if (dropCount > 0) {
+            (mGame as? MyGame)?.comboJuice?.onBubblesDropped(
+                dropCount,
+                dropSumX / dropCount,
+                dropSumY / dropCount
+            )
         }
         if (keyGateOpened) {
             keyGateOpened = false
@@ -766,6 +852,45 @@ class BubbleSystem(private val mGame: Game) {
         if (levelType?.isBalance == true && levelType.hasDoubleShooter) {
             val (left, right) = currentBalance()
             onBalanceResolved?.invoke(left, right)
+        }
+    }
+
+    /**
+     * Highlights up to [maxTargets] remaining objective bubbles with a pulsing golden ring
+     * and returns the total remaining target count for the "Almost There!" save flow.
+     */
+    fun highlightRemainingTargets(maxTargets: Int = com.ravlal.monkeypop.game.NearMissPolicy.MAX_HIGHLIGHTED_TARGETS): Int {
+        clearTargetHighlights()
+        val targets = collectRemainingTargetCells()
+        // Sort lowest-on-screen first so highlighted targets are clearly visible above the dialog.
+        targets.sortedByDescending { it.mY }
+            .take(maxTargets.coerceAtLeast(0))
+            .forEach { it.setTargetHighlight(true) }
+        return targets.size
+    }
+
+    fun clearTargetHighlights() {
+        for (row in mBubbleList) {
+            for (cell in row) {
+                cell.setTargetHighlight(false)
+            }
+        }
+    }
+
+    private fun collectRemainingTargetCells(): List<Bubble> {
+        val isCollect = levelType?.isCollect == true
+        val isKey = levelType == LevelType.KEY_COLLECTION
+        return when {
+            isCollect -> mBubbleList.asSequence().flatten()
+                .filter { it.mBubbleColor == BubbleColor.ITEM || it.mBubbleColor == BubbleColor.LARGE_ITEM }
+                .toList()
+            isKey -> mBubbleList.asSequence().flatten()
+                .filterIsInstance<KeyPieceBubble>()
+                .filter { it.isActiveKey }
+                .toList()
+            else -> mBubbleList.asSequence().flatten()
+                .filter { it.mBubbleColor != BubbleColor.BLANK && it.mBubbleColor != BubbleColor.DUMMY }
+                .toList()
         }
     }
 
@@ -833,7 +958,7 @@ class BubbleSystem(private val mGame: Game) {
 
     companion object {
         private const val TOTAL_COLUMN = 11
-        const val DESIGN_WIDTH = 3900f
+        const val DESIGN_WIDTH = 4333f
         const val GRID_WIDTH = 300
         const val GRID_HEIGHT = 258
     }

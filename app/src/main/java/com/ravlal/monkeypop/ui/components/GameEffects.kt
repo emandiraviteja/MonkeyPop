@@ -84,7 +84,7 @@ import kotlin.math.PI
 import kotlin.math.hypot
 import kotlin.math.sin
 
-val LocalGameHapticsEnabled = compositionLocalOf { true }
+val LocalGameHapticsEnabled = compositionLocalOf { false }
 val LocalReduceMotionEnabled = compositionLocalOf { false }
 
 /**

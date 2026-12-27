@@ -25,7 +25,7 @@ This README describes the checked-in implementation. Historical plans and previo
 | Setting | Current implementation |
 |---|---|
 | Application ID | `com.ravlal.monkeypop` |
-| Version | `1.0.0.12`, version code `12` *(in progress on `dev`)* |
+| Version | `1.0.0.12`, version code `12` |
 | Android SDK | Minimum 24; target 36; compile 37 |
 | Language / UI | Kotlin, Jetpack Compose, custom RavLal game engine |
 | Levels | 2,230 authored XML levels; higher levels use deterministic generation |
@@ -655,11 +655,12 @@ Targets, shots, rows, colors, and pattern labels below are read from the bundled
 - Added Gradle Play Publisher (`com.github.triplet.play` `3.13.0`, compatible with AGP `8.13.2`) locked to the `internal` track with guarded optional `keystore.properties` release signing, `app/src/main/play/release-notes/en-US/internal.txt` release notes, and `.gitignore` entries for `keystore.properties`, `play-service-account.json`, and `wordslist-*.json`.
 - Verification: `135` unit tests passed (`0` failed); R8-minified release AAB built and verified live via Play Store Internal Testing update (`v1.0.0.10` → `v1.0.0.11`) on Samsung S23 (`RZCW217QQZH`) — `#1` cold-start sign-in once, `#2` checkpoint resume with no board flash, `#4` milestone Level 70 → `71–80` + Level 71 auto-open, `#5` Play Games cloud sign-in/sync (after registering Play App Signing V3.0 SHA-1 `35:91:43:...` in Google Cloud & Play Games Services), and `#6` retry pill positioning all **PASS**. (`#3` AdMob UMP `code=3` remains open for 24h CDN propagation / `v1.0.0.12` dedupe.)
 
-## v1.0.0.12 changelog (in progress on `dev`)
+## v1.0.0.12 changelog
 
 - **Gameplay & bug fixes:**
   - Scaled bubble board and shooter/ring/collision/aiming geometry by ~10% (`BubbleSystem.DESIGN_WIDTH` `3900f` → `4333f`).
   - Fixed disappearing-ball edge attachment via `BubbleResolution.matchingClusterAttachTarget(...)` (`ShotAttachmentFallbackTest`).
+  - Removed the `12dp` green gap above the Map bottom banner ad (`MapScreen.kt`).
 - **UI, onboarding & polish:**
   - Standardized button semantics across dialogs: **`GREEN`** primary/confirm (`ENTER` moved from `RED`), **`ORANGE`** safe cancel/dismiss (`Cancel` in Daily Login, `Stay` in Exit, `Not Now` in Cloud Restore), **`BLUE`** Watch Ad everywhere (`2× Claim (Ad)` → `Watch Ad 2×`), **`RED`** destructive/exit only.
   - Redesigned **Settings** into 3 tabs (`Settings` / `Help` / `Leaderboards`), removed Settings button from Home, moved `Cloud Sign-In` retry pill into Profile, and added a `"I agree to the Privacy Policy"` checkbox in `ProfileNameDialog`.
@@ -673,9 +674,10 @@ Targets, shots, rows, colors, and pattern labels below are read from the bundled
   - Added **Google Play In-App Review API** (`review-ktx:2.0.2`, 3-star milestones starting Level 10, 30d/`+20` lvl cooldown, max 3) + **`★ Rate MonkeyPop`** fallback.
   - Added opt-in **Win Dialog 2× Bonus Video Ad** (`WinBonusAdPolicy`, blue `Watch Ad • +N`, durable single-claim grant).
   - Added **Play Games Highest Level Leaderboard & 20 milestone achievements** (`games-ids.xml`, `PlayGamesStats`).
-- **Retention — Smart local push notifications:**
-  - Added `WorkManager` (`2.12.0`) + `POST_NOTIFICATIONS` + monochrome `ic_stat_monkeypop.xml` for **Daily Login / Streak**, **Daily Wheel Ready**, and **48h Comeback Nudge** with quiet hours (`22:00–07:59` → `09:00 AM` local), max 1/day cap, first-install prompt after `ProfileNameDialog`, and Settings **Reminders** toggle (see table above).
-- **Verification:** `168` unit tests (`NotificationPolicyTest` exhaustive 24h quiet-hours check `7/7` passed); fresh install, all 4 notification previews, and Settings 2×2 preview verified on Samsung S23 (`RZCW217QQZH`).
+- **Retention & Play Store ASO:**
+  - Added `WorkManager` (`2.12.0`) + `POST_NOTIFICATIONS` + monochrome `ic_stat_monkeypop.xml` for **Daily Login / Streak**, **Daily Wheel Ready**, and **48h Comeback Nudge** with 3-layer quiet hours (`22:00–07:59` → `09:00 AM` local), max 1/day cap, first-install prompt after `ProfileNameDialog`, and Settings **Reminders** toggle (see table above).
+  - Added 5 localized Play Store listings (`en-US`, `pt-BR`, `es-419`, `hi-IN`, `id-ID`), `512×512` `icon.png`, `1024×500` `feature-graphic.png`, and 6 framed `1080×1920` ad-free story screenshots under `app/src/main/play/listings/`.
+- **Verification:** Unit tests + R8-minified signed `app-release.aab` verified for `release/1.0.0.12`.
 
 ## Parked for future releases (Google Play Games Services)
 

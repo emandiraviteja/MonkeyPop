@@ -47,6 +47,7 @@ import com.ravlal.monkeypop.services.sound.MySoundEvent
 import com.ravlal.monkeypop.services.sound.MySoundManager
 import com.ravlal.monkeypop.services.timer.LivesTimer
 import com.ravlal.monkeypop.services.timer.WheelTimer
+import com.ravlal.monkeypop.services.notifications.SmartNotificationScheduler
 import com.ravlal.monkeypop.ui.components.CurtainTransitionOverlay
 import com.ravlal.monkeypop.ui.components.LocalGameHapticsEnabled
 import com.ravlal.monkeypop.ui.components.LocalReduceMotionEnabled
@@ -89,7 +90,7 @@ fun MonkeyPopNavHost(mainActivity: MainActivity) {
     val repository = mainActivity.userProfileRepository
     val cloudRestoreChoice by mainActivity.cloudRestoreChoice.collectAsState(initial = null)
     val hapticsEnabled by remember(repository) {
-        repository.profileFlow.map { false }.distinctUntilChanged()
+        repository.profileFlow.map { it.hapticsEnabled }.distinctUntilChanged()
     }.collectAsState(initial = repository.isHapticsEnabled)
     val reduceMotionEnabled by remember(repository) {
         repository.profileFlow.map { it.reducedMotionEnabled }.distinctUntilChanged()
@@ -305,6 +306,18 @@ private fun MenuRoute(
                     mapOf(Parameter.SETTING_NAME to "color_assist", Parameter.SETTING_VALUE to repo.isColorAssistEnabled)
                 )
                 return repo.isColorAssistEnabled
+            }
+            override fun onSetNotificationsEnabled(enabled: Boolean): Boolean {
+                SmartNotificationScheduler.setEnabled(mainActivity, enabled)
+                if (enabled) {
+                    SmartNotificationScheduler.syncAndSchedule(mainActivity, repo)
+                }
+                val effective = SmartNotificationScheduler.isEffectivelyEnabled(mainActivity)
+                AnalyticsTracker.log(
+                    Event.SETTING_CHANGED,
+                    mapOf(Parameter.SETTING_NAME to "notifications", Parameter.SETTING_VALUE to effective)
+                )
+                return effective
             }
             override fun onToggleHint(): Boolean {
                 val next = !repo.isHintEnabled
@@ -700,6 +713,20 @@ private fun MapRoute(
                 )
                 return repo.isColorAssistEnabled
             }
+            override fun getNotificationsEnabled(): Boolean =
+                SmartNotificationScheduler.isEffectivelyEnabled(mainActivity)
+            override fun onSetNotificationsEnabled(enabled: Boolean): Boolean {
+                SmartNotificationScheduler.setEnabled(mainActivity, enabled)
+                if (enabled) {
+                    SmartNotificationScheduler.syncAndSchedule(mainActivity, repo)
+                }
+                val effective = SmartNotificationScheduler.isEffectivelyEnabled(mainActivity)
+                AnalyticsTracker.log(
+                    Event.SETTING_CHANGED,
+                    mapOf(Parameter.SETTING_NAME to "notifications", Parameter.SETTING_VALUE to effective)
+                )
+                return effective
+            }
             override fun onToggleHint(): Boolean {
                 val next = !repo.isHintEnabled
                 repo.isHintEnabled = next
@@ -1034,6 +1061,7 @@ private fun GameRouteContent(
 ) {
     val hudState = remember(level) {
         GameHudState(initialLevel = level).also { hud ->
+            hud.hapticsEnabled = mainActivity.userProfileRepository.isHapticsEnabled
             if (preloadedCheckpoint != null) {
                 hud.updateMoves(preloadedCheckpoint.moves)
                 hud.updateScore(preloadedCheckpoint.score)
@@ -1213,6 +1241,17 @@ private fun GameRouteContent(
                 )
             }
 
+            override fun onToggleHaptics() {
+                val enabled = !mainActivity.userProfileRepository.isHapticsEnabled
+                mainActivity.userProfileRepository.isHapticsEnabled = enabled
+                hudState.hapticsEnabled = enabled
+                if (enabled) com.ravlal.monkeypop.services.haptics.GameHaptics.tick(mainActivity)
+                AnalyticsTracker.log(
+                    Event.SETTING_CHANGED,
+                    mapOf(Parameter.SETTING_NAME to "haptics", Parameter.SETTING_VALUE to enabled)
+                )
+            }
+
             override fun onStartDialogShown() {
                 gameRef.value?.gameController?.onStartDialogShown()
             }
@@ -1251,6 +1290,11 @@ private fun GameRouteContent(
 
             override fun onWinScoreStart() {
                 soundManager.playSound(MySoundEvent.CALCULATE_SCORE)
+            }
+
+            override fun onWinBonusAdClick() {
+                if (leavingSession || hudState.winDialog == null) return
+                gameRef.value?.gameController?.onWinBonusAdClick()
             }
 
             override fun onWinNext() {

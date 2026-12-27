@@ -333,7 +333,9 @@ fun PauseDialogOverlay(
     onResume: () -> Unit,
     onQuit: () -> Unit,
     onRestart: () -> Unit = {},
-    requiresResumeTap: Boolean = false
+    requiresResumeTap: Boolean = false,
+    hapticsEnabled: Boolean = false,
+    onToggleHaptics: () -> Unit = {}
 ) {
     GameDialogOverlay(visible = visible, onDismissRequest = { if (!requiresResumeTap) onResume() }) {
         val dimens = MonkeyPopTheme.dimens
@@ -367,24 +369,30 @@ fun PauseDialogOverlay(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = cardWidth * 0.025f),
-                    horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.12f, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.06f, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     BounceImageButton(
                         drawableRes = if (musicEnabled) R.drawable.btn_music_on else R.drawable.btn_music_off,
                         contentDescription = "Music ${if (musicEnabled) "on" else "off"}",
                         onClick = onToggleMusic,
-                        modifier = Modifier.size(stateImageSize)
+                        modifier = Modifier.size(stateImageSize * 0.85f)
                     )
                     BounceImageButton(
                         drawableRes = if (soundEnabled) R.drawable.btn_sound_on else R.drawable.btn_sound_off,
                         contentDescription = "Sound ${if (soundEnabled) "on" else "off"}",
                         onClick = onToggleSound,
-                        modifier = Modifier.size(stateImageSize)
+                        modifier = Modifier.size(stateImageSize * 0.85f)
+                    )
+                    BounceImageButton(
+                        drawableRes = if (hapticsEnabled) R.drawable.btn_haptic_on else R.drawable.btn_haptic_off,
+                        contentDescription = "Haptics ${if (hapticsEnabled) "on" else "off"}",
+                        onClick = onToggleHaptics,
+                        modifier = Modifier.size(stateImageSize * 0.85f)
                     )
                 }
 
-                Spacer(modifier = Modifier.height(cardWidth * 0.06f))
+                Spacer(modifier = Modifier.height(cardWidth * 0.055f))
 
                 // Resume ▶ glossy green pill
                 JungleGlossyPillButton(
@@ -454,7 +462,9 @@ fun ExtraMoveDialogOverlay(
     onAccept: () -> Unit,
     onDecline: () -> Unit,
     coinBalance: Int? = null,
-    extraTime: Boolean = false
+    extraTime: Boolean = false,
+    isNearMiss: Boolean = false,
+    targetBadgeText: String? = null
 ) {
     GameDialogOverlay(visible = visible, onDismissRequest = onDecline) {
         val dimens = MonkeyPopTheme.dimens
@@ -469,11 +479,12 @@ fun ExtraMoveDialogOverlay(
                 maxWidth, maxHeight
             )
             val bodyTextSize = (cardWidth.value * 0.068f).coerceIn(16f, 22f).sp
+            val badgeTextSize = (cardWidth.value * 0.056f).coerceIn(13f, 17f).sp
             val actionHeight = cardWidth * 0.17f
-            val actionTextSize = (cardWidth.value * 0.064f).coerceIn(16f, 21f).sp
+            val actionTextSize = (cardWidth.value * 0.062f).coerceIn(15f, 20f).sp
 
             JungleDialogCard(
-                title = if (extraTime) "Extra Time!" else "Extra Moves!",
+                title = com.ravlal.monkeypop.game.NearMissPolicy.dialogTitle(isNearMiss, extraTime),
                 cardWidth = cardWidth,
                 contentTopPadding = cardWidth * 0.17f,
                 contentBottomPadding = cardWidth * 0.10f,
@@ -483,34 +494,64 @@ fun ExtraMoveDialogOverlay(
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(cardWidth * 0.035f)
+                    verticalArrangement = Arrangement.spacedBy(cardWidth * 0.032f)
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.extra_move),
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
-                            .size(cardWidth * 0.36f)
+                            .size(cardWidth * (if (isNearMiss && targetBadgeText != null) 0.30f else 0.36f))
                             .popInEntrance(delayIndex = 0)
                     )
+                    if (isNearMiss && !targetBadgeText.isNullOrBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(Color(0xFFFFF176), Color(0xFFFFB300))
+                                    )
+                                )
+                                .border(
+                                    width = 2.dp,
+                                    color = Color(0xFF9E5100),
+                                    shape = RoundedCornerShape(50)
+                                )
+                                .padding(horizontal = 14.dp, vertical = 5.dp)
+                                .popInEntrance(delayIndex = 1),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = targetBadgeText,
+                                fontFamily = BalooFontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = badgeTextSize,
+                                color = Color(0xFF4E2300),
+                                maxLines = 1
+                            )
+                        }
+                    }
                     Text(
                         text = if (extraTime && coinBalance != null) {
                             "Get 5 more seconds?\nBalance: ${compactCount(coinBalance)} coins"
                         } else if (extraTime) {
-                            "Get 5 more seconds?"
+                            "Keep going with +5 seconds!"
                         } else if (coinBalance != null) {
-                            "Get ${UserProfileEntity.EXTRA_MOVES_COUNT} more moves?\nBalance: ${compactCount(coinBalance)} coins"
-                        } else stringResource(id = R.string.txt_ad_extra_moves),
+                            "Keep going with +${UserProfileEntity.EXTRA_MOVES_COUNT} moves!\nBalance: ${compactCount(coinBalance)} coins"
+                        } else {
+                            stringResource(id = R.string.txt_ad_extra_moves)
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         fontFamily = BalooFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = bodyTextSize,
-                        lineHeight = bodyTextSize * 1.2f,
+                        lineHeight = bodyTextSize * 1.18f,
                         color = JunglePalette.TextDark,
                         textAlign = TextAlign.Center,
                         maxLines = 2
                     )
-                    val primary = Modifier.fillMaxWidth(0.76f).popInEntrance(delayIndex = 1)
+                    val primary = Modifier.fillMaxWidth(0.80f).popInEntrance(delayIndex = 1)
                     if (coinBalance != null) {
                         JungleGlossyPillButton(
                             style = JungleButtonStyle.GREEN,
@@ -519,7 +560,11 @@ fun ExtraMoveDialogOverlay(
                             modifier = primary
                         ) {
                             OutlinedBalooText(
-                                text = "Buy for ${UserProfileEntity.EXTRA_MOVES_PRICE} coins",
+                                text = if (extraTime) {
+                                    "+5s • ${UserProfileEntity.EXTRA_MOVES_PRICE} coins"
+                                } else {
+                                    "+${UserProfileEntity.EXTRA_MOVES_COUNT} Moves • ${UserProfileEntity.EXTRA_MOVES_PRICE} coins"
+                                },
                                 fontSize = actionTextSize,
                                 fillColor = JungleButtonStyle.GREEN.textColor,
                                 outlineColor = JungleButtonStyle.GREEN.textOutline,
@@ -531,7 +576,11 @@ fun ExtraMoveDialogOverlay(
                             onClick = onAccept,
                             height = actionHeight,
                             modifier = primary,
-                            fontSize = actionTextSize
+                            fontSize = actionTextSize,
+                            label = com.ravlal.monkeypop.game.NearMissPolicy.watchAdButtonLabel(
+                                extraTime = extraTime,
+                                extraMovesCount = UserProfileEntity.EXTRA_MOVES_COUNT
+                            )
                         )
                     }
                     JungleGlossyPillButton(
@@ -539,7 +588,7 @@ fun ExtraMoveDialogOverlay(
                         onClick = onDecline,
                         height = actionHeight,
                         modifier = Modifier
-                            .fillMaxWidth(0.76f)
+                            .fillMaxWidth(0.80f)
                             .popInEntrance(delayIndex = 2)
                     ) {
                         OutlinedBalooText(
@@ -562,7 +611,8 @@ fun WinDialogOverlay(
     onStarPop: () -> Unit,
     onScoreTickStart: () -> Unit,
     onNextClick: () -> Unit,
-    onHomeClick: () -> Unit = onNextClick
+    onHomeClick: () -> Unit = onNextClick,
+    onBonusAdClick: () -> Unit = {}
 ) {
     GameDialogOverlay(visible = data != null, onDismissRequest = {}) {
         if (data == null) return@GameDialogOverlay
@@ -652,15 +702,6 @@ fun WinDialogOverlay(
                 contentHorizontalPadding = cardWidth * 0.09f,
                 modifier = Modifier.popInEntrance(delayIndex = 0)
             ) {
-                if (data.milestoneReached) {
-                    Text(
-                        text = "10-level milestone!",
-                        fontFamily = BalooFontFamily,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = (cardWidth.value * 0.055f).coerceIn(13f, 17f).sp,
-                        color = JunglePalette.TextDark
-                    )
-                }
                 // 3 glossy golden stars (center largest and slightly raised)
                 Row(
                     verticalAlignment = Alignment.Bottom,
@@ -761,7 +802,84 @@ fun WinDialogOverlay(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(cardWidth * 0.055f))
+                Spacer(modifier = Modifier.height(cardWidth * if (data.bonusAdAvailable || data.bonusAdClaimed) 0.036f else 0.055f))
+
+                if (data.bonusAdAvailable && !data.bonusAdClaimed && data.bonusAdAmount > 0) {
+                    val bonusBtnHeight = cardWidth * 0.145f
+                    val bonusTextSize = (cardWidth.value * 0.062f).coerceIn(15f, 20f).sp
+                    val adButtonStyle = if (!data.bonusAdLoading) JungleButtonStyle.BLUE else JungleButtonStyle.DISABLED
+                    JungleGlossyPillButton(
+                        style = adButtonStyle,
+                        onClick = onBonusAdClick,
+                        height = bonusBtnHeight,
+                        enabled = !data.bonusAdLoading,
+                        modifier = Modifier
+                            .fillMaxWidth(0.95f)
+                            .popInEntrance(delayIndex = 2, initialDelayMs = 150L)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.02f)
+                        ) {
+                            JunglePlayIcon(
+                                color = Color.White,
+                                modifier = Modifier.size(bonusBtnHeight * 0.36f)
+                            )
+                            OutlinedBalooText(
+                                text = if (data.bonusAdLoading) "Loading…" else "Watch Ad",
+                                fontSize = bonusTextSize,
+                                fillColor = adButtonStyle.textColor,
+                                outlineColor = adButtonStyle.textOutline,
+                                outlineWidthDp = 2.dp
+                            )
+                            if (!data.bonusAdLoading) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.banana_coin),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(cardWidth * 0.082f)
+                                )
+                                OutlinedBalooText(
+                                    text = "+${data.bonusAdAmount}",
+                                    fontSize = bonusTextSize,
+                                    fillColor = Color(0xFFFFF59D),
+                                    outlineColor = adButtonStyle.textOutline,
+                                    outlineWidthDp = 2.dp
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(cardWidth * 0.032f))
+                } else if (data.bonusAdClaimed && data.bonusAdAmount > 0) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(percent = 50))
+                            .background(Color(0xFFE5F6D3))
+                            .border(1.5.dp, Color(0xFF4CA81D), RoundedCornerShape(percent = 50))
+                            .padding(
+                                horizontal = cardWidth * 0.045f,
+                                vertical = cardWidth * 0.016f
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.018f)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.banana_coin),
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(cardWidth * 0.075f)
+                        )
+                        Text(
+                            text = "+${data.bonusAdAmount} Bonus Added!",
+                            fontFamily = BalooFontFamily,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = (cardWidth.value * 0.052f).coerceIn(13f, 17f).sp,
+                            color = Color(0xFF1F6E08),
+                            maxLines = 1
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(cardWidth * 0.032f))
+                }
 
                 // Bottom buttons: blue Home round + green Next ▶ pill
                 Row(
@@ -1195,6 +1313,51 @@ private fun WinDialogPreview() {
             onScoreTickStart = {},
             onNextClick = {},
             onHomeClick = {}
+        )
+    }
+}
+
+@Preview(name = "Win Dialog (Bonus Ad)", device = "spec:width=360dp,height=800dp,dpi=420")
+@Composable
+private fun WinDialogBonusAdPreview() {
+    MonkeyPopTheme {
+        WinDialogOverlay(
+            data = WinDialogData(
+                level = 5,
+                score = 12450,
+                stars = 3,
+                coinReward = 2,
+                bonusAdAmount = 2,
+                bonusAdAvailable = true
+            ),
+            onStarPop = {},
+            onScoreTickStart = {},
+            onNextClick = {},
+            onHomeClick = {},
+            onBonusAdClick = {}
+        )
+    }
+}
+
+@Preview(name = "Win Dialog (Bonus Claimed)", device = "spec:width=360dp,height=800dp,dpi=420")
+@Composable
+private fun WinDialogBonusClaimedPreview() {
+    MonkeyPopTheme {
+        WinDialogOverlay(
+            data = WinDialogData(
+                level = 5,
+                score = 12450,
+                stars = 3,
+                coinReward = 4,
+                bonusAdAmount = 2,
+                bonusAdAvailable = false,
+                bonusAdClaimed = true
+            ),
+            onStarPop = {},
+            onScoreTickStart = {},
+            onNextClick = {},
+            onHomeClick = {},
+            onBonusAdClick = {}
         )
     }
 }

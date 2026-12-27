@@ -1,7 +1,13 @@
 package com.ravlal.monkeypop.ui.screens
 
+import android.Manifest
+import android.os.Build
 import android.util.Log
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.ravlal.monkeypop.services.notifications.SmartNotificationScheduler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -242,6 +248,8 @@ interface MapScreenActions {
     fun onToggleReducedMotion(): Boolean
     fun onToggleColorAssist(): Boolean
     fun onToggleHint(): Boolean
+    fun getNotificationsEnabled(): Boolean = false
+    fun onSetNotificationsEnabled(enabled: Boolean): Boolean = enabled
     fun onButtonClick()
     fun onDialogShow()
     fun onDialogDismiss()
@@ -317,6 +325,25 @@ fun MapScreen(
     var reducedMotionEnabled by remember { mutableStateOf(actions.getReducedMotionEnabled()) }
     var colorAssistEnabled by remember { mutableStateOf(actions.getColorAssistEnabled()) }
     var hintEnabled by remember { mutableStateOf(actions.getHintEnabled()) }
+    var notificationsEnabled by remember { mutableStateOf(actions.getNotificationsEnabled()) }
+    val mapContext = androidx.compose.ui.platform.LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notificationsEnabled = actions.onSetNotificationsEnabled(granted)
+        if (!granted) {
+            Toast.makeText(
+                mapContext,
+                "Reminders off — allow notifications in system Settings anytime.",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+    LaunchedEffect(state.showSettings) {
+        if (state.showSettings) {
+            notificationsEnabled = actions.getNotificationsEnabled()
+        }
+    }
 
     val scope = rememberCoroutineScope()
 
@@ -664,59 +691,39 @@ fun MapScreen(
                         .size(dimens.button.round)
                 )
 
-                // Subtle retry pill shown only when silent Play Games sign-in failed.
-                // Anchored above the Settings button so it never overlaps the bottom chapter pager or Level 1.
-                if (state.cloudSignInFailed) {
-                    val retryDesc = stringResource(id = R.string.txt_cloud_signin_retry_desc)
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Start))
-                            .padding(
-                                start = dimens.spacing.sm,
-                                bottom = dimens.button.round + dimens.spacing.sm * 2
-                            )
-                            .heightIn(min = 48.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xF2FFF4D2))
-                            .border(2.dp, Color(0xFF7D4814), CircleShape)
-                            .semantics { contentDescription = retryDesc }
-                            .clickable(role = Role.Button) {
-                                actions.onButtonClick()
-                                actions.onRetryCloudSignIn()
-                            }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(id = R.string.txt_cloud_signin_retry),
-                            fontFamily = BalooFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            color = Color(0xFF4A1F06),
-                            maxLines = 1
-                        )
-                    }
-                }
-
                 // Player profile button mirrors the settings button on the opposite side.
-                BounceImageButton(
-                    drawableRes = R.drawable.btn_player,
-                    contentDescription = "Player profile",
-                    onClick = {
-                        actions.onButtonClick()
-                        state.showPlayerName = true
-                        actions.onDialogShow()
-                    },
+                // Shows a subtle indicator dot when cloud sign-in needs attention inside the dialog.
+                Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End))
                         .padding(dimens.spacing.sm)
                         .size(dimens.button.round)
-                )
+                ) {
+                    BounceImageButton(
+                        drawableRes = R.drawable.btn_player,
+                        contentDescription = "Player profile",
+                        onClick = {
+                            actions.onButtonClick()
+                            state.showPlayerName = true
+                            actions.onDialogShow()
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (state.cloudSignInFailed) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(1.dp)
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFE53935))
+                                .border(2.dp, Color.White, CircleShape)
+                        )
+                    }
+                }
             }
 
-            Spacer(Modifier.height(12.dp))
             // Bottom AdMob banner with navigation bar inset
             Box(
                 modifier = Modifier
@@ -954,6 +961,19 @@ fun MapScreen(
                 actions.onButtonClick()
                 hintEnabled = actions.onToggleHint()
             },
+            notificationsEnabled = notificationsEnabled,
+            onToggleNotifications = {
+                actions.onButtonClick()
+                if (notificationsEnabled) {
+                    notificationsEnabled = actions.onSetNotificationsEnabled(false)
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    !SmartNotificationScheduler.hasOsPermission(mapContext)
+                ) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    notificationsEnabled = actions.onSetNotificationsEnabled(true)
+                }
+            },
             onDismiss = {
                 actions.onButtonClick()
                 state.showSettings = false
@@ -974,6 +994,11 @@ fun MapScreen(
                     state.resettingTestProgress = true
                     actions.onResetTestProgress()
                 }
+            },
+            showCloudSignIn = state.cloudSignInFailed,
+            onCloudSignIn = {
+                actions.onButtonClick()
+                actions.onRetryCloudSignIn()
             },
             onDismiss = {
                 actions.onButtonClick()

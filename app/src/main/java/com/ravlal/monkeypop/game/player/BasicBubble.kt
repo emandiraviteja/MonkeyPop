@@ -11,6 +11,7 @@ import com.ravlal.monkeypop.game.bubble.BubbleSystem
 import com.ravlal.monkeypop.game.level.LevelType
 import com.ravlal.monkeypop.game.player.dot.DotSystem
 import com.ravlal.monkeypop.game.level.MyLevel
+import com.ravlal.monkeypop.services.haptics.GameHaptics
 import com.ravlal.monkeypop.services.sound.MySoundEvent
 import com.ravlal.ravlal_gameengine.Game
 import com.ravlal.ravlal_gameengine.entity.particles.ParticleSystem
@@ -70,6 +71,10 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
     fun setBubbleColor(bubbleColor: BubbleColor) {
         mBubbleColor = bubbleColor
         setSpriteBitmap(bubbleColor.drawableId)
+    }
+
+    fun triggerMonkeyCheer(durationMs: Long = MonkeyShooter.CHEER_DURATION_MS) {
+        mMonkeyShooter.triggerCheer(durationMs)
     }
 
     fun restoreQueueVisuals() {
@@ -154,6 +159,7 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
         val shotTargetY = if (followUpFlying) aimY else mGame.touchController.mYUp
         mMonkeyShooter.triggerThrow(shotTargetX, shotTargetY)
         mTrailParticleSystem.emit()
+        GameHaptics.tick(mGame.gameActivity)
         mGame.soundManager.playSound(MySoundEvent.BUBBLE_SHOOT)
         mDetectedCollision = false
     }
@@ -162,12 +168,15 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
         if (!bubbleQueue.switchBubble()) return
         updateBubbleColor()
         mMonkeyShooter.triggerSwap()
+        GameHaptics.tick(mGame.gameActivity)
         mGame.soundManager.playSound(MySoundEvent.BUBBLE_SWITCH)
     }
 
     override fun onBubbleHit(bubble: Bubble) {
         if (!mDetectedCollision) {
             val attached = mBubbleSystem.addCollidedBubble(this, bubble) {
+                gameEvent(MyGameEvent.BUBBLE_HIT)
+            } || mBubbleSystem.addCeilingBubble(this) {
                 gameEvent(MyGameEvent.BUBBLE_HIT)
             }
             if (!attached) {
@@ -197,12 +206,18 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
     }
 
     private fun returnUnattachedShot() {
+        android.util.Log.w(
+            "BasicBubble",
+            "Unattached shot returned: color=$mBubbleColor x=$mX y=$mY followUp=$followUpFlying"
+        )
         shotActive = false
         if (!followUpFlying) {
             pendingPair = false
-            bubbleQueue.returnBubble(mBubbleColor)
-            gameEvent(MyGameEvent.BUBBLE_RETURNED)
         }
+        if (mBubbleColor != BubbleColor.BLANK) {
+            bubbleQueue.returnBubble(mBubbleColor)
+        }
+        gameEvent(MyGameEvent.BUBBLE_RETURNED)
         reset()
         gameEvent(MyGameEvent.BOARD_BLOCKED)
     }

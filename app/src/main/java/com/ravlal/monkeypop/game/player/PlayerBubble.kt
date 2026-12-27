@@ -111,7 +111,8 @@ abstract class PlayerBubble protected constructor(
         val halfSpan: Float, val length: Float, val hit: Bubble?,
         val samples: List<Pair<Float, Float>>? = null,
         val step: Float = 1f,
-        val wallLeft: Float = startX - halfSpan
+        val wallLeft: Float = startX - halfSpan,
+        val sampleDistances: FloatArray? = null
     ) {
         fun positionAt(distance: Float): Pair<Float, Float> =
             samples?.let { sample(it, distance) } ?: (xAt(distance) to yAt(distance))
@@ -126,6 +127,21 @@ abstract class PlayerBubble protected constructor(
         fun yAt(distance: Float) = samples?.let { sample(it, distance).second } ?: (startY + dy * distance)
 
         private fun sample(points: List<Pair<Float, Float>>, distance: Float): Pair<Float, Float> {
+            val cum = sampleDistances
+            if (cum != null && cum.size == points.size && points.size >= 2) {
+                val target = distance.coerceIn(0f, cum[cum.lastIndex])
+                var lo = 0
+                var hi = cum.lastIndex - 1
+                while (lo < hi) {
+                    val mid = (lo + hi + 1) ushr 1
+                    if (cum[mid] <= target) lo = mid else hi = mid - 1
+                }
+                val segLen = (cum[lo + 1] - cum[lo]).coerceAtLeast(1e-4f)
+                val fraction = ((target - cum[lo]) / segLen).coerceIn(0f, 1f)
+                val a = points[lo]
+                val b = points[lo + 1]
+                return (a.first + (b.first - a.first) * fraction) to (a.second + (b.second - a.second) * fraction)
+            }
             val position = (distance / step).coerceIn(0f, (points.size - 1).toFloat())
             val index = position.toInt()
             val a = points[index]
@@ -138,9 +154,11 @@ abstract class PlayerBubble protected constructor(
     // Both aiming and firing use the loaded ball's radius and the same wall folds.
     internal fun trace(x: Float, y: Float): ShotPath {
         val radius = mWidth / 2f
+        val maxWallX = (mGame.screenWidth - radius).coerceAtLeast(radius)
         val span = (mGame.screenWidth / 2f - radius).coerceAtLeast(1f)
+        val clampedStartX = mStartX.coerceIn(radius, maxWallX)
         val rise = (mStartY - y).coerceAtLeast(mPixelFactor * 200f)
-        val run = x - mStartX
+        val run = x - clampedStartX
         val distance = hypot(run, rise)
         val dx = run / distance
         val dy = -rise / distance
@@ -150,9 +168,11 @@ abstract class PlayerBubble protected constructor(
                 com.ravlal.monkeypop.game.level.LevelType.PORTAL_PAIR
             )
         ) {
-            val step = radius * 0.2f
-            val points = mutableListOf(mStartX to mStartY)
-            var px = mStartX
+            val step = (radius * 0.2f).coerceAtLeast(1f)
+            val points = mutableListOf(clampedStartX to mStartY)
+            val cumDist = mutableListOf(0f)
+            var totalDist = 0f
+            var px = clampedStartX
             var py = mStartY
             var vx = dx
             var vy = dy
@@ -161,48 +181,69 @@ abstract class PlayerBubble protected constructor(
                 if (levelType == com.ravlal.monkeypop.game.level.LevelType.PORTAL_PAIR &&
                     !portalUsed && py <= mStartY * 0.68f && py >= mStartY * 0.62f
                 ) {
-                    px = (mGame.screenWidth - px).coerceIn(radius, mGame.screenWidth - radius)
+                    px = (mGame.screenWidth - px).coerceIn(radius, maxWallX)
                     vx = -vx
                     portalUsed = true
                     points.add(px to py)
+                    cumDist.add(totalDist)
                 } else if (levelType == com.ravlal.monkeypop.game.level.LevelType.MAGNET_ZONES &&
                     py in mStartY * 0.35f..mStartY * 0.7f
                 ) {
-                    vx += (mStartX * 1.5f - px) / mStartX * 0.012f
-                    val norm = hypot(vx, vy)
+                    val anchor = clampedStartX.coerceAtLeast(1f)
+                    vx += (anchor * 1.5f - px) / anchor * 0.012f
+                    // Keep an upward component so magnet pull can never stall or flip a shot downward.
+                    vy = vy.coerceAtMost(-0.18f)
+                    val norm = hypot(vx, vy).coerceAtLeast(1e-4f)
                     vx /= norm
                     vy /= norm
                 }
-                if (px + vx * step < radius || px + vx * step > mGame.screenWidth - radius) vx = -vx
+                if (px + vx * step < radius || px + vx * step > maxWallX) vx = -vx
                 val contact = mBubbleSystem.firstContact(px, py, vx, vy, step, radius)
-                val travel = minOf(contact?.distance ?: step, ((py - radius) / -vy).coerceAtLeast(0f))
-                px += vx * travel
+                val toCeiling = if (vy < -1e-4f) ((py - radius) / -vy).coerceAtLeast(0f) else step
+                val travel = minOf(contact?.distance ?: step, toCeiling)
+                px = (px + vx * travel).coerceIn(radius, maxWallX)
                 py += vy * travel
+                totalDist += travel
                 points.add(px to py)
+                cumDist.add(totalDist)
                 if (contact != null || py <= radius) {
-                    return ShotPath(mStartX, mStartY, dx, dy, span, (points.size - 1) * step, contact?.bubble, points, step, radius)
+                    return ShotPath(
+                        clampedStartX, mStartY, dx, dy, span, totalDist,
+                        contact?.bubble, points, step, radius, cumDist.toFloatArray()
+                    )
                 }
             }
         }
         val ceiling = ((mStartY - mHeight / 2f) / -dy).coerceAtLeast(0f)
-        var wallX = mStartX
+        if (piercing) {
+            return ShotPath(clampedStartX, mStartY, dx, dy, span, ceiling, null, wallLeft = radius)
+        }
+        var wallX = clampedStartX
         var vx = dx
         var done = 0f
-        while (done < ceiling) {
-            val edge = if (vx < 0f) radius else mGame.screenWidth - radius
-            val wall = if (vx == 0f) Float.POSITIVE_INFINITY else (edge - wallX) / vx
+        var bounces = 0
+        while (done < ceiling && bounces < 64) {
+            val edge = if (vx < 0f) radius else maxWallX
+            val wall = if (vx == 0f) Float.POSITIVE_INFINITY else ((edge - wallX) / vx)
+            if (wall <= 0.001f) {
+                // Already touching this wall: reflect inward cleanly instead of skipping collisions.
+                wallX = edge
+                vx = -vx
+                bounces++
+                continue
+            }
             val leg = minOf(wall, ceiling - done)
-            if (piercing) return ShotPath(mStartX, mStartY, dx, dy, span, leg, null, wallLeft = radius)
             val contact = mBubbleSystem.firstContact(wallX, mStartY + done * dy, vx, dy, leg, radius)
             if (contact != null) {
-                return ShotPath(mStartX, mStartY, dx, dy, span, done + contact.distance, contact.bubble, wallLeft = radius)
+                return ShotPath(clampedStartX, mStartY, dx, dy, span, done + contact.distance, contact.bubble, wallLeft = radius)
             }
-            if (wall >= ceiling - done || leg <= 0f) break
+            if (wall >= ceiling - done) break
             done += leg
             wallX = edge
             vx = -vx
+            bounces++
         }
-        return ShotPath(mStartX, mStartY, dx, dy, span, ceiling, null, wallLeft = radius)
+        return ShotPath(clampedStartX, mStartY, dx, dy, span, ceiling, null, wallLeft = radius)
     }
 
     internal fun previewSlot(path: ShotPath): Bubble? = path.hit?.let {
@@ -214,9 +255,23 @@ abstract class PlayerBubble protected constructor(
         val path = flight ?: return
         val next = minOf(traveled + mSpeed * elapsedMillis, path.length)
         if (piercing) {
-            val (x, y) = path.positionAt(traveled)
-            mBubbleSystem.firstContact(x, y,
-                path.dx, path.dy, next - traveled, mWidth / 2f, fire = true)
+            // Walk sub-steps when a frame spans a wall bounce so Fireball pierces every leg.
+            val step = (mWidth * 0.4f).coerceAtLeast(1f)
+            var d = traveled
+            while (d < next) {
+                val dNext = minOf(d + step, next)
+                val p0 = path.positionAt(d)
+                val p1 = path.positionAt(dNext)
+                val sdx = p1.first - p0.first
+                val sdy = p1.second - p0.second
+                val segLen = hypot(sdx, sdy)
+                if (segLen > 0.001f) {
+                    mBubbleSystem.firstContact(
+                        p0.first, p0.second, sdx / segLen, sdy / segLen, segLen, mWidth / 2f, fire = true
+                    )
+                }
+                d = dNext
+            }
         }
         traveled = next
         val (x, y) = path.positionAt(next)

@@ -278,23 +278,21 @@ fun DailyLoginDialogOverlay(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 JungleGlossyPillButton(
-                                    style = JungleButtonStyle.CREAM,
+                                    style = JungleButtonStyle.ORANGE,
                                     height = (ctaHeight - 4.dp).coerceAtLeast(34.dp),
                                     onClick = { selectedMissedDay = null },
                                     modifier = Modifier.weight(0.9f)
                                 ) {
-                                    Text(
+                                    OutlinedBalooText(
                                         text = "Cancel",
-                                        style = TightTextStyle.copy(
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = (ctaFont.value * 0.88f).sp,
-                                            color = JunglePalette.TextDark
-                                        ),
-                                        maxLines = 1
+                                        fontSize = (ctaFont.value * 0.88f).sp,
+                                        fillColor = JungleButtonStyle.ORANGE.textColor,
+                                        outlineColor = JungleButtonStyle.ORANGE.textOutline,
+                                        outlineWidthDp = 1.5.dp
                                     )
                                 }
                                 JungleGlossyPillButton(
-                                    style = JungleButtonStyle.ORANGE,
+                                    style = JungleButtonStyle.BLUE,
                                     height = (ctaHeight - 4.dp).coerceAtLeast(34.dp),
                                     onClick = {
                                         if (!claimInFlight) {
@@ -307,8 +305,8 @@ fun DailyLoginDialogOverlay(
                                     OutlinedBalooText(
                                         text = if (claimInFlight) "..." else "Watch Ad",
                                         fontSize = (ctaFont.value * 0.88f).sp,
-                                        fillColor = Color.White,
-                                        outlineColor = JungleButtonStyle.ORANGE.textOutline,
+                                        fillColor = JungleButtonStyle.BLUE.textColor,
+                                        outlineColor = JungleButtonStyle.BLUE.textOutline,
                                         outlineWidthDp = 2.dp
                                     )
                                 }
@@ -337,16 +335,16 @@ fun DailyLoginDialogOverlay(
                                 )
                             }
                             JungleGlossyPillButton(
-                                style = JungleButtonStyle.ORANGE,
+                                style = JungleButtonStyle.BLUE,
                                 height = ctaHeight,
                                 onClick = { if (!claimInFlight) onClaimToday2xAd() },
                                 modifier = Modifier.weight(1.25f)
                             ) {
                                 OutlinedBalooText(
-                                    text = if (claimInFlight) "..." else "2× Claim (Ad)",
+                                    text = if (claimInFlight) "..." else "Watch Ad 2×",
                                     fontSize = (ctaFont.value * 0.88f).sp,
-                                    fillColor = Color.White,
-                                    outlineColor = JungleButtonStyle.ORANGE.textOutline,
+                                    fillColor = JungleButtonStyle.BLUE.textColor,
+                                    outlineColor = JungleButtonStyle.BLUE.textOutline,
                                     outlineWidthDp = 2.2.dp
                                 )
                             }

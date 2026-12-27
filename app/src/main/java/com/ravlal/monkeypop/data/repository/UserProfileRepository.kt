@@ -1115,8 +1115,8 @@ class UserProfileRepository private constructor(context: Context) {
         set(value) { update { p -> p.copy(soundEnabled = value) } }
 
     var isHapticsEnabled: Boolean
-        get() = false
-        set(_) { update { p -> p.copy(hapticsEnabled = false) } }
+        get() = snapshot.hapticsEnabled
+        set(value) { update { p -> p.copy(hapticsEnabled = value) } }
 
     var isReducedMotionEnabled: Boolean
         get() = snapshot.reducedMotionEnabled

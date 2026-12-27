@@ -83,7 +83,7 @@ internal fun ExitDialogContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 JungleGlossyPillButton(
-                    style = JungleButtonStyle.BLUE,
+                    style = JungleButtonStyle.ORANGE,
                     onClick = onDismiss,
                     height = buttonHeight,
                     modifier = Modifier
@@ -93,8 +93,8 @@ internal fun ExitDialogContent(
                     OutlinedBalooText(
                         text = "Stay",
                         fontSize = buttonTextSize,
-                        fillColor = JungleButtonStyle.BLUE.textColor,
-                        outlineColor = JungleButtonStyle.BLUE.textOutline,
+                        fillColor = JungleButtonStyle.ORANGE.textColor,
+                        outlineColor = JungleButtonStyle.ORANGE.textOutline,
                         outlineWidthDp = 2.dp
                     )
                 }

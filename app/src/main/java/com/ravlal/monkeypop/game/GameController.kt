@@ -73,6 +73,8 @@ class GameController(
     @Volatile private var recoverySettlementPending = false
     @Volatile private var winStarted: Boolean = false
     @Volatile private var winDialogShown: Boolean = false
+    @Volatile private var winBonusAdClaimed: Boolean = false
+    @Volatile private var winBonusAdInFlight: Boolean = false
     @Volatile private var lossLifeCharged: Boolean = false
     @Volatile private var startDialogPending: Boolean = false
     @Volatile private var exitRequested: Boolean = false
@@ -128,6 +130,9 @@ class GameController(
         mHudState.postOnMain { mHudState.challengeText = challenge?.let { "${it.color.name.lowercase()} • ${it.shotLimit}" } }
         mBubbleSystem.onNearMiss = { color ->
             mBasicBubble.noteNearMiss(color)
+        }
+        (mGame as MyGame).comboJuice.onBigComboCheer = {
+            mBasicBubble.triggerMonkeyCheer()
         }
         val activity = mParent as MainActivity
         activity.lifecycleScope.launch {
@@ -410,6 +415,21 @@ class GameController(
                     )
                     coinOfferAvailable = false
                     val offerLevel = (mGame.level as MyLevel).mLevel
+                    val levelType = (mGame.level as MyLevel).mLevelType
+                    val remaining = if (offer != RecoveryOffer.LOSS) {
+                        mBubbleSystem.highlightRemainingTargets()
+                    } else {
+                        mBubbleSystem.clearTargetHighlights()
+                        0
+                    }
+                    val isCollect = levelType?.isCollect == true
+                    val isKey = levelType == LevelType.KEY_COLLECTION
+                    val isNearMiss = NearMissPolicy.isNearMiss(remaining, isCollect || isKey)
+                    val badgeText = NearMissPolicy.badgeText(remaining, isCollect, isKey)
+                    mHudState.postOnMain {
+                        mHudState.extraOfferIsNearMiss = isNearMiss
+                        mHudState.extraOfferBadgeText = badgeText
+                    }
                     when (offer) {
                         RecoveryOffer.COIN_MOVES, RecoveryOffer.COIN_TIME -> {
                             AnalyticsTracker.log(
@@ -466,6 +486,7 @@ class GameController(
                 if (mState != GameControllerState.BONUS_TIME) offlineMetrics.shotStarted()
                 launcherTurnPending = true
                 (mGame as MyGame).inputController.shotInFlight = true
+                (mGame as MyGame).comboJuice.onNewShot()
             }
             MyGameEvent.BUBBLE_POP -> {
                 if (mState != GameControllerState.BONUS_TIME) offlineMetrics.bubblePopped()
@@ -549,6 +570,11 @@ class GameController(
             }
             MyGameEvent.ADD_EXTRA_MOVE -> {
                 awaitingMoves = false
+                mBubbleSystem.clearTargetHighlights()
+                mHudState.postOnMain {
+                    mHudState.extraOfferIsNearMiss = false
+                    mHudState.extraOfferBadgeText = null
+                }
                 if (timedMoveOffer) {
                     timedMoveOffer = false
                     timedRunning = true
@@ -881,6 +907,10 @@ class GameController(
             }
             val reward = maxOf(earlyReceipt.coinReward, finalReceipt.coinReward)
             val milestoneReached = earlyReceipt.milestoneReached || finalReceipt.milestoneReached
+            val bonusAdAmount = WinBonusAdPolicy.bonusAmount(reward)
+            if (reward > 0 && AdManager.ADS_ENABLED && !activity.adManager.hasRewardAd(AdManager.Reward.BANANAS)) {
+                activity.adManager.requestAd(AdManager.Reward.BANANAS)
+            }
             AnalyticsTracker.log(
                 Event.LEVEL_WON,
                 mapOf(
@@ -892,12 +922,143 @@ class GameController(
                     Parameter.DURATION_MS to activePlayMillis,
                 )
             )
-            val data = WinDialogData(number, score, stars, reward, milestoneReached)
+            val baseData = WinDialogData(
+                level = number,
+                score = score,
+                stars = stars,
+                coinReward = reward,
+                milestoneReached = milestoneReached,
+                bonusAdAmount = bonusAdAmount,
+                bonusAdAvailable = WinBonusAdPolicy.canShowOffer(
+                    adsEnabled = AdManager.ADS_ENABLED,
+                    adLoaded = activity.adManager.hasRewardAd(AdManager.Reward.BANANAS),
+                    alreadyClaimed = winBonusAdClaimed,
+                    baseCoinReward = reward
+                ),
+                bonusAdClaimed = winBonusAdClaimed
+            )
             mParent.soundManager.playSound(MySoundEvent.GAME_COMPLETE)
-            val showResult = { if (!exitRequested) mHudState.winDialog = data }
+            val showResult = {
+                if (!exitRequested) {
+                    val freshAvailable = WinBonusAdPolicy.canShowOffer(
+                        adsEnabled = AdManager.ADS_ENABLED,
+                        adLoaded = activity.adManager.hasRewardAd(AdManager.Reward.BANANAS),
+                        alreadyClaimed = winBonusAdClaimed,
+                        baseCoinReward = reward
+                    )
+                    mHudState.winDialog = baseData.copy(bonusAdAvailable = freshAvailable)
+                    com.ravlal.monkeypop.services.review.InAppReviewManager.maybeRequestReview(
+                        activity = activity,
+                        level = number,
+                        stars = stars
+                    )
+                }
+            }
             if (milestoneReached && reward > 0) {
                 activity.adManager.showLevelInterstitial(showResult)
             } else showResult()
+        }
+    }
+
+    fun onWinBonusAdClick() {
+        val current = mHudState.winDialog ?: return
+        if (!WinBonusAdPolicy.canTriggerClaim(
+                adsEnabled = AdManager.ADS_ENABLED,
+                alreadyClaimed = winBonusAdClaimed,
+                inFlight = winBonusAdInFlight,
+                leaving = exitRequested
+            )
+        ) return
+        val activity = mParent as MainActivity
+        val bonusAmount = current.bonusAdAmount.takeIf { it > 0 } ?: return
+        val levelNum = current.level
+        winBonusAdInFlight = true
+        mParent.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+        mHudState.postOnMain {
+            mHudState.winDialog?.let { mHudState.winDialog = it.copy(bonusAdLoading = true) }
+        }
+        val shown = activity.adManager.showRewardAd(
+            AdManager.Reward.BANANAS,
+            object : AdManager.AdRewardListener {
+                override fun onEarnReward(transactionId: String) {
+                    winBonusAdClaimed = true
+                    // Persist on repository scope so exiting immediately after the ad never drops the reward.
+                    activity.userProfileRepository.enqueueDurableItemTransaction(
+                        Item.COIN,
+                        bonusAmount,
+                        "$transactionId:win-bonus-ad",
+                        "win-bonus-ad"
+                    ) { committed ->
+                        winBonusAdInFlight = false
+                        if (committed) {
+                            AnalyticsTracker.log(
+                                Event.COINS_EARNED,
+                                mapOf(
+                                    Parameter.SOURCE to "win_bonus_ad",
+                                    Parameter.AMOUNT to bonusAmount,
+                                    Parameter.LEVEL to levelNum,
+                                )
+                            )
+                            mParent.soundManager.playSound(MySoundEvent.PLAYER_WIN)
+                            if (!exitRequested) {
+                                mHudState.postOnMain {
+                                    mHudState.winDialog?.let { dialog ->
+                                        mHudState.winDialog = dialog.copy(
+                                            coinReward = dialog.coinReward + bonusAmount,
+                                            bonusAdAvailable = false,
+                                            bonusAdClaimed = true,
+                                            bonusAdLoading = false
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            winBonusAdClaimed = false
+                            if (!exitRequested) {
+                                mHudState.postOnMain {
+                                    mHudState.winDialog?.let { dialog ->
+                                        mHudState.winDialog = dialog.copy(
+                                            bonusAdAvailable = activity.adManager.hasRewardAd(AdManager.Reward.BANANAS),
+                                            bonusAdLoading = false
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                override fun onLossReward() {
+                    winBonusAdInFlight = false
+                    if (!exitRequested) {
+                        mHudState.postOnMain {
+                            mHudState.winDialog?.let { dialog ->
+                                mHudState.winDialog = dialog.copy(
+                                    bonusAdAvailable = WinBonusAdPolicy.canShowOffer(
+                                        adsEnabled = AdManager.ADS_ENABLED,
+                                        adLoaded = activity.adManager.hasRewardAd(AdManager.Reward.BANANAS),
+                                        alreadyClaimed = winBonusAdClaimed,
+                                        baseCoinReward = dialog.coinReward
+                                    ),
+                                    bonusAdLoading = false
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        )
+        if (!shown) {
+            winBonusAdInFlight = false
+            activity.adManager.requestAd(AdManager.Reward.BANANAS)
+            mHudState.postOnMain {
+                mHudState.winDialog?.let { dialog ->
+                    mHudState.winDialog = dialog.copy(
+                        bonusAdAvailable = false,
+                        bonusAdLoading = false
+                    )
+                }
+            }
         }
     }
 
@@ -983,7 +1144,10 @@ class GameController(
                 Parameter.DURATION_MS to activePlayMillis,
             )
         )
+        mBubbleSystem.clearTargetHighlights()
         mHudState.postOnMain {
+            mHudState.extraOfferIsNearMiss = false
+            mHudState.extraOfferBadgeText = null
             mHudState.lossBoardBlocked = boardBlocked
             mHudState.lossBalance = balanceLost
             mHudState.showLoss = true

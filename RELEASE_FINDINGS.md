@@ -5,6 +5,17 @@ Add each new release section below (newest at the top).
 
 ---
 
+## v1.0.0.12 (`versionCode 12`)
+
+**Build / Branch:** `dev` (uncommitted local edits)
+
+| # | Area | Severity | Status | Finding | Root Cause / Fix Plan |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Win Dialog UX | Low | **Fixed locally** *(uncommitted)* | Clearing Level 90 displayed `"10-level milestone!"` on `WinDialogOverlay`, which looked confusing/wrong on higher multiples of 10. | `LevelResultPolicy.kt` sets `milestoneReached = firstClear && level % 10 == 0` (used to pace milestone interstitials in `GameController.kt`). Removed the hardcoded `"10-level milestone!"` `Text` from `WinDialogOverlay` in `GameDialogs.kt` while preserving `milestoneReached` ad pacing. |
+| 2 | Core Gameplay — Shot Attachment & Pathing | High | **Fixed locally** *(uncommitted — ready for device test)* | Launched bubbles occasionally vanish mid-flight or disappear without attaching/detonating (`DOUBLE_SHOOTER` follow-ups lost, `BombBubble`/`ColorBubble` silently consumed, Fireball stopping mid-air at side walls). **100% reproducible** across all 2,230 levels: **985** `NO_COLLIDED_SLOT` + **118** `NO_CEILING_SLOT` failures in 14 opening shots/level simulation (widened side gutter from `DESIGN_WIDTH = 4333f` exposed bank shots hitting packed `col 0`/`col 10` edge bubbles). Confirmed on user's `09:26` screenshot: last `1`-move blue bank shot hits `(0,0)` BLUE where all 6 neighbors are null/occupied, triggering `returnUnattachedShot()` in an endless loop; raw Euclidean fallback would also pick `(3,0)` under RED instead of `(0,2)` next to the BLUE cluster. | Fixed across 6 files + 7 regression unit tests (`ShotAttachmentFallbackTest.kt`): **(1)** `BubbleResolution.kt` — added `matchingClusterAttachTarget(...)` (local same-color BFS `maxDepth = 3`, preferring visible open cells adjacent to the aimed cluster so matching corner shots like `(0,0)` BLUE attach at `(0,2)` and pop the cluster instead of warping to `(3,0)` under RED), tiered `nearestAttachableFallback(...)` (visible occupied-adjacent → any occupied-adjacent → visible open → any open), and `ceilingAttachTarget(...)`. **(2)** `BubbleSystem.kt` — removed unsafe `row[0].mY` cull in `firstContact()` and used `minSegY..maxSegY`; added `isVisibleCell`/`hasOccupiedNeighbor`, `matchingClusterAttachTarget` + `nearestAttachableFallback` + `addRow()` fallback in `getCollidedBubble()` and clamped `safeRoot` + `ceilingAttachTarget` + `addRow()` in `addCeilingBubble()`. **(3)** `PlayerBubble.kt` — added `sampleDistances` cumulative interpolation (fixes zero-length `PORTAL_PAIR` jump inflation), made piercing Fireball trace full path to ceiling and step along real segment direction across wall bounces, guarded `MAGNET_ZONES` `vy <= -0.18f`, clamped wall-bounce start & capped `bounces < 64` (reflect inward instead of breaking with `hit = null`). **(4)** `BasicBubble.kt` — retries `addCeilingBubble(...)` before `returnUnattachedShot()`, logs warning, and always calls `bubbleQueue.returnBubble(...)` (prevents `DOUBLE_SHOOTER` `followUpFlying` loss). **(5)** `BombBubble.kt` & `ColorBubble.kt` — fallback `getCollidedBubble(this, bubble) ?: bubble` so packed-board boosters always detonate. **Verified:** `:app:testDebugUnitTest` (`157 passed, 0 skipped, 0 failed`), `31,220` simulated shots across all `2,230` levels (`unattached=0, timeouts=0`), re-deployed to `RZCW217QQZH`. |
+
+---
+
 ## v1.0.0.10 (`versionCode 10`)
 
 **Build / Branch:** `release/1.0.0.10` (`b5dc548` + local fix for Finding #1)  
@@ -89,10 +100,12 @@ Add each new release section below (newest at the top).
 
 ---
 
-## v1.0.0.12 (`versionCode 12`) — Planned Updates
+## v1.0.0.12 (`versionCode 12`) — In Progress
 
-| # | Area | Status | Request / Plan |
-| --- | --- | --- | --- |
-| 1 | Gameplay UI — Ball & Shooter Size | **Planned** | Reduce the size of the bubbles/balls in the game UI **and** both shooter balls (current + next bubble). Confirm exact scale reduction on device/preview before shipping. |
-| 2 | Map / Profile UX — Move `Cloud Sign-In` Button | **Planned** | Move the `Cloud Sign-In` retry button off the Map and inside the **Player Profile** dialog (shown when `cloudSignInFailed` is true, hidden when signed in). Optional: small subtle indicator dot on the Profile icon when cloud sync isn't connected. |
-| 3 | AdMob UMP — Dedupe `code=3` Logging | **Planned** | Add session dedupe/cooldown in `ConsentManager.kt` so `ump_info_update_failed` (`code=3`) doesn't re-hit UMP or spam Crashlytics on every `onResume()` or ad close. Also re-verify after 24h CDN propagation. |
+> New features & UI/asset updates are tracked in [FEATURE_UPDATES.md](FEATURE_UPDATES.md).
+
+| # | Area | Severity | Status | Finding / Fix | Notes |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Home & Map UI — Unequal Button Sizes | Low | **Fixed locally** *(uncommitted)* | Circular buttons on Home and Map looked inconsistent in size (`btn_player` filled only `86%×88%` of `1312×1199`, `btn_setting` `93%×93%`, `btn_wheel` `94%×99%`, vs `btn_policy`/`btn_shop` `~99–100%`). | Cropped transparent margins and centered `btn_policy`, `btn_setting`, `btn_player`, `btn_wheel`, and `btn_daily_login` in square WebP canvases (`96–100%` fill). `btn_policy.png` converted to `166 KB` WebP. |
+| 2 | AdMob UMP — Dedupe `code=3` Logging | Low | **Fixed locally** *(uncommitted)* | `ump_info_update_failed` (`code=3`) re-fired on every `onResume()` / ad close when `lastUpdateSucceeded` was `false`. | Added session-scoped `misconfiguredThisSession` skip for `code=3` and per-code Crashlytics/log dedupe in `ConsentManager.kt`. *(Still re-verify AdMob GDPR form after propagation.)* |
+

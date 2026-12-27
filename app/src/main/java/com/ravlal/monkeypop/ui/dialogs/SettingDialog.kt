@@ -1,6 +1,10 @@
 package com.ravlal.monkeypop.ui.dialogs
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.widget.Toast
+import com.ravlal.monkeypop.BuildConfig
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -23,12 +27,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -37,7 +45,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -47,6 +59,7 @@ import com.ravlal.monkeypop.R
 import com.ravlal.monkeypop.services.ads.AdManager
 import com.ravlal.monkeypop.services.ads.ConsentManager
 import com.ravlal.monkeypop.services.ads.findActivity
+import com.ravlal.monkeypop.services.cloud.PlayGamesStats
 import com.ravlal.monkeypop.ui.components.BounceImageButton
 import com.ravlal.monkeypop.ui.components.GameDialogOverlay
 import com.ravlal.monkeypop.ui.components.popInEntrance
@@ -70,6 +83,12 @@ private val CloudTeal = Color(0xFF1A968B)
  * Smoothly animates the dialog card, uses jungle music/sound artwork, and lets players
  * review Privacy & Consent details and reopen Google's official Ad Privacy form when required.
  */
+internal enum class SettingTab(val label: String) {
+    SETTINGS("Settings"),
+    HELP("Help"),
+    LEADERBOARDS("Leaderboards")
+}
+
 @Composable
 fun SettingDialogOverlay(
     visible: Boolean,
@@ -85,8 +104,23 @@ fun SettingDialogOverlay(
     onToggleHaptics: () -> Unit,
     onToggleReducedMotion: () -> Unit,
     onToggleColorAssist: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    notificationsEnabled: Boolean = false,
+    onToggleNotifications: () -> Unit = {},
+    onOpenMedals: (() -> Unit)? = null,
+    onOpenHighScores: (() -> Unit)? = null
 ) {
+    var selectedTab by remember(visible) { mutableStateOf(SettingTab.SETTINGS) }
+    val consentState = rememberConsentDialogState(visible = visible)
+    val context = LocalContext.current
+    val playerId = remember(visible) {
+        runCatching {
+            context.getSharedPreferences("play_games_cloud_sync", Context.MODE_PRIVATE)
+                .getString("player", null)
+                ?.takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+
     GameDialogOverlay(
         visible = visible,
         onDismissRequest = onDismiss,
@@ -99,12 +133,23 @@ fun SettingDialogOverlay(
             hapticsEnabled = hapticsEnabled,
             reducedMotionEnabled = reducedMotionEnabled,
             colorAssistEnabled = colorAssistEnabled,
+            selectedTab = selectedTab,
+            onSelectTab = { selectedTab = it },
             onToggleMusic = onToggleMusic,
             onToggleSound = onToggleSound,
             onToggleHint = onToggleHint,
             onToggleHaptics = onToggleHaptics,
             onToggleReducedMotion = onToggleReducedMotion,
             onToggleColorAssist = onToggleColorAssist,
+            notificationsEnabled = notificationsEnabled,
+            onToggleNotifications = onToggleNotifications,
+            adPrivacyOptionsRequired = consentState.privacyOptionsRequired,
+            onOpenAdPrivacy = consentState.onOpenAdPrivacy,
+            onOpenPrivacyPolicy = consentState.onOpenPrivacyPolicy,
+            userId = playerId,
+            versionName = BuildConfig.VERSION_NAME,
+            onOpenMedals = onOpenMedals,
+            onOpenHighScores = onOpenHighScores,
             onDismiss = onDismiss
         )
     }
@@ -196,16 +241,27 @@ internal fun SettingDialogContent(
     musicEnabled: Boolean,
     soundEnabled: Boolean,
     @Suppress("UNUSED_PARAMETER") hintEnabled: Boolean,
-    @Suppress("UNUSED_PARAMETER") hapticsEnabled: Boolean,
+    hapticsEnabled: Boolean,
     @Suppress("UNUSED_PARAMETER") reducedMotionEnabled: Boolean,
     @Suppress("UNUSED_PARAMETER") colorAssistEnabled: Boolean,
     onToggleMusic: () -> Unit,
     onToggleSound: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onToggleHint: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onToggleHaptics: () -> Unit,
+    onToggleHaptics: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onToggleReducedMotion: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onToggleColorAssist: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    selectedTab: SettingTab = SettingTab.SETTINGS,
+    onSelectTab: (SettingTab) -> Unit = {},
+    adPrivacyOptionsRequired: Boolean = false,
+    onOpenAdPrivacy: () -> Unit = {},
+    onOpenPrivacyPolicy: () -> Unit = {},
+    userId: String? = null,
+    versionName: String = BuildConfig.VERSION_NAME,
+    onOpenMedals: (() -> Unit)? = null,
+    onOpenHighScores: (() -> Unit)? = null,
+    notificationsEnabled: Boolean = false,
+    onToggleNotifications: () -> Unit = {}
 ) {
     val dimens = MonkeyPopTheme.dimens
     val cardWidth = compactDialogWidth(
@@ -213,68 +269,567 @@ internal fun SettingDialogContent(
         dimens.screenWidth,
         dimens.screenHeight
     )
-    val stateImageSize = cardWidth * 0.25f
-    val doneHeight = (cardWidth * 0.17f).coerceIn(48.dp, 62.dp)
-    val buttonTextSize = (cardWidth.value * 0.075f).coerceIn(19f, 24f).sp
+    val stateImageSize = (cardWidth * 0.19f).coerceAtLeast(48.dp)
+    val tabBodyMinHeight = stateImageSize + cardWidth * 0.11f
+    val labelSize = (cardWidth.value * 0.048f).coerceIn(13f, 15f).sp
+
+    val dialogTitle = when (selectedTab) {
+        SettingTab.SETTINGS -> stringResource(id = R.string.txt_setting)
+        SettingTab.HELP -> selectedTab.label
+        SettingTab.LEADERBOARDS -> selectedTab.label
+    }
 
     JungleDialogCard(
-        title = stringResource(id = R.string.txt_setting),
+        title = dialogTitle,
         cardWidth = cardWidth,
-        contentTopPadding = cardWidth * 0.18f,
+        showCloseButton = true,
+        onCloseClick = onDismiss,
+        contentTopPadding = cardWidth * 0.21f,
         contentBottomPadding = cardWidth * 0.115f,
-        contentHorizontalPadding = cardWidth * 0.10f,
+        contentHorizontalPadding = cardWidth * 0.105f,
         modifier = Modifier.popInEntrance(delayIndex = 0)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(cardWidth * 0.04f),
+            verticalArrangement = Arrangement.spacedBy(cardWidth * 0.055f),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = cardWidth * 0.02f),
-                horizontalArrangement = Arrangement.spacedBy(
-                    cardWidth * 0.12f,
-                    Alignment.CenterHorizontally
-                ),
-                verticalAlignment = Alignment.CenterVertically
+            SettingTabBar(
+                selectedTab = selectedTab,
+                onSelectTab = onSelectTab,
+                tabHeight = (cardWidth * 0.145f).coerceIn(44.dp, 50.dp)
+            )
+
+            when (selectedTab) {
+                SettingTab.SETTINGS -> {
+                    val gridGap = (cardWidth * 0.036f).coerceIn(8.dp, 12.dp)
+                    val tileIconSize = (cardWidth * 0.16f).coerceIn(44.dp, 54.dp)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(gridGap)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(gridGap)
+                        ) {
+                            SettingToggleTile(
+                                title = "Music",
+                                enabled = musicEnabled,
+                                drawableRes = if (musicEnabled) R.drawable.btn_music_on else R.drawable.btn_music_off,
+                                iconSize = tileIconSize,
+                                labelSize = labelSize,
+                                delayIndex = 0,
+                                onToggle = onToggleMusic,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SettingToggleTile(
+                                title = "Sound",
+                                enabled = soundEnabled,
+                                drawableRes = if (soundEnabled) R.drawable.btn_sound_on else R.drawable.btn_sound_off,
+                                iconSize = tileIconSize,
+                                labelSize = labelSize,
+                                delayIndex = 1,
+                                onToggle = onToggleSound,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(gridGap)
+                        ) {
+                            SettingToggleTile(
+                                title = "Haptics",
+                                enabled = hapticsEnabled,
+                                drawableRes = if (hapticsEnabled) R.drawable.btn_haptic_on else R.drawable.btn_haptic_off,
+                                iconSize = tileIconSize,
+                                labelSize = labelSize,
+                                delayIndex = 2,
+                                onToggle = onToggleHaptics,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SettingToggleTile(
+                                title = "Reminders",
+                                enabled = notificationsEnabled,
+                                drawableRes = if (notificationsEnabled) R.drawable.btn_bell_on else R.drawable.btn_bell_off,
+                                iconSize = tileIconSize,
+                                labelSize = labelSize,
+                                delayIndex = 3,
+                                onToggle = onToggleNotifications,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+                SettingTab.HELP -> {
+                    HelpTabContent(
+                        cardWidth = cardWidth,
+                        userId = userId
+                    )
+                }
+                SettingTab.LEADERBOARDS -> {
+                    LeaderboardsTabContent(
+                        cardWidth = cardWidth,
+                        minHeight = tabBodyMinHeight,
+                        onOpenMedals = onOpenMedals,
+                        onOpenHighScores = onOpenHighScores
+                    )
+                }
+            }
+
+            if (selectedTab == SettingTab.SETTINGS) {
+                val context = LocalContext.current
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.92f)
+                            .height(1.dp)
+                            .background(Color(0xFFE4CFA0))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color(0xFFFFF59D),
+                                        Color(0xFFFFD54F),
+                                        Color(0xFFFFB300)
+                                    )
+                                )
+                            )
+                            .border(
+                                width = 1.5.dp,
+                                color = Color(0xFFB36B00),
+                                shape = RoundedCornerShape(50)
+                            )
+                            .clickable(role = Role.Button) {
+                                com.ravlal.monkeypop.services.review.InAppReviewManager.openPlayStoreListing(context)
+                            }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "★ Rate MonkeyPop",
+                            fontFamily = BalooFontFamily,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = (cardWidth.value * 0.05f).coerceIn(13f, 16f).sp,
+                            color = ConsentTitleColor
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (adPrivacyOptionsRequired) {
+                            Text(
+                                text = "Ad Privacy",
+                                fontFamily = BalooFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = (cardWidth.value * 0.044f).coerceIn(12f, 14f).sp,
+                                color = ConsentMutedColor,
+                                textDecoration = TextDecoration.Underline,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable(role = Role.Button, onClick = onOpenAdPrivacy)
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                            )
+                            Text(
+                                text = "•",
+                                fontFamily = BalooFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = (cardWidth.value * 0.044f).coerceIn(12f, 14f).sp,
+                                color = ConsentMutedColor.copy(alpha = 0.6f)
+                            )
+                        }
+                        Text(
+                            text = "Privacy Policy",
+                            fontFamily = BalooFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = (cardWidth.value * 0.044f).coerceIn(12f, 14f).sp,
+                            color = ConsentMutedColor,
+                            textDecoration = TextDecoration.Underline,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable(role = Role.Button, onClick = onOpenPrivacyPolicy)
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            } else if (selectedTab == SettingTab.HELP) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "v$versionName",
+                        fontFamily = BalooFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = (cardWidth.value * 0.044f).coerceIn(12f, 14f).sp,
+                        color = ConsentTitleColor,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "Developed with ♥ by Emandi Raviteja",
+                        fontFamily = BalooFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = (cardWidth.value * 0.039f).coerceIn(11f, 13f).sp,
+                        color = ConsentMutedColor,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HelpTabContent(
+    cardWidth: Dp,
+    userId: String?
+) {
+    val context = LocalContext.current
+    val titleSize = (cardWidth.value * 0.056f).coerceIn(15f, 18f).sp
+    val bodySize = (cardWidth.value * 0.045f).coerceIn(12f, 14f).sp
+    val hasUserId = !userId.isNullOrBlank()
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(cardWidth * 0.035f),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(ConsentRowFill)
+                .border(1.5.dp, ConsentRowBorder, RoundedCornerShape(14.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = "How to Play",
+                fontFamily = BalooFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = titleSize,
+                color = ConsentTitleColor
+            )
+            Text(
+                text = "1. Aim & shoot to match 3+ same-color bubbles.\n" +
+                    "2. Clear level goals before moves run out.\n" +
+                    "3. Use boosters & bank shots for 3 stars!",
+                fontFamily = BalooFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = bodySize,
+                lineHeight = bodySize * 1.35f,
+                color = ConsentBodyColor
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(ConsentBadgeBg)
+                .border(1.dp, ConsentCardBorder, RoundedCornerShape(10.dp))
+                .clickable(enabled = hasUserId, role = Role.Button) {
+                    val id = userId ?: return@clickable
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    cm?.setPrimaryClip(ClipData.newPlainText("User ID", id))
+                    Toast.makeText(context, "User ID copied", Toast.LENGTH_SHORT).show()
+                }
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "User ID",
+                fontFamily = BalooFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = bodySize,
+                color = ConsentTitleColor
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = userId?.takeIf { it.isNotBlank() } ?: "Not linked",
+                fontFamily = BalooFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = (bodySize.value - 1f).coerceAtLeast(11f).sp,
+                color = ConsentMutedColor,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+        }
+    }
+}
+
+@Composable
+private fun LeaderboardsTabContent(
+    cardWidth: Dp,
+    minHeight: Dp,
+    onOpenMedals: (() -> Unit)?,
+    onOpenHighScores: (() -> Unit)?
+) {
+    val context = LocalContext.current
+    val buttonHeight = (cardWidth * 0.175f).coerceIn(50.dp, 58.dp)
+    val textSize = (cardWidth.value * 0.060f).coerceIn(16f, 19f).sp
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(minHeight.coerceAtLeast(buttonHeight * 2 + 16.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            JungleGlossyPillButton(
+                style = JungleButtonStyle.ORANGE,
+                onClick = {
+                    if (onOpenMedals != null) {
+                        onOpenMedals()
+                    } else {
+                        val activity = context.findActivity()
+                        if (activity != null) {
+                            PlayGamesStats.openAchievements(activity)
+                        } else {
+                            Toast.makeText(context, "Medals unavailable", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
+                height = buttonHeight,
+                modifier = Modifier.fillMaxWidth(0.90f)
             ) {
-                BounceImageButton(
-                    drawableRes = if (musicEnabled) R.drawable.btn_music_on else R.drawable.btn_music_off,
-                    contentDescription = "Music ${if (musicEnabled) "on" else "off"}",
-                    onClick = onToggleMusic,
-                    modifier = Modifier
-                        .size(stateImageSize)
-                        .popInEntrance(delayIndex = 0)
-                )
-                BounceImageButton(
-                    drawableRes = if (soundEnabled) R.drawable.btn_sound_on else R.drawable.btn_sound_off,
-                    contentDescription = "Sound ${if (soundEnabled) "on" else "off"}",
-                    onClick = onToggleSound,
-                    modifier = Modifier
-                        .size(stateImageSize)
-                        .popInEntrance(delayIndex = 1)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AwardTabIcon(color = Color.White, modifier = Modifier.size(24.dp))
+                    OutlinedBalooText(
+                        text = "Medals",
+                        fontSize = textSize,
+                        fillColor = JungleButtonStyle.ORANGE.textColor,
+                        outlineColor = JungleButtonStyle.ORANGE.textOutline,
+                        outlineWidthDp = 2.dp
+                    )
+                }
             }
 
             JungleGlossyPillButton(
                 style = JungleButtonStyle.GREEN,
-                onClick = onDismiss,
-                height = doneHeight,
-                modifier = Modifier
-                    .fillMaxWidth(0.72f)
-                    .popInEntrance(delayIndex = 2)
+                onClick = {
+                    if (onOpenHighScores != null) {
+                        onOpenHighScores()
+                    } else {
+                        val activity = context.findActivity()
+                        if (activity != null) {
+                            PlayGamesStats.openLeaderboard(activity)
+                        } else {
+                            Toast.makeText(context, "High Scores unavailable", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
+                height = buttonHeight,
+                modifier = Modifier.fillMaxWidth(0.90f)
             ) {
-                OutlinedBalooText(
-                    text = stringResource(id = R.string.txt_done),
-                    fontSize = buttonTextSize,
-                    fillColor = JungleButtonStyle.GREEN.textColor,
-                    outlineColor = JungleButtonStyle.GREEN.textOutline,
-                    outlineWidthDp = 2.5.dp
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TrophyTabIcon(color = Color.White, modifier = Modifier.size(24.dp))
+                    OutlinedBalooText(
+                        text = "High Scores",
+                        fontSize = textSize,
+                        fillColor = JungleButtonStyle.GREEN.textColor,
+                        outlineColor = JungleButtonStyle.GREEN.textOutline,
+                        outlineWidthDp = 2.dp
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun TrophyTabIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val cup = Path().apply {
+            moveTo(w * 0.25f, h * 0.14f)
+            lineTo(w * 0.75f, h * 0.14f)
+            lineTo(w * 0.70f, h * 0.44f)
+            cubicTo(w * 0.68f, h * 0.62f, w * 0.32f, h * 0.62f, w * 0.30f, h * 0.44f)
+            close()
+        }
+        drawPath(cup, color = color)
+        // Left & right handles
+        drawArc(
+            color = color,
+            startAngle = 90f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(w * 0.11f, h * 0.20f),
+            size = Size(w * 0.19f, h * 0.24f),
+            style = Stroke(width = w * 0.08f, cap = StrokeCap.Round)
+        )
+        drawArc(
+            color = color,
+            startAngle = 270f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(w * 0.70f, h * 0.20f),
+            size = Size(w * 0.19f, h * 0.24f),
+            style = Stroke(width = w * 0.08f, cap = StrokeCap.Round)
+        )
+        // Stem and base
+        drawRect(
+            color = color,
+            topLeft = Offset(w * 0.44f, h * 0.56f),
+            size = Size(w * 0.12f, h * 0.18f)
+        )
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(w * 0.28f, h * 0.74f),
+            size = Size(w * 0.44f, h * 0.13f),
+            cornerRadius = CornerRadius(w * 0.05f, w * 0.05f)
+        )
+    }
+}
+
+@Composable
+private fun SettingTabBar(
+    selectedTab: SettingTab,
+    onSelectTab: (SettingTab) -> Unit,
+    tabHeight: Dp
+) {
+    val trackShape = RoundedCornerShape(16.dp)
+    val pillShape = RoundedCornerShape(12.dp)
+    val activeFill = ConsentCardFill
+    val activeBorder = ConsentRowBorder
+    val activeTint = ConsentTitleColor
+    val inactiveTint = ConsentMutedColor
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(trackShape)
+            .background(ConsentBadgeBg)
+            .border(1.5.dp, ConsentCardBorder, trackShape)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SettingTab.entries.forEach { tab ->
+            val isSelected = tab == selectedTab
+            val tint = if (isSelected) activeTint else inactiveTint
+            val iconBg = if (isSelected) activeFill else ConsentBadgeBg
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(tabHeight)
+                    .clip(pillShape)
+                    .then(
+                        if (isSelected) {
+                            Modifier
+                                .background(activeFill)
+                                .border(1.5.dp, activeBorder, pillShape)
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .semantics {
+                        contentDescription = tab.label
+                        selected = isSelected
+                    }
+                    .clickable(role = Role.Tab) { onSelectTab(tab) },
+                contentAlignment = Alignment.Center
+            ) {
+                when (tab) {
+                    SettingTab.SETTINGS -> GearTabIcon(
+                        color = tint,
+                        holeColor = iconBg,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    SettingTab.HELP -> Text(
+                        text = "?",
+                        fontFamily = BalooFontFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 22.sp,
+                        color = tint
+                    )
+                    SettingTab.LEADERBOARDS -> AwardTabIcon(
+                        color = tint,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GearTabIcon(color: Color, holeColor: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val outerR = size.minDimension * 0.44f
+        val innerR = size.minDimension * 0.30f
+        val teeth = 8
+        val path = Path()
+        for (i in 0 until teeth * 2) {
+            val angle = (i * Math.PI / teeth) - Math.PI / 2
+            val r = if (i % 2 == 0) outerR else innerR * 1.12f
+            val x = cx + (kotlin.math.cos(angle) * r).toFloat()
+            val y = cy + (kotlin.math.sin(angle) * r).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+        drawPath(path, color = color)
+        drawCircle(color = color, radius = innerR * 1.05f, center = Offset(cx, cy))
+        drawCircle(
+            color = holeColor,
+            radius = size.minDimension * 0.14f,
+            center = Offset(cx, cy)
+        )
+    }
+}
+
+@Composable
+private fun AwardTabIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val cx = size.width / 2f
+        val r = size.minDimension * 0.28f
+        val cy = size.height * 0.34f
+        val ribbon = Path().apply {
+            moveTo(cx - r * 0.6f, cy + r * 0.7f)
+            lineTo(cx - r * 0.75f, size.height * 0.92f)
+            lineTo(cx - r * 0.15f, size.height * 0.78f)
+            lineTo(cx, size.height * 0.92f)
+            lineTo(cx + r * 0.15f, size.height * 0.78f)
+            lineTo(cx + r * 0.75f, size.height * 0.92f)
+            lineTo(cx + r * 0.6f, cy + r * 0.7f)
+            close()
+        }
+        drawPath(ribbon, color = color)
+        drawCircle(
+            color = color,
+            radius = r,
+            center = Offset(cx, cy),
+            style = Stroke(width = size.minDimension * 0.10f)
+        )
+        drawCircle(
+            color = color,
+            radius = r * 0.46f,
+            center = Offset(cx, cy)
+        )
     }
 }
 
@@ -586,6 +1141,88 @@ private fun ChevronGlyph(color: Color, size: Dp) {
     }
 }
 
+@Composable
+private fun SettingToggleTile(
+    title: String,
+    enabled: Boolean,
+    drawableRes: Int,
+    iconSize: Dp,
+    labelSize: androidx.compose.ui.unit.TextUnit,
+    delayIndex: Int,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tileShape = RoundedCornerShape(18.dp)
+    val bgBrush = if (enabled) {
+        Brush.verticalGradient(listOf(Color(0xFFFFFCEB), Color(0xFFFFEFC2)))
+    } else {
+        Brush.verticalGradient(listOf(Color(0xFFF3E6CA), Color(0xFFE9D9B8)))
+    }
+    val borderColor = if (enabled) Color(0xFFD39F4E) else Color(0xFFCBB68E)
+
+    Box(
+        modifier = modifier
+            .clip(tileShape)
+            .background(bgBrush)
+            .border(width = 1.5.dp, color = borderColor, shape = tileShape)
+            .clickable(role = Role.Switch, onClick = onToggle)
+            .padding(horizontal = 8.dp, vertical = 8.dp)
+            .popInEntrance(delayIndex = delayIndex)
+    ) {
+        // Corner status indicator dot for quick peripheral scanning.
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .size(8.dp)
+                .clip(RoundedCornerShape(50))
+                .background(if (enabled) ShieldGreen else ConsentMutedColor.copy(alpha = 0.45f))
+                .border(
+                    width = 1.dp,
+                    color = if (enabled) Color(0xFF1E6D0A) else Color.Transparent,
+                    shape = RoundedCornerShape(50)
+                )
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            BounceImageButton(
+                drawableRes = drawableRes,
+                contentDescription = "$title ${if (enabled) "on" else "off"}",
+                onClick = onToggle,
+                modifier = Modifier.size(iconSize)
+            )
+            Text(
+                text = title,
+                fontFamily = BalooFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = labelSize,
+                color = if (enabled) ConsentTitleColor else ConsentMutedColor,
+                maxLines = 1
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        if (enabled) ShieldGreen.copy(alpha = 0.16f)
+                        else ConsentMutedColor.copy(alpha = 0.12f)
+                    )
+                    .padding(horizontal = 8.dp, vertical = 1.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (enabled) "ON" else "OFF",
+                    fontFamily = BalooFontFamily,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 10.sp,
+                    color = if (enabled) ShieldGreen else ConsentMutedColor
+                )
+            }
+        }
+    }
+}
+
 @Preview(name = "Settings Dialog")
 @Composable
 private fun SettingDialogPreview() {
@@ -598,9 +1235,69 @@ private fun SettingDialogPreview() {
                 musicEnabled = true,
                 soundEnabled = false,
                 hintEnabled = true,
+                hapticsEnabled = false,
+                reducedMotionEnabled = false,
+                colorAssistEnabled = false,
+                notificationsEnabled = true,
+                onToggleMusic = {},
+                onToggleSound = {},
+                onToggleHint = {},
+                onToggleHaptics = {},
+                onToggleReducedMotion = {},
+                onToggleColorAssist = {},
+                onToggleNotifications = {},
+                onDismiss = {}
+            )
+        }
+    }
+}
+
+@Preview(name = "Settings - Help Tab")
+@Composable
+private fun SettingHelpTabPreview() {
+    MonkeyPopTheme {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            SettingDialogContent(
+                musicEnabled = true,
+                soundEnabled = false,
+                hintEnabled = true,
                 hapticsEnabled = true,
                 reducedMotionEnabled = false,
                 colorAssistEnabled = false,
+                selectedTab = SettingTab.HELP,
+                userId = "a_1234567890abcdef",
+                versionName = "1.0.0.12",
+                onToggleMusic = {},
+                onToggleSound = {},
+                onToggleHint = {},
+                onToggleHaptics = {},
+                onToggleReducedMotion = {},
+                onToggleColorAssist = {},
+                onDismiss = {}
+            )
+        }
+    }
+}
+
+@Preview(name = "Settings - Leaderboards Tab")
+@Composable
+private fun SettingLeaderboardsTabPreview() {
+    MonkeyPopTheme {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            SettingDialogContent(
+                musicEnabled = true,
+                soundEnabled = false,
+                hintEnabled = true,
+                hapticsEnabled = true,
+                reducedMotionEnabled = false,
+                colorAssistEnabled = false,
+                selectedTab = SettingTab.LEADERBOARDS,
                 onToggleMusic = {},
                 onToggleSound = {},
                 onToggleHint = {},

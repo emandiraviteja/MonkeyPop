@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--Google Play game services IDs. Exported from Play Console.-->
+<resources>
+    <!--app_id-->
+    <string name="app_id" translatable="false">995167710324</string>
+    <!--package_name-->
+    <string name="package_name" translatable="false">com.ravlal.monkeypop</string>
+    <!--achievement First Pop-->
+    <string name="achievement_first_pop" translatable="false">CgkI9Nj4pPscEAIQBA</string>
+    <!--achievement Triple Threat-->
+    <string name="achievement_triple_threat" translatable="false">CgkI9Nj4pPscEAIQEw</string>
+    <!--achievement Jungle Starter-->
+    <string name="achievement_jungle_starter" translatable="false">CgkI9Nj4pPscEAIQDg</string>
+    <!--achievement Bubble Explorer-->
+    <string name="achievement_bubble_explorer" translatable="false">CgkI9Nj4pPscEAIQDA</string>
+    <!--achievement Vine Jumper-->
+    <string name="achievement_vine_jumper" translatable="false">CgkI9Nj4pPscEAIQDw</string>
+    <!--achievement Branch Runner-->
+    <string name="achievement_branch_runner" translatable="false">CgkI9Nj4pPscEAIQBw</string>
+    <!--achievement Canopy Climber-->
+    <string name="achievement_canopy_climber" translatable="false">CgkI9Nj4pPscEAIQFg</string>
+    <!--achievement Banana Seeker-->
+    <string name="achievement_banana_seeker" translatable="false">CgkI9Nj4pPscEAIQEA</string>
+    <!--achievement Tropic Trailblazer-->
+    <string name="achievement_tropic_trailblazer" translatable="false">CgkI9Nj4pPscEAIQEQ</string>
+    <!--achievement Treehouse Master-->
+    <string name="achievement_treehouse_master" translatable="false">CgkI9Nj4pPscEAIQFA</string>
+    <!--achievement Rainforest Hero-->
+    <string name="achievement_rainforest_hero" translatable="false">CgkI9Nj4pPscEAIQBQ</string>
+    <!--achievement River Crosser-->
+    <string name="achievement_river_crosser" translatable="false">CgkI9Nj4pPscEAIQCg</string>
+    <!--achievement Jungle Legend-->
+    <string name="achievement_jungle_legend" translatable="false">CgkI9Nj4pPscEAIQFw</string>
+    <!--achievement Canopy Champion-->
+    <string name="achievement_canopy_champion" translatable="false">CgkI9Nj4pPscEAIQCA</string>
+    <!--achievement Banana Baron-->
+    <string name="achievement_banana_baron" translatable="false">CgkI9Nj4pPscEAIQCw</string>
+    <!--achievement Temple Guardian-->
+    <string name="achievement_temple_guardian" translatable="false">CgkI9Nj4pPscEAIQBg</string>
+    <!--achievement Halfway Sovereign-->
+    <string name="achievement_halfway_sovereign" translatable="false">CgkI9Nj4pPscEAIQEg</string>
+    <!--achievement Emerald Monarch-->
+    <string name="achievement_emerald_monarch" translatable="false">CgkI9Nj4pPscEAIQDQ</string>
+    <!--achievement Thousand Pop King-->
+    <string name="achievement_thousand_pop_king" translatable="false">CgkI9Nj4pPscEAIQCQ</string>
+    <!--achievement Eternal Jungle Master-->
+    <string name="achievement_eternal_jungle_master" translatable="false">CgkI9Nj4pPscEAIQFQ</string>
+    <!--leaderboard Highest Level-->
+    <string name="leaderboard_highest_level" translatable="false">CgkI9Nj4pPscEAIQAw</string>
+</resources>

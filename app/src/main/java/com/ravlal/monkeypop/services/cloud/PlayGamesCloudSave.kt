@@ -144,6 +144,7 @@ internal class PlayGamesCloudSave(
                             mapOf(Parameter.SYNC_RESULT to "restored")
                         )
                         _syncState.value = SyncState.SYNCED
+                        PlayGamesStats.submitHighestLevel(activity, repository.snapshot.completedLevels)
                         return@withContext Result.Restored
                     }
                     CloudSavePolicy.Decision.CONFLICT -> {
@@ -160,6 +161,7 @@ internal class PlayGamesCloudSave(
                             mapOf(Parameter.SYNC_RESULT to "synced")
                         )
                         _syncState.value = SyncState.SYNCED
+                        PlayGamesStats.submitHighestLevel(activity, repository.snapshot.completedLevels)
                         return@withContext Result.Synced
                     }
                     CloudSavePolicy.Decision.UPLOAD_LOCAL -> Unit
@@ -185,6 +187,7 @@ internal class PlayGamesCloudSave(
                     mapOf(Parameter.SYNC_RESULT to "uploaded")
                 )
                 _syncState.value = SyncState.SYNCED
+                PlayGamesStats.submitHighestLevel(activity, repository.snapshot.completedLevels)
                 Result.Synced
             } finally {
                 if (!closed) {

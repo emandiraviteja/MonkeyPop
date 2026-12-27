@@ -54,6 +54,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -132,7 +134,7 @@ fun CloudRestoreDialogOverlay(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     JungleGlossyPillButton(
-                        style = JungleButtonStyle.BLUE,
+                        style = JungleButtonStyle.ORANGE,
                         onClick = onNotNow,
                         height = buttonHeight,
                         modifier = Modifier.weight(1f).popInEntrance(delayIndex = 0)
@@ -140,8 +142,8 @@ fun CloudRestoreDialogOverlay(
                         OutlinedBalooText(
                             text = "Not Now",
                             fontSize = buttonSize,
-                            fillColor = JungleButtonStyle.BLUE.textColor,
-                            outlineColor = JungleButtonStyle.BLUE.textOutline,
+                            fillColor = JungleButtonStyle.ORANGE.textColor,
+                            outlineColor = JungleButtonStyle.ORANGE.textOutline,
                             outlineWidthDp = 2.dp
                         )
                     }
@@ -203,7 +205,9 @@ fun PlayerNameDialogOverlay(
     onDismiss: () -> Unit,
     allowTestReset: Boolean = false,
     resetting: Boolean = false,
-    onReset: () -> Unit = {}
+    onReset: () -> Unit = {},
+    showCloudSignIn: Boolean = false,
+    onCloudSignIn: () -> Unit = {}
 ) {
     var confirmingReset by remember(visible) { mutableStateOf(false) }
     GameDialogOverlay(
@@ -322,6 +326,25 @@ fun PlayerNameDialogOverlay(
                         outlineColor = JungleButtonStyle.GREEN.textOutline,
                         outlineWidthDp = 2.5.dp
                     )
+                }
+                if (showCloudSignIn) {
+                    val retryDesc = stringResource(id = R.string.txt_cloud_signin_retry_desc)
+                    JungleGlossyPillButton(
+                        style = JungleButtonStyle.ORANGE,
+                        onClick = onCloudSignIn,
+                        height = cardWidth * 0.15f,
+                        modifier = Modifier
+                            .fillMaxWidth(0.82f)
+                            .semantics { contentDescription = retryDesc }
+                    ) {
+                        OutlinedBalooText(
+                            text = stringResource(id = R.string.txt_cloud_signin_retry),
+                            fontSize = progressTextSize,
+                            fillColor = JungleButtonStyle.ORANGE.textColor,
+                            outlineColor = JungleButtonStyle.ORANGE.textOutline,
+                            outlineWidthDp = 2.dp
+                        )
+                    }
                 }
                 if (allowTestReset) {
                     JungleGlossyPillButton(style = JungleButtonStyle.RED,

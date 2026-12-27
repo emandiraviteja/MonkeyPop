@@ -117,6 +117,7 @@ interface GameScreenActions {
     fun onBoosterClick(booster: ActiveBooster)
     fun onToggleMusic()
     fun onToggleSound()
+    fun onToggleHaptics() {}
     fun onStartDialogShown()
     fun onStartDialogDismissed()
     fun onTutorialPlayClick()
@@ -127,6 +128,7 @@ interface GameScreenActions {
     fun onErrorQuit()
     fun onWinStarPop()
     fun onWinScoreStart()
+    fun onWinBonusAdClick() {}
     fun onWinNext()
     fun onWinSaveRetry() {}
     fun onWinSaveExit() {}
@@ -427,6 +429,8 @@ fun GameScreen(
             soundEnabled = state.soundEnabled,
             onToggleMusic = actions::onToggleMusic,
             onToggleSound = actions::onToggleSound,
+            hapticsEnabled = state.hapticsEnabled,
+            onToggleHaptics = actions::onToggleHaptics,
             onResume = actions::onResumeGame,
             onQuit = actions::onQuitRequest,
             onRestart = actions::onRestartGame
@@ -441,18 +445,24 @@ fun GameScreen(
                 visible = true,
                 coinBalance = balance,
                 extraTime = state.isTimedLevel && state.timeSeconds == 0,
+                isNearMiss = state.extraOfferIsNearMiss,
+                targetBadgeText = state.extraOfferBadgeText,
                 onAccept = { actions.onCoinMoveChoice(true) },
                 onDecline = { actions.onCoinMoveChoice(false) }
             )
         }
         ExtraMoveDialogOverlay(
             visible = state.showAdExtraMove,
+            isNearMiss = state.extraOfferIsNearMiss,
+            targetBadgeText = state.extraOfferBadgeText,
             onAccept = actions::onExtraMoveWatchAd,
             onDecline = actions::onExtraMoveQuit
         )
         ExtraMoveDialogOverlay(
             visible = state.showExtraTime,
             extraTime = true,
+            isNearMiss = state.extraOfferIsNearMiss,
+            targetBadgeText = state.extraOfferBadgeText,
             onAccept = actions::onExtraMoveWatchAd,
             onDecline = actions::onExtraMoveQuit
         )
@@ -471,7 +481,8 @@ fun GameScreen(
             onStarPop = actions::onWinStarPop,
             onScoreTickStart = actions::onWinScoreStart,
             onNextClick = actions::onWinNext,
-            onHomeClick = actions::onWinNext
+            onHomeClick = actions::onWinNext,
+            onBonusAdClick = actions::onWinBonusAdClick
         )
         LossDialogOverlay(
             visible = state.showLoss,

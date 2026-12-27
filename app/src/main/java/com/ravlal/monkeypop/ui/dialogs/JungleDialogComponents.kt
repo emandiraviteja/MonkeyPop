@@ -1229,18 +1229,19 @@ internal fun JungleWatchAdButton(
     modifier: Modifier = Modifier,
     height: Dp = 50.dp,
     fontSize: TextUnit = 20.sp,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    label: String = "Watch Ad"
 ) {
     val buttonStyle = if (enabled) JungleButtonStyle.BLUE else JungleButtonStyle.DISABLED
     JungleGlossyPillButton(
-        style = JungleButtonStyle.BLUE,
+        style = buttonStyle,
         onClick = onClick,
         height = height,
         enabled = enabled,
         modifier = modifier
     ) {
         OutlinedBalooText(
-            text = "Watch Ad",
+            text = label,
             fontSize = fontSize,
             fillColor = buttonStyle.textColor,
             outlineColor = buttonStyle.textOutline,

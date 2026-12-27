@@ -1,6 +1,13 @@
 package com.ravlal.monkeypop.ui.screens
 
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import com.ravlal.monkeypop.services.notifications.NotificationPreferences
+import com.ravlal.monkeypop.services.notifications.SmartNotificationScheduler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -59,7 +66,6 @@ import com.ravlal.monkeypop.ui.components.popInEntrance
 import com.ravlal.monkeypop.ui.dialogs.ExitDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.PrivacyConsentDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.ProfileNameDialogOverlay
-import com.ravlal.monkeypop.ui.dialogs.SettingDialogOverlay
 import com.ravlal.monkeypop.ui.theme.BalooFontFamily
 import com.ravlal.monkeypop.ui.theme.MonkeyPopTheme
 import com.ravlal.monkeypop.ui.theme.White
@@ -83,6 +89,7 @@ interface MenuScreenActions {
     fun onToggleReducedMotion(): Boolean
     fun onToggleColorAssist(): Boolean
     fun onToggleHint(): Boolean
+    fun onSetNotificationsEnabled(enabled: Boolean): Boolean = enabled
     fun onPlayButtonClick()
     fun onDialogShow()
     fun onDialogDismiss()
@@ -96,26 +103,15 @@ fun MenuScreen(
     actions: MenuScreenActions,
     onBackTriggerReady: ((() -> Unit) -> Unit)? = null
 ) {
-    var showSettings by remember { mutableStateOf(false) }
     var showPrivacyConsent by remember { mutableStateOf(false) }
     var showExit by remember { mutableStateOf(false) }
     var profileNameSet by remember { mutableStateOf(actions.hasProfileName()) }
-
-    var musicEnabled by remember { mutableStateOf(actions.getMusicEnabled()) }
-    var soundEnabled by remember { mutableStateOf(actions.getSoundEnabled()) }
-    var hapticsEnabled by remember { mutableStateOf(actions.getHapticsEnabled()) }
-    var reducedMotionEnabled by remember { mutableStateOf(actions.getReducedMotionEnabled()) }
-    var colorAssistEnabled by remember { mutableStateOf(actions.getColorAssistEnabled()) }
-    var hintEnabled by remember { mutableStateOf(actions.getHintEnabled()) }
 
     val openExitDialog: () -> Unit = {
         if (!profileNameSet) {
             Unit
         } else if (showPrivacyConsent) {
             showPrivacyConsent = false
-            actions.onDialogDismiss()
-        } else if (showSettings) {
-            showSettings = false
             actions.onDialogDismiss()
         } else if (!showExit) {
             showExit = true
@@ -131,67 +127,24 @@ fun MenuScreen(
         if (!profileNameSet) actions.onDialogShow()
     }
 
-    BackHandler(enabled = profileNameSet && !showSettings && !showPrivacyConsent && !showExit) {
+    BackHandler(enabled = profileNameSet && !showPrivacyConsent && !showExit) {
         openExitDialog()
     }
 
     MenuScreenContent(
         versionName = versionName,
         onStartClick = {
-            if (profileNameSet && !showSettings && !showPrivacyConsent && !showExit) {
+            if (profileNameSet && !showPrivacyConsent && !showExit) {
                 actions.onPlayButtonClick()
                 actions.onNavigateToMap()
             }
         },
-        onSettingsClick = {
-            if (!showExit && !showPrivacyConsent) {
-                actions.onPlayButtonClick()
-                musicEnabled = actions.getMusicEnabled()
-                soundEnabled = actions.getSoundEnabled()
-                hapticsEnabled = actions.getHapticsEnabled()
-                reducedMotionEnabled = actions.getReducedMotionEnabled()
-                colorAssistEnabled = actions.getColorAssistEnabled()
-                hintEnabled = actions.getHintEnabled()
-                showSettings = true
-                actions.onDialogShow()
-            }
-        },
         onPrivacyClick = {
-            if (!showExit && !showSettings) {
+            if (!showExit) {
                 actions.onPlayButtonClick()
                 showPrivacyConsent = true
                 actions.onDialogShow()
             }
-        }
-    )
-
-    SettingDialogOverlay(
-        visible = showSettings,
-        musicEnabled = musicEnabled,
-        soundEnabled = soundEnabled,
-        hapticsEnabled = hapticsEnabled,
-        reducedMotionEnabled = reducedMotionEnabled,
-        colorAssistEnabled = colorAssistEnabled,
-        hintEnabled = hintEnabled,
-        onToggleMusic = {
-            musicEnabled = actions.onToggleMusic()
-        },
-        onToggleSound = {
-            soundEnabled = actions.onToggleSound()
-        },
-        onToggleHaptics = {
-            hapticsEnabled = actions.onToggleHaptics()
-        },
-        onToggleReducedMotion = { reducedMotionEnabled = actions.onToggleReducedMotion() },
-        onToggleColorAssist = { colorAssistEnabled = actions.onToggleColorAssist() },
-        onToggleHint = {
-            actions.onPlayButtonClick()
-            hintEnabled = actions.onToggleHint()
-        },
-        onDismiss = {
-            actions.onPlayButtonClick()
-            showSettings = false
-            actions.onDialogDismiss()
         }
     )
 
@@ -219,12 +172,31 @@ fun MenuScreen(
         }
     )
 
+    val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        actions.onSetNotificationsEnabled(granted)
+    }
+
     ProfileNameDialogOverlay(
         visible = !profileNameSet,
         onSaveName = { name ->
             if (actions.onSaveProfileName(name)) {
                 profileNameSet = true
                 actions.onDialogDismiss()
+                if (!NotificationPreferences.hasPrompted(context)) {
+                    NotificationPreferences.markPrompted(context)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        if (SmartNotificationScheduler.hasOsPermission(context)) {
+                            actions.onSetNotificationsEnabled(true)
+                        } else {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    } else {
+                        actions.onSetNotificationsEnabled(true)
+                    }
+                }
             }
         }
     )
@@ -234,7 +206,6 @@ fun MenuScreen(
 internal fun MenuScreenContent(
     versionName: String,
     onStartClick: () -> Unit,
-    onSettingsClick: () -> Unit,
     onPrivacyClick: () -> Unit = {}
 ) {
     val dimens = MonkeyPopTheme.dimens
@@ -452,18 +423,6 @@ internal fun MenuScreenContent(
                     .popInEntrance(delayIndex = 2, initialDelayMs = 150L)
             )
 
-            // Settings button bottom-left
-            BounceImageButton(
-                drawableRes = R.drawable.btn_setting,
-                contentDescription = "Settings",
-                onClick = onSettingsClick,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(dimens.spacing.sm)
-                    .size(dimens.button.round)
-                    .popInEntrance(delayIndex = 3, initialDelayMs = 200L)
-            )
-
             // Privacy & Consent button bottom-right
             BounceImageButton(
                 drawableRes = R.drawable.btn_policy,
@@ -588,8 +547,7 @@ private fun MenuPhonePreview() {
     MonkeyPopTheme {
         MenuScreenContent(
             versionName = "1.0",
-            onStartClick = {},
-            onSettingsClick = {}
+            onStartClick = {}
         )
     }
 }
@@ -600,8 +558,7 @@ private fun MenuSmallPhonePreview() {
     MonkeyPopTheme {
         MenuScreenContent(
             versionName = "1.0",
-            onStartClick = {},
-            onSettingsClick = {}
+            onStartClick = {}
         )
     }
 }
@@ -612,8 +569,7 @@ private fun MenuTabletPreview() {
     MonkeyPopTheme {
         MenuScreenContent(
             versionName = "1.0",
-            onStartClick = {},
-            onSettingsClick = {}
+            onStartClick = {}
         )
     }
 }
@@ -624,8 +580,7 @@ private fun MenuLandscapePreview() {
     MonkeyPopTheme {
         MenuScreenContent(
             versionName = "1.0",
-            onStartClick = {},
-            onSettingsClick = {}
+            onStartClick = {}
         )
     }
 }

@@ -8,4 +8,7 @@
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
     <color name="brown">#4E342E</color>
+    <color name="splash_bg_top">#FFFFFAEB</color>
+    <color name="splash_bg_mid">#FFFFF4D6</color>
+    <color name="splash_bg_bottom">#FFF7DFAA</color>
 </resources>

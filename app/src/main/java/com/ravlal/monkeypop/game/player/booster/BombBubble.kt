@@ -2,6 +2,7 @@ package com.ravlal.monkeypop.game.player.booster
 
 import com.ravlal.monkeypop.R
 import com.ravlal.monkeypop.game.Layer
+import com.ravlal.monkeypop.game.MyGame
 import com.ravlal.monkeypop.game.bubble.Bubble
 import com.ravlal.monkeypop.game.bubble.BubbleColor
 import com.ravlal.monkeypop.game.bubble.BubbleResolution
@@ -87,33 +88,35 @@ class BombBubble(bubbleSystem: BubbleSystem, game: Game) :
 
     override fun onBubbleHit(bubble: Bubble) {
         if (!mConsume) {
-            val newBubble = mBubbleSystem.getCollidedBubble(this, bubble) ?: return
-            bfs(newBubble)
-            mExplosionParticleSystem.oneShot(
-                mX + mWidth / 2f,
-                mY + mHeight / 2f,
-                EXPLOSION_PARTICLES
-            )
-            mExplosionEffect.oneShot(mX + mWidth / 2f, mY + mHeight / 2f, 1)
+            val newBubble = mBubbleSystem.getCollidedBubble(this, bubble) ?: bubble
+            val blasted = bfs(newBubble)
+            val cx = mX + mWidth / 2f
+            val cy = mY + mHeight / 2f
+            mExplosionParticleSystem.oneShot(cx, cy, EXPLOSION_PARTICLES)
+            mExplosionEffect.oneShot(cx, cy, 1)
             mGame.soundManager.playSound(MySoundEvent.BOMB_EXPLODE)
+            (mGame as? MyGame)?.comboJuice?.onBombBlast(blasted, cx, cy)
             reset()
         }
     }
 
-    private fun bfs(root: Bubble) {
+    private fun bfs(root: Bubble): Int {
         val blast = BubbleResolution.connectedDepths(
             root = root,
             neighbors = { it.mEdges.filterNotNull() },
             canTraverse = { true },
             maxDepth = BOMB_RADIUS
         )
+        var count = 0
         for ((b, depth) in blast) {
             if (b.mBubbleColor == BubbleColor.BLANK) b.mDepth = -1
             else {
                 b.mDepth = depth
                 b.popBubble()
+                count++
             }
         }
+        return count
     }
 
     override fun onBubbleReset() {

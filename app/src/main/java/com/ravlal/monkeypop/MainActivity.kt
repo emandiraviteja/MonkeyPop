@@ -11,6 +11,10 @@ import android.os.Bundle
 import android.widget.Toast
 import android.util.Log
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.dp
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -42,6 +46,7 @@ import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Event
 import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Parameter
 import com.ravlal.monkeypop.services.sound.MySoundManager
 import com.ravlal.monkeypop.services.timer.LivesTimer
+import com.ravlal.monkeypop.services.notifications.SmartNotificationScheduler
 import com.ravlal.monkeypop.ui.navigation.MonkeyPopNavHost
 import com.ravlal.monkeypop.ui.theme.MonkeyPopTheme
 import com.ravlal.ravlal_gameengine.ui.GameActivity
@@ -190,10 +195,56 @@ class MainActivity : GameActivity() {
 
         setContent {
             MonkeyPopTheme {
+                val bgRes = if (com.ravlal.monkeypop.ui.components.rememberIsNight()) {
+                    R.drawable.menu_home_night
+                } else {
+                    R.drawable.menu_home_day
+                }
                 androidx.compose.foundation.layout.Box(
                     modifier = androidx.compose.ui.Modifier.fillMaxSize(),
                     contentAlignment = androidx.compose.ui.Alignment.Center
-                ) { androidx.compose.material3.CircularProgressIndicator() }
+                ) {
+                    com.ravlal.monkeypop.ui.components.SampledImage(
+                        drawableRes = bgRes,
+                        contentDescription = null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        useRgb565 = true,
+                        modifier = androidx.compose.ui.Modifier.fillMaxSize()
+                    )
+                    androidx.compose.foundation.layout.Column(
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                    ) {
+                        androidx.compose.foundation.layout.Box(
+                            contentAlignment = androidx.compose.ui.Alignment.Center
+                        ) {
+                            com.ravlal.monkeypop.ui.components.SampledImage(
+                                drawableRes = R.drawable.light_bg,
+                                contentDescription = null,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                maxWidthPx = 600,
+                                maxHeightPx = 600,
+                                modifier = androidx.compose.ui.Modifier.size(280.dp)
+                            )
+                            com.ravlal.monkeypop.ui.components.SampledImage(
+                                drawableRes = R.drawable.logo,
+                                contentDescription = "Monkey Pop",
+                                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                maxWidthPx = 900,
+                                maxHeightPx = 450,
+                                modifier = androidx.compose.ui.Modifier.fillMaxWidth(0.76f)
+                            )
+                        }
+                        androidx.compose.foundation.layout.Spacer(
+                            modifier = androidx.compose.ui.Modifier.height(16.dp)
+                        )
+                        androidx.compose.material3.CircularProgressIndicator(
+                            color = androidx.compose.ui.graphics.Color(0xFFFFD54F),
+                            trackColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.25f),
+                            strokeWidth = 4.dp,
+                            modifier = androidx.compose.ui.Modifier.size(34.dp)
+                        )
+                    }
+                }
             }
         }
         lifecycleScope.launch {
@@ -476,6 +527,9 @@ class MainActivity : GameActivity() {
     override fun onStop() {
         if (!isChangingConfigurations) {
             AnalyticsTracker.log(Event.APP_BACKGROUNDED)
+            if (::userProfileRepository.isInitialized) {
+                SmartNotificationScheduler.syncAndSchedule(this, userProfileRepository)
+            }
         }
         if (::userProfileRepository.isInitialized) {
             lifecycleScope.launch(Dispatchers.IO) { userProfileRepository.flushPendingWrites() }
@@ -485,6 +539,7 @@ class MainActivity : GameActivity() {
 
     override fun onResume() {
         activityResumed = true
+        SmartNotificationScheduler.onAppOpened(this)
         if (::audioManager.isInitialized) requestGameAudioFocus()
         super.onResume()
         if (!audioFocusGranted) {

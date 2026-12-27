@@ -29,8 +29,8 @@ android {
         resValue "string", "game_services_project_id", (project.findProperty("playGamesProjectId") ?: "")
         minSdk 24
         targetSdk 36
-        versionCode 11
-        versionName "1.0.0.11"
+        versionCode 12
+        versionName "1.0.0.12"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -133,8 +133,14 @@ dependencies {
     implementation 'com.github.emandiraviteja:RavLal-GameEngine:1.1.1'
     implementation 'com.github.emandiraviteja:RavlalNotify:1.0.1'
 
+    // Local reminder scheduling
+    implementation 'androidx.work:work-runtime-ktx:2.12.0'
+
     // Google Play Games cloud saves
     implementation 'com.google.android.gms:play-services-games-v2:22.1.0'
+
+    // Google Play In-App Review
+    implementation 'com.google.android.play:review-ktx:2.0.2'
 
     // Google Mobile Ads
     implementation 'com.google.android.gms:play-services-ads:24.9.0'
