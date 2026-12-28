@@ -48,6 +48,7 @@ Developed by **Emandi Raviteja**
 | **In-App Updates** | Google Play Flexible Updates (`app-update-ktx`) + local **What's New** dialog |
 | **Database & Security** | Room + SQLCipher (encrypted, schema `10`) with Android Keystore key management |
 | **Ads & Analytics** | AdMob (release default ON, debug test IDs) · UMP consent · Firebase Analytics & Crashlytics |
+| **Publishing** | Direct to Google Play **Internal Testing** via Gradle Play Publisher (`3.13.0`) |
 | **Orientation** | Portrait |
 
 ---
@@ -407,6 +408,26 @@ play-console/leaderboards/        512×512 PNG icons for the 3 Play leaderboards
 # Upload release AAB directly to Google Play Internal Testing (uses internal.txt)
 ./gradlew :app:publishReleaseBundle
 ```
+
+### Direct Play Store Publishing (Gradle Play Publisher)
+
+MonkeyPop publishes **directly from Gradle to Google Play Store** — no manual Play Console AAB upload needed — using **`com.github.triplet.play` `3.13.0`** configured in [`app/build.gradle`](app/build.gradle).
+
+| Setting | Configured Value |
+| --- | --- |
+| **Plugin** | `com.github.triplet.play` `3.13.0` (compatible with AGP `8.13.2`) |
+| **Default Track** | `internal` (**Internal Testing**) |
+| **Release Status** | `COMPLETED` (rolls out immediately to internal testers) |
+| **Artifact Format** | App Bundle (`defaultToAppBundles = true` → `app/build/outputs/bundle/release/app-release.aab`) |
+| **Release Notes** | [`app/src/main/play/release-notes/en-US/internal.txt`](app/src/main/play/release-notes/en-US/internal.txt) *(keep ≤ 500 chars)* |
+| **Store Listings** | `app/src/main/play/listings/` (`en-US`, `pt-BR`, `es-419`, `hi-IN`, `id-ID` + icon, feature graphic, 6 screenshots) |
+| **Credentials Order** | `PLAY_SERVICE_ACCOUNT_JSON` env var → `-PplayServiceAccountFile=...` → root `play-service-account.json` *(git-ignored)* |
+
+**One-command Internal Testing release flow:**
+1. Bump `versionCode` & `versionName` in [`app/build.gradle`](app/build.gradle).
+2. Add release notes in [`WhatsNewManager.kt`](app/src/main/java/com/ravlal/monkeypop/services/update/WhatsNewManager.kt) (in-app dialog) and [`internal.txt`](app/src/main/play/release-notes/en-US/internal.txt) (Play Store, ≤ 500 chars).
+3. Run `./gradlew :app:testDebugUnitTest` to verify all unit tests pass.
+4. Run `./gradlew :app:publishReleaseBundle` to build, R8-minify, sign, and upload directly to Play Store **Internal Testing** *(or `./gradlew :app:publishReleaseListing` to push store text/graphics updates only)*.
 
 > Keep signing keys, passwords, and `play-service-account.json` out of Git — all are listed in `.gitignore`.
 
