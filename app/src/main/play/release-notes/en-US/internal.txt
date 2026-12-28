@@ -1,7 +1,7 @@
 v1.0.0.12 (Internal Testing)
-- Redesigned 3-tab Settings with 2x2 Music/Sound/Haptics/Reminders grid
-- Smart local reminders with 22:00-07:59 quiet hours and max 1/day
-- Combo praise popups, micro screen-shake, sparkle burst & haptics toggle
-- Near-miss "Almost There!" highlights & opt-in 2x Win bonus video ad
-- Play Games leaderboard & 20 achievements; Google Play In-App Review
-- Fixed disappearing-ball edge hit, splash icon clipping & Map banner gap
+- New L1-L100 variety curve & frosted Ice Shell mechanic
+- New L125-L150 Honey Sap mechanic with animations & HUD pill
+- Rebuilt L501-L600 Timber Fortress with small/large wood, locked, ice, bomb, chameleon & timed mixes
+- Fixed top-edge/corner shot matching & renamed PB label to Best
+- Shorter intro banners & smaller audio size (.m4a)
+- 3-tab Settings, smart reminders, haptics, combo juice, Play Games & In-App Review
