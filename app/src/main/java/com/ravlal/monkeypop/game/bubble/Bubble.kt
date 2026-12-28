@@ -66,9 +66,29 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
     @Volatile private var hinted = false
     @Volatile private var targetHighlighted = false
     @Volatile private var decoyRevealed = false
+    @Volatile var bombTimer: Int = -1
+        private set
+    @Volatile var isChameleon: Boolean = false
+        private set
+    @Volatile var hasSap: Boolean = false
+        private set
+    @Volatile var sapWarning: Boolean = false
+        private set
+    private var sapSpreadMillis = 0L
+    private var sapClearMillis = 0L
+    private var sapFromX = 0f
+    private var sapFromY = 0f
+    private var sapHasSource = false
+    @Volatile var hasIceShell: Boolean = false
+        private set
+    private var iceShatterMillis = 0L
+    private val icePath by lazy { android.graphics.Path() }
     private val decoyBubble = (game.level as? MyLevel)?.mLevelType in
         setOf(LevelType.DECOY_BUBBLES, LevelType.DECOY_GATE_TIMED)
     private val decoyPaint by lazy { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
+    private val mechanicPaint by lazy { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
+    private val sapPath by lazy { android.graphics.Path() }
+    private val arcRect by lazy { android.graphics.RectF() }
 
     private val mSpeedY: Float = mPixelFactor * 3000f / 1000f
     private var mScaleSpeed: Float = 0f
@@ -121,6 +141,15 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
         setSpriteBitmap(bubbleColor.drawableId)
         setCollisionTypeForColor(bubbleColor)
         if (bubbleColor == BubbleColor.BLANK) {
+            bombTimer = -1
+            isChameleon = false
+            hasSap = false
+            sapWarning = false
+            sapSpreadMillis = 0L
+            sapClearMillis = 0L
+            sapHasSource = false
+            hasIceShell = false
+            iceShatterMillis = 0L
             // A popped cell stops receiving updates before a delayed shift ends.
             if (isShifting) {
                 mY = mShiftPosition
@@ -181,6 +210,85 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
             decoyPaint.textSize = radius * 1.25f
             canvas.drawText("?", cx, cy - (decoyPaint.ascent() + decoyPaint.descent()) / 2f, decoyPaint)
         }
+        if (isChameleon && mBubbleColor != BubbleColor.BLANK) {
+            val r = minOf(mWidth, mHeight) * 0.49f
+            val cx = mX + mWidth / 2f
+            val cy = mY + mHeight / 2f
+            val spin = ((android.os.SystemClock.uptimeMillis() / 18L) % 360L).toFloat()
+            arcRect.set(cx - r, cy - r, cx + r, cy + r)
+            mechanicPaint.style = android.graphics.Paint.Style.STROKE
+            mechanicPaint.strokeCap = android.graphics.Paint.Cap.ROUND
+            mechanicPaint.strokeWidth = r * 0.16f
+            mechanicPaint.color = 0xFF00E5FF.toInt()
+            canvas.drawArc(arcRect, spin, 110f, false, mechanicPaint)
+            mechanicPaint.color = 0xFFFF4081.toInt()
+            canvas.drawArc(arcRect, spin + 180f, 110f, false, mechanicPaint)
+            mechanicPaint.style = android.graphics.Paint.Style.FILL
+            mechanicPaint.color = 0xFFFFF176.toInt()
+            val rad = Math.toRadians((spin + 135f).toDouble())
+            canvas.drawCircle(
+                cx + (kotlin.math.cos(rad) * r).toFloat(),
+                cy + (kotlin.math.sin(rad) * r).toFloat(),
+                r * 0.13f,
+                mechanicPaint
+            )
+        }
+        if (bombTimer > 0 && mBubbleColor != BubbleColor.BLANK) {
+            val r = minOf(mWidth, mHeight) * 0.46f
+            val cx = mX + mWidth / 2f
+            val cy = mY + mHeight / 2f
+            val now = android.os.SystemClock.uptimeMillis()
+            val urgent = bombTimer <= 2
+            val pulse = if (urgent) (0.5f + 0.5f * kotlin.math.sin(now / 110.0)).toFloat() else 0f
+            val accentColor = when {
+                urgent -> 0xFFFF5252.toInt()
+                bombTimer <= 4 -> 0xFFFFEE58.toInt()
+                else -> android.graphics.Color.WHITE
+            }
+
+            // No heavy outer ring so the bubble's full color stays unmistakable.
+            // Subtle danger pulse ring only when about to blast (timer <= 2).
+            if (urgent) {
+                mechanicPaint.style = android.graphics.Paint.Style.STROKE
+                mechanicPaint.strokeWidth = r * (0.09f + 0.05f * pulse)
+                mechanicPaint.color = accentColor
+                canvas.drawCircle(cx, cy, r * (1.0f + 0.04f * pulse), mechanicPaint)
+            }
+
+            // Compact center dark countdown badge with crisp thin rim
+            mechanicPaint.style = android.graphics.Paint.Style.FILL
+            mechanicPaint.color = 0xCC1E1B18.toInt()
+            canvas.drawCircle(cx, cy, r * 0.52f, mechanicPaint)
+            mechanicPaint.style = android.graphics.Paint.Style.STROKE
+            mechanicPaint.strokeWidth = r * 0.06f
+            mechanicPaint.color = accentColor
+            canvas.drawCircle(cx, cy, r * 0.52f, mechanicPaint)
+
+            // Countdown digit (white -> yellow -> red as timer drops)
+            mechanicPaint.style = android.graphics.Paint.Style.FILL
+            mechanicPaint.color = accentColor
+            mechanicPaint.textAlign = android.graphics.Paint.Align.CENTER
+            mechanicPaint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+            mechanicPaint.textSize = r * 0.72f
+            canvas.drawText(
+                bombTimer.toString(),
+                cx,
+                cy - (mechanicPaint.ascent() + mechanicPaint.descent()) / 2f,
+                mechanicPaint
+            )
+        }
+        if (hasSap && mBubbleColor != BubbleColor.BLANK) {
+            drawSapOverlay(canvas)
+        }
+        if (sapClearMillis > 0L) {
+            drawSapSplatter(canvas)
+        }
+        if (hasIceShell && mBubbleColor != BubbleColor.BLANK) {
+            drawIceShell(canvas)
+        }
+        if (iceShatterMillis > 0L) {
+            drawIceShatter(canvas)
+        }
         if (hinted && mBubbleColor != BubbleColor.BLANK) {
             HintEffect.draw(canvas, mX, mY, mWidth.toFloat())
         }
@@ -189,12 +297,246 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
         }
     }
 
+    private fun drawSapOverlay(canvas: Canvas) {
+        val baseR = minOf(mWidth, mHeight) * 0.49f
+        val cx = mX + mWidth / 2f
+        val cy = mY + mHeight / 2f
+        val now = android.os.SystemClock.uptimeMillis()
+
+        // Smooth elastic scale-in when sap spreads onto this bubble
+        val spreadScale = if (sapSpreadMillis > 0L) {
+            val t = (1f - sapSpreadMillis / SAP_SPREAD_DURATION_MS.toFloat()).coerceIn(0f, 1f)
+            // Back-out overshoot: rises quickly to ~1.22 then settles softly at 1.0
+            val c1 = 1.9f
+            val c3 = c1 + 1f
+            val p = t - 1f
+            (1f + c3 * p * p * p + c1 * p * p).coerceIn(0.15f, 1.28f)
+        } else 1f
+
+        // Flying golden tether droplet from source bubble during spread
+        if (sapSpreadMillis > 0L && sapHasSource) {
+            val t = (1f - sapSpreadMillis / SAP_SPREAD_DURATION_MS.toFloat()).coerceIn(0f, 1f)
+            if (t < 0.72f) {
+                val u = t / 0.72f
+                val arc = -kotlin.math.sin(u * Math.PI).toFloat() * baseR * 0.9f
+                val dx = sapFromX + (cx - sapFromX) * u
+                val dy = sapFromY + (cy - sapFromY) * u + arc
+                mechanicPaint.style = android.graphics.Paint.Style.STROKE
+                mechanicPaint.strokeCap = android.graphics.Paint.Cap.ROUND
+                mechanicPaint.strokeWidth = baseR * 0.22f * (1f - u * 0.45f)
+                mechanicPaint.color = 0xAAFFAB00.toInt()
+                canvas.drawLine(sapFromX, sapFromY, dx, dy, mechanicPaint)
+                mechanicPaint.style = android.graphics.Paint.Style.FILL
+                mechanicPaint.color = 0xFFFFD54F.toInt()
+                canvas.drawCircle(dx, dy, baseR * 0.24f * (1f - u * 0.25f), mechanicPaint)
+            }
+        }
+
+        val phase = (mRow * 1.7 + mCol * 2.3)
+        val warnPulse = if (sapWarning) (0.5f + 0.5f * kotlin.math.sin(now / 120.0 + phase)).toFloat() else 0f
+        val wobble = if (sapWarning) kotlin.math.sin(now / 95.0 + phase).toFloat() * baseR * 0.035f else 0f
+        val r = baseR * spreadScale * (1f + warnPulse * 0.055f)
+        val drawCx = cx + wobble
+        val drawCy = cy
+
+        // Pulsing danger halo when spread is 1 non-popping shot away
+        if (sapWarning) {
+            mechanicPaint.style = android.graphics.Paint.Style.STROKE
+            mechanicPaint.strokeWidth = r * (0.09f + 0.08f * warnPulse)
+            mechanicPaint.color = 0xFFFFEA00.toInt()
+            mechanicPaint.alpha = (115 + 125 * warnPulse).toInt().coerceIn(0, 255)
+            canvas.drawCircle(drawCx, drawCy, r * (1.06f + 0.08f * warnPulse), mechanicPaint)
+            mechanicPaint.alpha = 255
+        }
+
+        // Translucent amber honey glaze (bubble color underneath stays visible)
+        mechanicPaint.style = android.graphics.Paint.Style.FILL
+        mechanicPaint.color = 0x5EFFB300.toInt()
+        canvas.drawCircle(drawCx, drawCy, r * 0.94f, mechanicPaint)
+
+        // Organic thick honey rim
+        mechanicPaint.style = android.graphics.Paint.Style.STROKE
+        mechanicPaint.strokeWidth = r * 0.17f
+        mechanicPaint.color = 0xFFD97706.toInt()
+        canvas.drawCircle(drawCx, drawCy, r * 0.90f, mechanicPaint)
+        mechanicPaint.strokeWidth = r * 0.08f
+        mechanicPaint.color = 0xFFFFD54F.toInt()
+        canvas.drawCircle(drawCx, drawCy, r * 0.87f, mechanicPaint)
+
+        // Three gently bobbing hanging honey drips along the bottom edge
+        mechanicPaint.style = android.graphics.Paint.Style.FILL
+        val drip1 = (0.5f + 0.5f * kotlin.math.sin(now / 360.0 + phase)).toFloat()
+        val drip2 = (0.5f + 0.5f * kotlin.math.sin(now / 290.0 + phase + 2.1)).toFloat()
+        val drip3 = (0.5f + 0.5f * kotlin.math.sin(now / 410.0 + phase + 4.0)).toFloat()
+        val dripOffsets = floatArrayOf(-0.46f, 0.02f, 0.44f)
+        val dripLens = floatArrayOf(0.28f + 0.14f * drip1, 0.36f + 0.18f * drip2, 0.25f + 0.13f * drip3)
+        val dripWidths = floatArrayOf(0.15f, 0.18f, 0.14f)
+        for (i in 0..2) {
+            val dx = drawCx + r * dripOffsets[i]
+            val topY = drawCy + r * 0.62f
+            val tipY = drawCy + r * (0.86f + dripLens[i])
+            val dw = r * dripWidths[i]
+            sapPath.reset()
+            sapPath.moveTo(dx - dw, topY)
+            sapPath.quadTo(dx - dw * 0.6f, tipY, dx, tipY)
+            sapPath.quadTo(dx + dw * 0.6f, tipY, dx + dw, topY)
+            sapPath.close()
+            mechanicPaint.color = 0xFFE68A00.toInt()
+            canvas.drawPath(sapPath, mechanicPaint)
+            mechanicPaint.color = 0xFFFFD54F.toInt()
+            canvas.drawCircle(dx, tipY - dw * 0.22f, dw * 0.62f, mechanicPaint)
+            // Specular highlight dot on each drip
+            mechanicPaint.color = 0xDDFFF9C4.toInt()
+            canvas.drawCircle(dx - dw * 0.22f, tipY - dw * 0.34f, dw * 0.20f, mechanicPaint)
+        }
+
+        // Glossy curved top-left honey sheen
+        arcRect.set(drawCx - r * 0.72f, drawCy - r * 0.72f, drawCx + r * 0.72f, drawCy + r * 0.72f)
+        mechanicPaint.style = android.graphics.Paint.Style.STROKE
+        mechanicPaint.strokeCap = android.graphics.Paint.Cap.ROUND
+        mechanicPaint.strokeWidth = r * 0.14f
+        mechanicPaint.color = 0xCCFFF8E1.toInt()
+        canvas.drawArc(arcRect, 206f, 58f, false, mechanicPaint)
+        mechanicPaint.style = android.graphics.Paint.Style.FILL
+    }
+
+    private fun drawSapSplatter(canvas: Canvas) {
+        val t = (1f - sapClearMillis / SAP_CLEAR_DURATION_MS.toFloat()).coerceIn(0f, 1f)
+        val cx = mX + mWidth / 2f
+        val cy = mY + mHeight / 2f
+        val baseR = minOf(mWidth, mHeight) * 0.46f
+        val alpha = ((1f - t) * 255f).toInt().coerceIn(0, 255)
+        mechanicPaint.style = android.graphics.Paint.Style.FILL
+        // Expanding golden splash ring
+        mechanicPaint.style = android.graphics.Paint.Style.STROKE
+        mechanicPaint.strokeWidth = baseR * 0.14f * (1f - t)
+        mechanicPaint.color = 0xFFFFCA28.toInt()
+        mechanicPaint.alpha = (alpha * 0.8f).toInt()
+        canvas.drawCircle(cx, cy, baseR * (0.7f + t * 0.9f), mechanicPaint)
+        // Eight arcing honey droplets with gravity
+        mechanicPaint.style = android.graphics.Paint.Style.FILL
+        for (i in 0 until 8) {
+            val angle = i * (Math.PI * 2.0 / 8.0) + (mRow + mCol) * 0.25
+            val dist = baseR * (0.35f + t * (1.15f + (i % 2) * 0.28f))
+            val gravity = baseR * t * t * 0.95f
+            val px = cx + (kotlin.math.cos(angle) * dist).toFloat()
+            val py = cy + (kotlin.math.sin(angle) * dist).toFloat() + gravity
+            mechanicPaint.color = if (i % 2 == 0) 0xFFFFC107.toInt() else 0xFFFF8F00.toInt()
+            mechanicPaint.alpha = alpha
+            canvas.drawCircle(px, py, baseR * (0.17f * (1f - t * 0.65f)), mechanicPaint)
+        }
+        mechanicPaint.alpha = 255
+    }
+
+    private fun drawIceShell(canvas: Canvas) {
+        val r = minOf(mWidth, mHeight) * 0.49f
+        val cx = mX + mWidth / 2f
+        val cy = mY + mHeight / 2f
+        val now = android.os.SystemClock.uptimeMillis()
+        val shimmer = (0.5f + 0.5f * kotlin.math.sin(now / 420.0 + mRow * 1.1 + mCol * 1.9)).toFloat()
+
+        // Hexagonal frost silhouette so it immediately reads as crystalline ice (distinct from round honey!)
+        icePath.reset()
+        for (i in 0 until 6) {
+            val ang = Math.toRadians((i * 60 - 30).toDouble())
+            val px = cx + (kotlin.math.cos(ang) * r * 0.96f).toFloat()
+            val py = cy + (kotlin.math.sin(ang) * r * 0.96f).toFloat()
+            if (i == 0) icePath.moveTo(px, py) else icePath.lineTo(px, py)
+        }
+        icePath.close()
+
+        // Translucent frost-cyan glass tint (keeps inner bubble color unmistakable)
+        mechanicPaint.style = android.graphics.Paint.Style.FILL
+        mechanicPaint.color = 0x52B3E5FC.toInt()
+        canvas.drawPath(icePath, mechanicPaint)
+
+        // Subtle inner diagonal crystal facets
+        mechanicPaint.style = android.graphics.Paint.Style.STROKE
+        mechanicPaint.strokeCap = android.graphics.Paint.Cap.ROUND
+        mechanicPaint.strokeWidth = r * 0.08f
+        mechanicPaint.color = 0xAAFFFFFF.toInt()
+        canvas.drawLine(cx - r * 0.42f, cy - r * 0.12f, cx - r * 0.04f, cy - r * 0.54f, mechanicPaint)
+        canvas.drawLine(cx + r * 0.08f, cy + r * 0.52f, cx + r * 0.46f, cy + r * 0.12f, mechanicPaint)
+
+        // Crisp double hexagonal ice rim
+        mechanicPaint.strokeWidth = r * 0.16f
+        mechanicPaint.color = 0xFF0288D1.toInt()
+        canvas.drawPath(icePath, mechanicPaint)
+        mechanicPaint.strokeWidth = r * 0.08f
+        mechanicPaint.color = 0xFFE1F5FE.toInt()
+        canvas.drawPath(icePath, mechanicPaint)
+
+        // Two gently twinkling frost glint sparkles
+        mechanicPaint.style = android.graphics.Paint.Style.FILL
+        mechanicPaint.color = android.graphics.Color.WHITE
+        mechanicPaint.alpha = (150 + 105 * shimmer).toInt().coerceIn(0, 255)
+        canvas.drawCircle(cx - r * 0.44f, cy - r * 0.36f, r * (0.09f + 0.04f * shimmer), mechanicPaint)
+        mechanicPaint.alpha = (130 + 110 * (1f - shimmer)).toInt().coerceIn(0, 255)
+        canvas.drawCircle(cx + r * 0.42f, cy + r * 0.30f, r * (0.07f + 0.03f * (1f - shimmer)), mechanicPaint)
+        mechanicPaint.alpha = 255
+    }
+
+    private fun drawIceShatter(canvas: Canvas) {
+        val t = (1f - iceShatterMillis / ICE_SHATTER_DURATION_MS.toFloat()).coerceIn(0f, 1f)
+        val cx = mX + mWidth / 2f
+        val cy = mY + mHeight / 2f
+        val baseR = minOf(mWidth, mHeight) * 0.48f
+        val alpha = ((1f - t) * 255f).toInt().coerceIn(0, 255)
+
+        // Expanding crisp frost shockwave ring
+        mechanicPaint.style = android.graphics.Paint.Style.STROKE
+        mechanicPaint.strokeWidth = baseR * 0.12f * (1f - t)
+        mechanicPaint.color = 0xFF81D4FA.toInt()
+        mechanicPaint.alpha = (alpha * 0.85f).toInt()
+        canvas.drawCircle(cx, cy, baseR * (0.65f + t * 1.05f), mechanicPaint)
+
+        // Eight rotating diamond ice shards bursting outward with gravity
+        mechanicPaint.style = android.graphics.Paint.Style.FILL
+        for (i in 0 until 8) {
+            val ang = i * (Math.PI * 2.0 / 8.0) + (mRow * 0.3 + mCol * 0.2)
+            val dist = baseR * (0.30f + t * (1.28f + (i % 2) * 0.30f))
+            val gravity = baseR * t * t * 0.85f
+            val px = cx + (kotlin.math.cos(ang) * dist).toFloat()
+            val py = cy + (kotlin.math.sin(ang) * dist).toFloat() + gravity
+            val s = baseR * (0.20f * (1f - t * 0.55f))
+            icePath.reset()
+            icePath.moveTo(px, py - s)
+            icePath.lineTo(px + s * 0.65f, py)
+            icePath.lineTo(px, py + s)
+            icePath.lineTo(px - s * 0.65f, py)
+            icePath.close()
+            mechanicPaint.color = if (i % 2 == 0) 0xFFE1F5FE.toInt() else 0xFF29B6F6.toInt()
+            mechanicPaint.alpha = alpha
+            canvas.drawPath(icePath, mechanicPaint)
+        }
+        mechanicPaint.alpha = 255
+    }
+
     override fun onRemove() {
         hinted = false
         targetHighlighted = false
+        bombTimer = -1
+        isChameleon = false
+        hasSap = false
+        sapWarning = false
+        sapSpreadMillis = 0L
+        sapClearMillis = 0L
+        sapHasSource = false
+        hasIceShell = false
+        iceShatterMillis = 0L
     }
 
     override fun onUpdate(elapsedMillis: Long) {
+        if (sapSpreadMillis > 0L) {
+            sapSpreadMillis = (sapSpreadMillis - elapsedMillis).coerceAtLeast(0L)
+            if (sapSpreadMillis == 0L) sapHasSource = false
+        }
+        if (sapClearMillis > 0L) {
+            sapClearMillis = (sapClearMillis - elapsedMillis).coerceAtLeast(0L)
+        }
+        if (iceShatterMillis > 0L) {
+            iceShatterMillis = (iceShatterMillis - elapsedMillis).coerceAtLeast(0L)
+        }
         if (ringMillis > 0L) {
             ringMillis = (ringMillis - elapsedMillis).coerceAtLeast(0L)
             val t = 1f - ringMillis / 300f
@@ -268,6 +610,17 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
             return
         }
         hinted = false
+        bombTimer = -1
+        isChameleon = false
+        if (hasSap) {
+            hasSap = false
+            sapWarning = false
+            sapClearMillis = SAP_CLEAR_DURATION_MS
+        }
+        if (hasIceShell) {
+            hasIceShell = false
+            iceShatterMillis = ICE_SHATTER_DURATION_MS
+        }
         lastBubbleColor = mBubbleColor
         mBubbleColor = BubbleColor.BLANK
         setCollisionTypeForColor(BubbleColor.BLANK)
@@ -286,6 +639,17 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
         // FloaterEffect is its own Sprite, so clear and deactivate this cell immediately.
         hinted = false
         targetHighlighted = false
+        bombTimer = -1
+        isChameleon = false
+        if (hasSap) {
+            hasSap = false
+            sapWarning = false
+            mExplosionParticleSystem.oneShot(mX + mWidth / 2f, mY + mHeight / 2f, EXPLOSION_PARTICLES)
+        }
+        if (hasIceShell) {
+            hasIceShell = false
+            mExplosionParticleSystem.oneShot(mX + mWidth / 2f, mY + mHeight / 2f, EXPLOSION_PARTICLES)
+        }
         mPop = false
         mDepth = -1
         mScaleSpeed = 0f
@@ -369,6 +733,99 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
         decoyRevealed = true
     }
 
+    fun setBombTimer(turns: Int) {
+        bombTimer = if (mBubbleColor != BubbleColor.BLANK && turns > 0) turns else -1
+    }
+
+    fun setChameleon(enabled: Boolean) {
+        isChameleon = enabled && mBubbleColor != BubbleColor.BLANK
+    }
+
+    fun applySap(fromX: Float? = null, fromY: Float? = null, animate: Boolean = false) {
+        if (mBubbleColor == BubbleColor.BLANK) return
+        hasSap = true
+        sapWarning = false
+        if (animate) {
+            sapSpreadMillis = SAP_SPREAD_DURATION_MS
+            sapClearMillis = 0L
+            if (fromX != null && fromY != null) {
+                sapFromX = fromX
+                sapFromY = fromY
+                sapHasSource = true
+            } else {
+                sapHasSource = false
+            }
+            mLightParticleSystem.oneShot(mX + mWidth / 2f, mY + mHeight / 2f, 1)
+        } else {
+            sapSpreadMillis = 0L
+            sapHasSource = false
+        }
+    }
+
+    fun clearSap(animate: Boolean = true) {
+        if (!hasSap) return
+        hasSap = false
+        sapWarning = false
+        sapSpreadMillis = 0L
+        sapHasSource = false
+        if (animate) {
+            sapClearMillis = SAP_CLEAR_DURATION_MS
+            mLightParticleSystem.oneShot(mX + mWidth / 2f, mY + mHeight / 2f, 2)
+            mGame.soundManager.playSound(MySoundEvent.BUBBLE_POP)
+        }
+    }
+
+    fun setSapWarning(warning: Boolean) {
+        sapWarning = warning && hasSap && mBubbleColor != BubbleColor.BLANK
+    }
+
+    fun applyIceShell() {
+        if (mBubbleColor == BubbleColor.BLANK) return
+        hasIceShell = true
+        iceShatterMillis = 0L
+    }
+
+    fun crackIceShell(animate: Boolean = true) {
+        if (!hasIceShell) return
+        hasIceShell = false
+        if (animate) {
+            iceShatterMillis = ICE_SHATTER_DURATION_MS
+            mLightParticleSystem.oneShot(mX + mWidth / 2f, mY + mHeight / 2f, 2)
+            mGame.soundManager.playSound(MySoundEvent.BUBBLE_POP)
+        }
+    }
+
+    fun tickBomb(): Boolean {
+        if (bombTimer <= 0 || mBubbleColor == BubbleColor.BLANK) return false
+        bombTimer -= 1
+        if (bombTimer == 0) {
+            bombTimer = -1
+            mExplosionParticleSystem.oneShot(
+                mX + mWidth / 2f,
+                mY + mHeight / 2f,
+                EXPLOSION_PARTICLES * 2
+            )
+            mLightParticleSystem.oneShot(mX + mWidth / 2f, mY + mHeight / 2f, 2)
+            mGame.soundManager.playSound(MySoundEvent.BUBBLE_POP)
+            return true
+        }
+        return false
+    }
+
+    fun shiftChameleon(palette: List<BubbleColor>) {
+        if (!isChameleon || !isPlayerColor(mBubbleColor) || palette.size < 2) return
+        val idx = palette.indexOf(mBubbleColor)
+        val next = palette[(idx + 1) % palette.size]
+        setBubbleColor(next)
+        mLightParticleSystem.oneShot(mX + mWidth / 2f, mY + mHeight / 2f, 1)
+    }
+
+    private fun isPlayerColor(color: BubbleColor): Boolean = when (color) {
+        BubbleColor.BLUE, BubbleColor.RED, BubbleColor.YELLOW,
+        BubbleColor.GREEN, BubbleColor.PURPLE, BubbleColor.PINK -> true
+        else -> false
+    }
+
     internal fun restoreCheckpointCell(state: BubbleCheckpointCell) {
         require(state.color in BubbleColor.entries.indices)
         val expectedKind = when (this) {
@@ -392,6 +849,10 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
             is com.ravlal.monkeypop.game.bubble.type.LargeObstacleBubble -> restoreCheckpoint(state.flags)
             is com.ravlal.monkeypop.game.bubble.type.LargeItemBubble -> restoreCheckpoint(state.flags)
             is com.ravlal.monkeypop.game.bubble.type.ItemBubble -> restoreCheckpoint(state.flags and 1 != 0)
+            else -> {
+                if (state.flags and SAP_CHECKPOINT_FLAG != 0) applySap(animate = false) else clearSap(animate = false)
+                if (state.flags and ICE_CHECKPOINT_FLAG != 0) applyIceShell() else crackIceShell(animate = false)
+            }
         }
     }
 
@@ -406,7 +867,11 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
             is com.ravlal.monkeypop.game.bubble.type.LargeItemBubble -> { kind = 2; flags = checkpointFlags() }
             is com.ravlal.monkeypop.game.bubble.type.ItemBubble -> { kind = 1; flags = if (checkpointIsItem()) 1 else 0 }
             is DummyBubble -> { kind = 7; flags = 0 }
-            else -> { kind = 0; flags = 0 }
+            else -> {
+                kind = 0
+                flags = (if (hasSap) SAP_CHECKPOINT_FLAG else 0) or
+                    (if (hasIceShell) ICE_CHECKPOINT_FLAG else 0)
+            }
         }
         return BubbleCheckpointCell(kind, mBubbleColor.ordinal, flags, mDiscover, decoyRevealed)
     }
@@ -417,6 +882,11 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
 
     companion object {
         private const val EXPLOSION_PARTICLES = 6
+        private const val SAP_SPREAD_DURATION_MS = 380L
+        private const val SAP_CLEAR_DURATION_MS = 420L
+        private const val ICE_SHATTER_DURATION_MS = 420L
+        private const val SAP_CHECKPOINT_FLAG = 0x100
+        private const val ICE_CHECKPOINT_FLAG = 0x200
         private val colorAssistPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     }
 }

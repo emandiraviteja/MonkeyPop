@@ -56,12 +56,18 @@ class SmartNotificationWorker(
             val (title, body) = buildCopy(kind, streakCount)
 
             SmartNotificationScheduler.ensureChannel(context)
+            val targetAction = when (kind) {
+                NotificationKind.DAILY_LOGIN -> MainActivity.ACTION_OPEN_DAILY_LOGIN
+                NotificationKind.DAILY_WHEEL -> MainActivity.ACTION_OPEN_DAILY_WHEEL
+                NotificationKind.COMEBACK -> MainActivity.ACTION_PLAY_LEVEL
+            }
             val launchIntent = Intent(context, MainActivity::class.java).apply {
+                action = targetAction
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
             val pendingIntent = PendingIntent.getActivity(
                 context,
-                0,
+                kind.ordinal,
                 launchIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )

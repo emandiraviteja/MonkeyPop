@@ -47,7 +47,20 @@ class CollectLevelConnectivityTest {
                 silhouettes.add(board.map { if (it == '0') '0' else '1' }.joinToString("")))
             assertEquals(5 + (number - 101) / 5, field("target").toInt())
             assertEquals(field("target").toInt(), board.count { it == 'x' })
-            assertEquals(21 - (number - 101) / 12, field("player").length)
+            val expectedMoves = when {
+                number == 126 -> 18
+                number == 148 -> 21
+                number in 125..130 -> 18
+                number in 131..135 -> 19
+                number in 136..140 -> 20
+                number in 141..149 -> 21
+                number == 150 -> 22
+                else -> 16 - (number - 101) / 12
+            }
+            if (number in 125..150) {
+                assertEquals("Level $number should be spreading_sap", "spreading_sap", field("level_type"))
+            }
+            assertEquals("Unexpected move count in level $number", expectedMoves, field("player").length)
             assertTrue(rows.all { it.length == 11 })
             assertTrue(field("player").all { it in board })
             assertTrue(board.indices.filter { board[it] == 'x' }.all { it % 11 in 3..7 })

@@ -91,6 +91,13 @@ class GameHudState(
     fun updateMoves(value: Int) { pendingMoves.set(value.coerceAtLeast(0)); scheduleHudUpdate() }
     fun updateTime(value: Int) { pendingTime.set(value.coerceAtLeast(0)); scheduleHudUpdate() }
     fun updateTarget(value: String) { pendingTarget.set(value); scheduleHudUpdate() }
+    fun notifyMovePenalty(amount: Int) {
+        if (amount <= 0) return
+        postOnMain {
+            movePenaltyAmount = amount
+            movePenaltyEventId++
+        }
+    }
 
     var level by mutableIntStateOf(initialLevel)
     var colorAssistEnabled by mutableStateOf(false)
@@ -109,10 +116,20 @@ class GameHudState(
 
     var moves by mutableIntStateOf(0)
     var showMoves by mutableStateOf(false)
+    var movePenaltyAmount by mutableIntStateOf(0)
+    var movePenaltyEventId by mutableIntStateOf(0)
     var isTimedLevel by mutableStateOf(false)
     var hasMagnetZone by mutableStateOf(false)
     var hasPortalPair by mutableStateOf(false)
     var keysRemaining by mutableIntStateOf(-1)
+    var sapRemaining by mutableIntStateOf(-1)
+    var sapCountdown by mutableIntStateOf(0)
+    var sapInterval by mutableIntStateOf(0)
+    var sapWarning by mutableStateOf(false)
+    var sapClearedEventId by mutableIntStateOf(0)
+    var sapSpreadEventId by mutableIntStateOf(0)
+    var iceRemaining by mutableIntStateOf(-1)
+    var iceClearedEventId by mutableIntStateOf(0)
     var balanceLimit by mutableIntStateOf(4)
     var balanceLeft by mutableIntStateOf(-1)
     var balanceRight by mutableIntStateOf(-1)
@@ -143,6 +160,7 @@ class GameHudState(
     var showLoss by mutableStateOf(false)
     var lossBoardBlocked by mutableStateOf(false)
     var lossBalance by mutableStateOf(false)
+    var lossBombBlasted by mutableStateOf(false)
 
     var musicEnabled by mutableStateOf(true)
     var soundEnabled by mutableStateOf(true)

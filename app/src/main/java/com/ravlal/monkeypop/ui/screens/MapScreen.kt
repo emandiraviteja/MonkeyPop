@@ -236,6 +236,7 @@ interface MapScreenActions {
     suspend fun getLevelStars(first: Int, last: Int): Map<Int, Int> = emptyMap()
     fun canResetTestProgress(): Boolean = false
     fun onResetTestProgress() {}
+    fun onSavePlayerName(name: String): Boolean = false
     fun getMusicEnabled(): Boolean
     fun getSoundEnabled(): Boolean
     fun getHapticsEnabled(): Boolean
@@ -999,6 +1000,13 @@ fun MapScreen(
             onCloudSignIn = {
                 actions.onButtonClick()
                 actions.onRetryCloudSignIn()
+            },
+            onSaveName = { newName ->
+                val saved = actions.onSavePlayerName(newName)
+                if (saved) {
+                    state.playerName = newName
+                }
+                saved
             },
             onDismiss = {
                 actions.onButtonClick()

@@ -188,9 +188,67 @@ internal object BubbleResolution {
     }
 
     /**
-     * Picks the best open cell when a shot reaches the ceiling. Uses [primaryCandidates] first;
-     * if full or empty (e.g. packed top rows or gaps across `mRoot..mRoot+2`), falls back to
-     * visible occupied-adjacent open cells, then any open cell on the board.
+     * Returns true when a matching shot hits a bubble whose same-color cluster is completely
+     * walled off (no open slot returned by [matchingClusterAttachTarget]) yet already contains
+     * at least 2 bubbles so the shot completes a 3+ match on impact instead of dropping onto an
+     * unrelated neighbor below (e.g. a sealed top-corner group).
+     */
+    fun <T : Any, C : Any> canPopSealedMatch(
+        hit: T,
+        shotColor: C,
+        neighbors: (T) -> Iterable<T>,
+        colorOf: (T) -> C,
+        isMatchColor: (C) -> Boolean
+    ): Boolean {
+        if (!isMatchColor(shotColor) || colorOf(hit) != shotColor) return false
+        return connectedDepths(
+            root = hit,
+            neighbors = neighbors,
+            canTraverse = { colorOf(it) == shotColor }
+        ).size >= 2
+    }
+
+    /**
+     * When a matching shot slips past an occupied top-left or top-right corner bubble through
+     * the side wall margin and hits the ceiling, returns that nearby corner bubble so the shot
+     * pops the corner match instead of dropping to a non-matching cell below (e.g. (2,10) under
+     * green when (1,10) is occupied next to (0,10) orange).
+     */
+    fun <T : Any, C : Any> ceilingCornerSealedMatch(
+        cornerCandidates: Iterable<T>,
+        shotColor: C,
+        x: Float,
+        y: Float,
+        maxDistance: Float,
+        neighbors: (T) -> Iterable<T>,
+        colorOf: (T) -> C,
+        isMatchColor: (C) -> Boolean,
+        center: (T) -> Pair<Float, Float>
+    ): T? {
+        if (!isMatchColor(shotColor)) return null
+        val maxDistSq = maxDistance * maxDistance
+        return cornerCandidates.asSequence()
+            .filter { colorOf(it) == shotColor }
+            .filter {
+                val (cx, cy) = center(it)
+                val dx = cx - x
+                val dy = cy - y
+                dx * dx + dy * dy <= maxDistSq
+            }
+            .filter { canPopSealedMatch(it, shotColor, neighbors, colorOf, isMatchColor) }
+            .minByOrNull {
+                val (cx, cy) = center(it)
+                val dx = cx - x
+                val dy = cy - y
+                dx * dx + dy * dy
+            }
+    }
+
+    /**
+     * Picks the best open cell when a shot reaches the ceiling. Uses [primaryCandidates] first
+     * when the closest candidate is within [maxPrimaryDistance]; otherwise compares against
+     * visible occupied-adjacent open cells so top-edge corner shots never teleport across the
+     * board to an unrelated open slot on the opposite side.
      */
     fun <T : Any> ceilingAttachTarget(
         primaryCandidates: Iterable<T>,
@@ -200,9 +258,19 @@ internal object BubbleResolution {
         isAvailable: (T) -> Boolean,
         isVisible: (T) -> Boolean,
         hasOccupiedNeighbor: (T) -> Boolean,
-        center: (T) -> Pair<Float, Float>
-    ): T? = nearestAvailable(primaryCandidates, x, y, isAvailable, center)
-        ?: nearestAttachableFallback(
+        center: (T) -> Pair<Float, Float>,
+        maxPrimaryDistance: Float = Float.POSITIVE_INFINITY
+    ): T? {
+        val primary = nearestAvailable(primaryCandidates, x, y, isAvailable, center)
+        if (primary != null) {
+            val (px, py) = center(primary)
+            val dx = px - x
+            val dy = py - y
+            if (dx * dx + dy * dy <= maxPrimaryDistance * maxPrimaryDistance) {
+                return primary
+            }
+        }
+        val fallback = nearestAttachableFallback(
             allCells = allCells,
             x = x,
             y = y,
@@ -211,4 +279,12 @@ internal object BubbleResolution {
             hasOccupiedNeighbor = hasOccupiedNeighbor,
             center = center
         )
+        if (primary == null) return fallback
+        if (fallback == null) return primary
+        val (px, py) = center(primary)
+        val (fx, fy) = center(fallback)
+        val primaryDistSq = (px - x) * (px - x) + (py - y) * (py - y)
+        val fallbackDistSq = (fx - x) * (fx - x) + (fy - y) * (fy - y)
+        return if (fallbackDistSq <= primaryDistSq) fallback else primary
+    }
 }

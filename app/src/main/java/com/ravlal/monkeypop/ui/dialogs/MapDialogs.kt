@@ -11,9 +11,11 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,7 +36,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,17 +53,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -77,6 +100,7 @@ import com.ravlal.monkeypop.ui.theme.MonkeyPopTheme
 import com.ravlal.monkeypop.ui.theme.White
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 data class ShopProductUi(
@@ -207,12 +231,48 @@ fun PlayerNameDialogOverlay(
     resetting: Boolean = false,
     onReset: () -> Unit = {},
     showCloudSignIn: Boolean = false,
-    onCloudSignIn: () -> Unit = {}
+    onCloudSignIn: () -> Unit = {},
+    onSaveName: (String) -> Boolean = { false }
 ) {
     var confirmingReset by remember(visible) { mutableStateOf(false) }
+    var editingName by remember(visible) { mutableStateOf(false) }
+    var draftName by remember(visible, playerName) { mutableStateOf(playerName) }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(editingName) {
+        if (editingName) {
+            draftName = playerName
+            delay(80.milliseconds)
+            focusRequester.requestFocus()
+            keyboardController?.show()
+        }
+    }
+
+    val handleClose: () -> Unit = {
+        if (!resetting) {
+            keyboardController?.hide()
+            when {
+                confirmingReset -> confirmingReset = false
+                editingName -> editingName = false
+                else -> onDismiss()
+            }
+        }
+    }
+
+    val submitName: () -> Unit = {
+        val cleaned = draftName.filter { it.isLetter() }.take(UserProfileEntity.MAX_PLAYER_NAME_LENGTH)
+        if (cleaned.isNotEmpty()) {
+            if (cleaned == playerName || onSaveName(cleaned)) {
+                keyboardController?.hide()
+                editingName = false
+            }
+        }
+    }
+
     GameDialogOverlay(
         visible = visible,
-        onDismissRequest = { if (!resetting) { if (confirmingReset) confirmingReset = false else onDismiss() } },
+        onDismissRequest = handleClose,
         dismissOnScrimClick = !resetting
     ) {
         val dimens = MonkeyPopTheme.dimens
@@ -220,141 +280,503 @@ fun PlayerNameDialogOverlay(
             dimens.dialog.width,
             dimens.screenWidth, dimens.screenHeight
         )
-        val nameTextSize = (cardWidth.value * 0.085f).coerceIn(22f, 30f).sp
-        val progressTextSize = (cardWidth.value * 0.057f).coerceIn(15f, 19f).sp
-        val buttonTextSize = (cardWidth.value * 0.075f).coerceIn(19f, 24f).sp
+        val nameTextSize = (cardWidth.value * 0.072f).coerceIn(19f, 25f).sp
+        val statValueSize = (cardWidth.value * 0.076f).coerceIn(20f, 26f).sp
+        val statLabelSize = (cardWidth.value * 0.038f).coerceIn(11f, 13f).sp
+        val progressTextSize = (cardWidth.value * 0.049f).coerceIn(13f, 16f).sp
+        val buttonTextSize = (cardWidth.value * 0.064f).coerceIn(16f, 21f).sp
+        val safeCurrent = currentLevel.coerceIn(1, totalLevels.coerceAtLeast(1))
+        val isEndless = totalLevels >= 1_000_000
+        val safeCompleted = if (isEndless) completedLevels.coerceAtLeast(0)
+            else completedLevels.coerceIn(0, totalLevels)
+        val chapterSize = 50
+        val chapterNumber = (safeCompleted / chapterSize) + 1
+        val chapterCompleted = safeCompleted % chapterSize
+        val progressLabel = if (isEndless) "Chapter $chapterNumber" else "Jungle Journey"
+        val progressFraction = if (isEndless) {
+            (chapterCompleted.toFloat() / chapterSize.toFloat()).coerceIn(0f, 1f)
+        } else if (totalLevels > 0) {
+            (safeCompleted.toFloat() / totalLevels.toFloat()).coerceIn(0f, 1f)
+        } else 0f
+        val progressValueText = if (isEndless) "$chapterCompleted / $chapterSize"
+            else "${(progressFraction * 100f).toInt()}%"
+        val initial = playerName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "P"
 
         JungleDialogCard(
-            title = if (confirmingReset) "Reset Progress?" else "Player",
+            title = when {
+                confirmingReset -> "Reset Progress?"
+                editingName -> "Edit Name"
+                else -> "Player"
+            },
+            monkeyMood = MonkeyMood.NONE,
+            showCloseButton = !resetting,
+            onCloseClick = handleClose,
             cardWidth = cardWidth,
-            contentTopPadding = cardWidth * 0.17f,
-            contentBottomPadding = cardWidth * 0.10f,
-            contentHorizontalPadding = cardWidth * 0.09f,
+            contentTopPadding = cardWidth * 0.175f,
+            contentBottomPadding = cardWidth * 0.105f,
+            contentHorizontalPadding = cardWidth * 0.105f,
             modifier = Modifier.popInEntrance(delayIndex = 0)
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(cardWidth * 0.055f)
+                verticalArrangement = Arrangement.spacedBy(cardWidth * 0.038f)
             ) {
-                if (confirmingReset) {
-                    Text(
-                        text = if (resetting) "Resetting your cloud save…" else
-                            "Reset to Level 1? Your progress, bananas and boosters will be erased on all devices.",
-                        fontFamily = BalooFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = progressTextSize,
-                        color = JunglePalette.TextDark,
-                        textAlign = TextAlign.Center
-                    )
-                    if (!resetting) {
-                        JungleGlossyPillButton(style = JungleButtonStyle.RED, onClick = onReset,
-                            height = cardWidth * 0.15f, modifier = Modifier.fillMaxWidth(0.82f)) {
-                            OutlinedBalooText(text = "Reset", fontSize = buttonTextSize,
-                                fillColor = JungleButtonStyle.RED.textColor,
-                                outlineColor = JungleButtonStyle.RED.textOutline, outlineWidthDp = 2.5.dp)
-                        }
-                        JungleGlossyPillButton(style = JungleButtonStyle.ORANGE,
-                            onClick = { confirmingReset = false }, height = cardWidth * 0.15f,
-                            modifier = Modifier.fillMaxWidth(0.82f)) {
-                            OutlinedBalooText(text = "Cancel", fontSize = buttonTextSize,
-                                fillColor = JungleButtonStyle.ORANGE.textColor,
-                                outlineColor = JungleButtonStyle.ORANGE.textOutline, outlineWidthDp = 2.5.dp)
-                        }
-                    }
-                } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(percent = 50))
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(JunglePalette.RecessedPillTopShadow, JunglePalette.RecessedPillBg)
-                            )
-                        )
-                        .padding(horizontal = cardWidth * 0.06f, vertical = cardWidth * 0.045f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = playerName,
-                        fontFamily = BalooFontFamily,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = nameTextSize,
-                        color = JunglePalette.TextDark,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(cardWidth * 0.012f)
-                ) {
-                    Text(
-                        text = if (totalLevels >= 1_000_000) "Levels completed: $completedLevels"
-                            else "Levels completed: ${completedLevels.coerceIn(0, totalLevels)} / $totalLevels",
-                        fontFamily = BalooFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = progressTextSize,
-                        color = JunglePalette.TextDark,
-                        textAlign = TextAlign.Center
-                    )
-                    Text(
-                        text = "Current level: ${currentLevel.coerceIn(1, totalLevels)}",
-                        fontFamily = BalooFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = progressTextSize,
-                        color = JunglePalette.TextDark,
-                        textAlign = TextAlign.Center
-                    )
-                }
-
-                JungleGlossyPillButton(
-                    style = JungleButtonStyle.GREEN,
-                    onClick = onDismiss,
-                    height = cardWidth * 0.17f,
-                    modifier = Modifier
-                        .fillMaxWidth(0.72f)
-                        .popInEntrance(delayIndex = 1)
-                ) {
-                    OutlinedBalooText(
-                        text = "OK",
-                        fontSize = buttonTextSize,
-                        fillColor = JungleButtonStyle.GREEN.textColor,
-                        outlineColor = JungleButtonStyle.GREEN.textOutline,
-                        outlineWidthDp = 2.5.dp
-                    )
-                }
-                if (showCloudSignIn) {
-                    val retryDesc = stringResource(id = R.string.txt_cloud_signin_retry_desc)
-                    JungleGlossyPillButton(
-                        style = JungleButtonStyle.ORANGE,
-                        onClick = onCloudSignIn,
-                        height = cardWidth * 0.15f,
-                        modifier = Modifier
-                            .fillMaxWidth(0.82f)
-                            .semantics { contentDescription = retryDesc }
-                    ) {
-                        OutlinedBalooText(
-                            text = stringResource(id = R.string.txt_cloud_signin_retry),
+                when {
+                    confirmingReset -> {
+                        Text(
+                            text = if (resetting) "Resetting your cloud save…" else
+                                "Reset to Level 1? Your progress, bananas and boosters will be erased on all devices.",
+                            fontFamily = BalooFontFamily,
+                            fontWeight = FontWeight.Bold,
                             fontSize = progressTextSize,
-                            fillColor = JungleButtonStyle.ORANGE.textColor,
-                            outlineColor = JungleButtonStyle.ORANGE.textOutline,
-                            outlineWidthDp = 2.dp
+                            color = JunglePalette.TextDark,
+                            textAlign = TextAlign.Center
                         )
+                        if (!resetting) {
+                            JungleGlossyPillButton(
+                                style = JungleButtonStyle.RED,
+                                onClick = onReset,
+                                height = cardWidth * 0.145f,
+                                modifier = Modifier.fillMaxWidth(0.84f)
+                            ) {
+                                OutlinedBalooText(
+                                    text = "Reset",
+                                    fontSize = buttonTextSize,
+                                    fillColor = JungleButtonStyle.RED.textColor,
+                                    outlineColor = JungleButtonStyle.RED.textOutline,
+                                    outlineWidthDp = 2.5.dp
+                                )
+                            }
+                            JungleGlossyPillButton(
+                                style = JungleButtonStyle.ORANGE,
+                                onClick = { confirmingReset = false },
+                                height = cardWidth * 0.145f,
+                                modifier = Modifier.fillMaxWidth(0.84f)
+                            ) {
+                                OutlinedBalooText(
+                                    text = "Cancel",
+                                    fontSize = buttonTextSize,
+                                    fillColor = JungleButtonStyle.ORANGE.textColor,
+                                    outlineColor = JungleButtonStyle.ORANGE.textOutline,
+                                    outlineWidthDp = 2.5.dp
+                                )
+                            }
+                        }
                     }
-                }
-                if (allowTestReset) {
-                    JungleGlossyPillButton(style = JungleButtonStyle.RED,
-                        onClick = { confirmingReset = true }, height = cardWidth * 0.15f,
-                        modifier = Modifier.fillMaxWidth(0.82f)) {
-                        OutlinedBalooText(text = "Reset Test Progress", fontSize = progressTextSize,
-                            fillColor = JungleButtonStyle.RED.textColor,
-                            outlineColor = JungleButtonStyle.RED.textOutline, outlineWidthDp = 2.dp)
+
+                    editingName -> {
+                        val canSave = draftName.isNotEmpty()
+                        Text(
+                            text = "Up to ${UserProfileEntity.MAX_PLAYER_NAME_LENGTH} letters",
+                            fontFamily = BalooFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = progressTextSize,
+                            color = JunglePalette.TextDark.copy(alpha = 0.8f),
+                            textAlign = TextAlign.Center
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(cardWidth * 0.165f)
+                                .clip(RoundedCornerShape(percent = 50))
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            JunglePalette.RecessedPillTopShadow,
+                                            JunglePalette.RecessedPillBg
+                                        )
+                                    )
+                                )
+                                .border(
+                                    width = 2.dp,
+                                    color = JunglePalette.WoodMid.copy(alpha = 0.7f),
+                                    shape = RoundedCornerShape(percent = 50)
+                                )
+                                .padding(horizontal = cardWidth * 0.065f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            BasicTextField(
+                                value = draftName,
+                                onValueChange = { input ->
+                                    draftName = input.filter { it.isLetter() }
+                                        .take(UserProfileEntity.MAX_PLAYER_NAME_LENGTH)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(focusRequester),
+                                singleLine = true,
+                                textStyle = TextStyle(
+                                    color = JunglePalette.TextDark,
+                                    fontFamily = BalooFontFamily,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = nameTextSize,
+                                    textAlign = TextAlign.Center
+                                ),
+                                cursorBrush = SolidColor(JunglePalette.LeafDark),
+                                keyboardOptions = KeyboardOptions(
+                                    capitalization = KeyboardCapitalization.Words,
+                                    keyboardType = KeyboardType.Text,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(onDone = { submitName() })
+                            )
+                            if (draftName.isEmpty()) {
+                                Text(
+                                    text = "Your name",
+                                    fontFamily = BalooFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = nameTextSize,
+                                    color = JunglePalette.TextDark.copy(alpha = 0.45f),
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                        Text(
+                            text = "${draftName.length}/${UserProfileEntity.MAX_PLAYER_NAME_LENGTH}",
+                            fontFamily = BalooFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = statLabelSize,
+                            color = JunglePalette.TextDark.copy(alpha = 0.68f)
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.035f)
+                        ) {
+                            JungleGlossyPillButton(
+                                style = JungleButtonStyle.ORANGE,
+                                onClick = {
+                                    keyboardController?.hide()
+                                    editingName = false
+                                },
+                                height = cardWidth * 0.15f,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                OutlinedBalooText(
+                                    text = "Cancel",
+                                    fontSize = buttonTextSize,
+                                    fillColor = JungleButtonStyle.ORANGE.textColor,
+                                    outlineColor = JungleButtonStyle.ORANGE.textOutline,
+                                    outlineWidthDp = 2.dp
+                                )
+                            }
+                            JungleGlossyPillButton(
+                                style = JungleButtonStyle.GREEN,
+                                onClick = { if (canSave) submitName() },
+                                enabled = canSave,
+                                height = cardWidth * 0.15f,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .alpha(if (canSave) 1f else 0.55f)
+                            ) {
+                                OutlinedBalooText(
+                                    text = "Save",
+                                    fontSize = buttonTextSize,
+                                    fillColor = JungleButtonStyle.GREEN.textColor,
+                                    outlineColor = JungleButtonStyle.GREEN.textOutline,
+                                    outlineWidthDp = 2.dp
+                                )
+                            }
+                        }
                     }
-                }
+
+                    else -> {
+                        // Hero Identity Card: Avatar initial + Player name + inline Edit pencil
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            JunglePalette.RecessedPillTopShadow.copy(alpha = 0.85f),
+                                            JunglePalette.RecessedPillBg
+                                        )
+                                    )
+                                )
+                                .border(
+                                    width = 1.2.dp,
+                                    color = JunglePalette.WoodHighlight.copy(alpha = 0.65f),
+                                    shape = RoundedCornerShape(18.dp)
+                                )
+                                .padding(
+                                    horizontal = cardWidth * 0.038f,
+                                    vertical = cardWidth * 0.028f
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.03f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(cardWidth * 0.132f)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(JunglePalette.LeafBright, JunglePalette.LeafDark)
+                                        )
+                                    )
+                                    .border(
+                                        width = 2.dp,
+                                        color = JunglePalette.StarGoldMid,
+                                        shape = CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                OutlinedBalooText(
+                                    text = initial,
+                                    fontSize = (cardWidth.value * 0.075f).coerceIn(20f, 26f).sp,
+                                    fillColor = JunglePalette.TitleCream,
+                                    outlineColor = JunglePalette.LeafDark,
+                                    outlineWidthDp = 1.8.dp
+                                )
+                            }
+
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy((-7).dp)
+                            ) {
+                                Text(
+                                    text = playerName,
+                                    style = TextStyle(
+                                        fontFamily = BalooFontFamily,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = nameTextSize,
+                                        lineHeight = (nameTextSize.value * 0.95f).sp,
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                        color = JunglePalette.TextDark
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Jungle Explorer",
+                                    style = TextStyle(
+                                        fontFamily = BalooFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = statLabelSize,
+                                        lineHeight = (statLabelSize.value * 1.0f).sp,
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                        color = JunglePalette.WoodDark.copy(alpha = 0.85f)
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
+
+                            // Circular edit-name pencil button
+                            Box(
+                                modifier = Modifier
+                                    .size((cardWidth * 0.108f).coerceIn(34.dp, 40.dp))
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(JunglePalette.StarGoldTop, JunglePalette.StarGoldBottom)
+                                        )
+                                    )
+                                    .border(
+                                        width = 1.5.dp,
+                                        color = JunglePalette.OutlineDark,
+                                        shape = CircleShape
+                                    )
+                                    .clickable(
+                                        role = Role.Button,
+                                        onClick = { editingName = true }
+                                    )
+                                    .semantics { contentDescription = "Edit player name" },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Canvas(modifier = Modifier.size((cardWidth * 0.056f).coerceIn(17.dp, 22.dp))) {
+                                    val w = size.width
+                                    val h = size.height
+                                    val stroke = Stroke(
+                                        width = w * 0.14f,
+                                        cap = StrokeCap.Round,
+                                        join = StrokeJoin.Round
+                                    )
+                                    val body = Path().apply {
+                                        moveTo(w * 0.24f, h * 0.76f)
+                                        lineTo(w * 0.72f, h * 0.28f)
+                                        lineTo(w * 0.84f, h * 0.40f)
+                                        lineTo(w * 0.36f, h * 0.88f)
+                                        lineTo(w * 0.16f, h * 0.90f)
+                                        close()
+                                    }
+                                    drawPath(body, color = JunglePalette.OutlineDark, style = stroke)
+                                    drawLine(
+                                        color = JunglePalette.OutlineDark,
+                                        start = Offset(w * 0.62f, h * 0.38f),
+                                        end = Offset(w * 0.74f, h * 0.50f),
+                                        strokeWidth = w * 0.12f,
+                                        cap = StrokeCap.Round
+                                    )
+                                }
+                            }
+                        }
+
+                        // Current Level card (neat single row)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            JunglePalette.CreamTop,
+                                            JunglePalette.RecessedPillBg.copy(alpha = 0.85f)
+                                        )
+                                    )
+                                )
+                                .border(
+                                    width = 1.2.dp,
+                                    color = JunglePalette.WoodHighlight.copy(alpha = 0.6f),
+                                    shape = RoundedCornerShape(16.dp)
+                                )
+                                .padding(
+                                    horizontal = cardWidth * 0.048f,
+                                    vertical = cardWidth * 0.03f
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Current Level",
+                                style = TextStyle(
+                                    fontFamily = BalooFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = progressTextSize,
+                                    lineHeight = (progressTextSize.value * 1.1f).sp,
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                    color = JunglePalette.TextDark
+                                ),
+                                maxLines = 1
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(percent = 50))
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(JunglePalette.LeafBright, JunglePalette.LeafDark)
+                                        )
+                                    )
+                                    .border(
+                                        width = 1.5.dp,
+                                        color = JunglePalette.OutlineDark.copy(alpha = 0.55f),
+                                        shape = RoundedCornerShape(percent = 50)
+                                    )
+                                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                OutlinedBalooText(
+                                    text = "$safeCurrent",
+                                    fontSize = (cardWidth.value * 0.062f).coerceIn(17f, 22f).sp,
+                                    fillColor = JunglePalette.TitleCream,
+                                    outlineColor = JunglePalette.LeafDark,
+                                    outlineWidthDp = 1.6.dp
+                                )
+                            }
+                        }
+
+                        // Chapter / Journey progress bar (always visible)
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = progressLabel,
+                                    style = TextStyle(
+                                        fontFamily = BalooFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = statLabelSize,
+                                        lineHeight = (statLabelSize.value * 1.1f).sp,
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                        color = JunglePalette.WoodDark
+                                    )
+                                )
+                                Text(
+                                    text = progressValueText,
+                                    style = TextStyle(
+                                        fontFamily = BalooFontFamily,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = statLabelSize,
+                                        lineHeight = (statLabelSize.value * 1.1f).sp,
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                        color = JunglePalette.LeafDark
+                                    )
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height((cardWidth * 0.042f).coerceIn(11.dp, 15.dp))
+                                    .clip(RoundedCornerShape(percent = 50))
+                                    .background(JunglePalette.WoodDark.copy(alpha = 0.28f))
+                                    .border(
+                                        width = 1.2.dp,
+                                        color = JunglePalette.OutlineDark.copy(alpha = 0.55f),
+                                        shape = RoundedCornerShape(percent = 50)
+                                    )
+                            ) {
+                                if (progressFraction > 0f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .fillMaxWidth(progressFraction.coerceAtLeast(0.04f))
+                                            .clip(RoundedCornerShape(percent = 50))
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    listOf(
+                                                        JunglePalette.LeafHighlight,
+                                                        JunglePalette.LeafMid,
+                                                        JunglePalette.LeafDark
+                                                    )
+                                                )
+                                            )
+                                    )
+                                }
+                            }
+                        }
+
+                        if (showCloudSignIn) {
+                            val retryDesc = stringResource(id = R.string.txt_cloud_signin_retry_desc)
+                            JungleGlossyPillButton(
+                                style = JungleButtonStyle.ORANGE,
+                                onClick = onCloudSignIn,
+                                height = cardWidth * 0.145f,
+                                modifier = Modifier
+                                    .fillMaxWidth(0.86f)
+                                    .semantics { contentDescription = retryDesc }
+                            ) {
+                                OutlinedBalooText(
+                                    text = stringResource(id = R.string.txt_cloud_signin_retry),
+                                    fontSize = progressTextSize,
+                                    fillColor = JungleButtonStyle.ORANGE.textColor,
+                                    outlineColor = JungleButtonStyle.ORANGE.textOutline,
+                                    outlineWidthDp = 2.dp
+                                )
+                            }
+                        }
+
+                        if (allowTestReset) {
+                            JungleGlossyPillButton(
+                                style = JungleButtonStyle.RED,
+                                onClick = { confirmingReset = true },
+                                height = cardWidth * 0.145f,
+                                modifier = Modifier.fillMaxWidth(0.86f)
+                            ) {
+                                OutlinedBalooText(
+                                    text = "Reset Test Progress",
+                                    fontSize = progressTextSize,
+                                    fillColor = JungleButtonStyle.RED.textColor,
+                                    outlineColor = JungleButtonStyle.RED.textOutline,
+                                    outlineWidthDp = 2.dp
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -438,7 +860,7 @@ fun LevelDialogOverlay(
                         fontSize = objectiveSize,
                         color = JunglePalette.TextDark,
                         textAlign = TextAlign.Center,
-                        maxLines = 2
+                        maxLines = 3
                     )
                     JungleGlossyPillButton(
                         style = JungleButtonStyle.GREEN,
@@ -1363,6 +1785,21 @@ private fun WheelLimitReachedPreview() {
             onPlayFree = {},
             onWatchAd = {},
             onSpinComplete = {},
+            onDismiss = {}
+        )
+    }
+}
+
+@Preview(name = "Player Profile Dialog", device = "spec:width=360dp,height=800dp,dpi=420")
+@Composable
+private fun PlayerNameDialogPreview() {
+    MonkeyPopTheme {
+        PlayerNameDialogOverlay(
+            visible = true,
+            playerName = "Sree",
+            completedLevels = 194,
+            currentLevel = 195,
+            totalLevels = UserProfileEntity.TOTAL_LEVELS,
             onDismiss = {}
         )
     }

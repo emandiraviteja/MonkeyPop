@@ -14,14 +14,14 @@ class CollectTargetCounter(game: Game) : TargetCounter(game) {
 
     override fun onStart() {
         points = level.mCollected.coerceIn(0, target)
-        super.onStart()
+        hudState.updateTarget("$points$targetText")
     }
 
     override fun onUpdate(elapsedMillis: Long) {
         val synced = level.mCollected.coerceIn(0, target)
         if (synced != points) {
             points = synced
-            drawUI()
+            hudState.updateTarget("$points$targetText")
             if (isTargetReach()) targetHaveReached = true
         }
         super.onUpdate(elapsedMillis)
@@ -36,7 +36,7 @@ class CollectTargetCounter(game: Game) : TargetCounter(game) {
         if (gameEvents as MyGameEvent == MyGameEvent.COLLECT_ITEM) {
             points = (points + 1).coerceAtMost(target)
             level.mCollected = points
-            drawUI()
+            hudState.updateTarget("$points$targetText")
             if (isTargetReach()) {
                 targetHaveReached = true
             }

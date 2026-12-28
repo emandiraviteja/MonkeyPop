@@ -3,6 +3,8 @@ package com.ravlal.monkeypop.ui.screens
 import com.ravlal.monkeypop.game.bubble.BubbleSystem
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -48,8 +50,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -299,6 +304,24 @@ fun GameScreen(
                     BoxWithConstraints(modifier = boardModifier) {
                         val switchSize = dimens.button.switchBubble
                         val topOffset = maxHeight * 0.80f - switchSize / 2f
+                        val penaltyProgress = remember { Animatable(1f) }
+                        var showPenalty by remember { mutableStateOf(false) }
+                        LaunchedEffect(state.movePenaltyEventId) {
+                            if (state.movePenaltyEventId > 0 && state.movePenaltyAmount > 0) {
+                                showPenalty = true
+                                penaltyProgress.snapTo(0f)
+                                penaltyProgress.animateTo(
+                                    targetValue = 1f,
+                                    animationSpec = tween(durationMillis = 950, easing = FastOutSlowInEasing)
+                                )
+                                showPenalty = false
+                            }
+                        }
+                        val movePulse = if (showPenalty && penaltyProgress.value < 0.35f) {
+                            1f + 0.28f * kotlin.math.sin((penaltyProgress.value / 0.35f) * Math.PI).toFloat()
+                        } else {
+                            1f
+                        }
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
@@ -317,9 +340,52 @@ fun GameScreen(
                                 fontFamily = BalooFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = dimens.text.switchMove,
-                                color = White,
-                                textAlign = TextAlign.Center
+                                color = if (showPenalty && penaltyProgress.value < 0.45f) Color(0xFFFF5252) else White,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.graphicsLayer {
+                                    scaleX = movePulse
+                                    scaleY = movePulse
+                                }
                             )
+                        }
+                        if (showPenalty && state.movePenaltyAmount > 0) {
+                            val p = penaltyProgress.value
+                            val riseDp = (-14f - 56f * p).dp
+                            val alpha = when {
+                                p < 0.15f -> p / 0.15f
+                                p > 0.65f -> ((1f - p) / 0.35f).coerceIn(0f, 1f)
+                                else -> 1f
+                            }
+                            val popScale = when {
+                                p < 0.16f -> 0.65f + 0.65f * (p / 0.16f)
+                                p < 0.28f -> 1.30f - 0.30f * ((p - 0.16f) / 0.12f)
+                                else -> 1.0f
+                            }
+                            val shakeX = if (p < 0.25f) kotlin.math.sin(p * 60f) * 8f * (1f - p / 0.25f) else 0f
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = topOffset.coerceAtLeast(0.dp))
+                                    .offset(y = riseDp)
+                                    .graphicsLayer {
+                                        this.alpha = alpha
+                                        scaleX = popScale
+                                        scaleY = popScale
+                                        translationX = shakeX
+                                    }
+                                    .background(Color(0xFFE53935), RoundedCornerShape(999.dp))
+                                    .border(2.dp, Color(0xFFFFEB3B), RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 12.dp, vertical = 3.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "-${state.movePenaltyAmount}",
+                                    fontFamily = BalooFontFamily,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = dimens.text.switchMove * 0.9f,
+                                    color = White
+                                )
+                            }
                         }
                     }
                 }
@@ -327,6 +393,7 @@ fun GameScreen(
                 // Top HUD state bar
                 if (state.showStateBar) {
                     GameStateBar(
+                        level = state.level,
                         score = state.score,
                         personalBest = state.personalBest,
                         progress = state.progress,
@@ -365,6 +432,164 @@ fun GameScreen(
                             .background(Color(0xFFFFE4A1))
                             .padding(horizontal = 9.dp, vertical = 2.dp)
                     )
+                }
+
+                // Compact live Honey Sap indicator pill + spread/clear feedback
+                if (state.showStateBar && (state.sapRemaining > 0 || state.sapClearedEventId > 0)) {
+                    var showSapCleared by remember { mutableStateOf(false) }
+                    var showSapSpread by remember { mutableStateOf(false) }
+                    val sapPulse = remember { Animatable(1f) }
+                    LaunchedEffect(state.sapClearedEventId) {
+                        if (state.sapClearedEventId > 0) {
+                            showSapCleared = true
+                            kotlinx.coroutines.delay(1800)
+                            showSapCleared = false
+                        }
+                    }
+                    LaunchedEffect(state.sapSpreadEventId) {
+                        if (state.sapSpreadEventId > 0) {
+                            showSapSpread = true
+                            sapPulse.snapTo(1.22f)
+                            sapPulse.animateTo(1f, tween(320, easing = FastOutSlowInEasing))
+                            kotlinx.coroutines.delay(800)
+                            showSapSpread = false
+                        }
+                    }
+                    when {
+                        showSapCleared -> {
+                            Text(
+                                text = "Honey Cleared!",
+                                color = Color(0xFF4E2600),
+                                fontFamily = BalooFontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = dimens.text.state * 0.72f,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .windowInsetsPadding(topCutoutInsets)
+                                    .padding(top = hudBarHeight + 6.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFFFD54F))
+                                    .border(1.5.dp, Color(0xFFD97706), CircleShape)
+                                    .padding(horizontal = 12.dp, vertical = 3.dp)
+                            )
+                        }
+                        state.sapRemaining > 0 -> {
+                            val bg = when {
+                                showSapSpread -> Color(0xFFFFB300)
+                                state.sapWarning -> Color(0xFFFFE082)
+                                else -> Color(0xEEFFF3CD)
+                            }
+                            val borderColor = if (state.sapWarning || showSapSpread) Color(0xFFC2410C) else Color(0xFFD97706)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .windowInsetsPadding(topCutoutInsets)
+                                    .padding(top = hudBarHeight + 5.dp, end = 10.dp)
+                                    .graphicsLayer {
+                                        scaleX = sapPulse.value
+                                        scaleY = sapPulse.value
+                                    }
+                                    .clip(CircleShape)
+                                    .background(bg)
+                                    .border(1.5.dp, borderColor, CircleShape)
+                                    .padding(horizontal = 9.dp, vertical = 3.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFD97706))
+                                )
+                                Text(
+                                    text = if (showSapSpread) "${state.sapRemaining} +1" else "${state.sapRemaining}",
+                                    color = Color(0xFF4E2600),
+                                    fontFamily = BalooFontFamily,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = dimens.text.state * 0.66f,
+                                    maxLines = 1
+                                )
+                                val totalDots = state.sapInterval.coerceIn(1, 3)
+                                val filledDots = (totalDots - state.sapCountdown).coerceIn(0, totalDots)
+                                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    repeat(totalDots) { idx ->
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (idx < filledDots) Color(0xFFD97706)
+                                                    else Color(0x448A5A00)
+                                                )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Compact live Ice Shell indicator pill + shattered celebration
+                if (state.showStateBar && (state.iceRemaining > 0 || state.iceClearedEventId > 0)) {
+                    var showIceCleared by remember { mutableStateOf(false) }
+                    LaunchedEffect(state.iceClearedEventId) {
+                        if (state.iceClearedEventId > 0) {
+                            showIceCleared = true
+                            kotlinx.coroutines.delay(1600)
+                            showIceCleared = false
+                        }
+                    }
+                    when {
+                        showIceCleared -> {
+                            Text(
+                                text = "Ice Shattered!",
+                                color = Color(0xFF014361),
+                                fontFamily = BalooFontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = dimens.text.state * 0.72f,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .windowInsetsPadding(topCutoutInsets)
+                                    .padding(top = hudBarHeight + 6.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFB3E5FC))
+                                    .border(1.5.dp, Color(0xFF0288D1), CircleShape)
+                                    .padding(horizontal = 12.dp, vertical = 3.dp)
+                            )
+                        }
+                        state.iceRemaining > 0 -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .windowInsetsPadding(topCutoutInsets)
+                                    .padding(top = hudBarHeight + 5.dp, end = 10.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xEEE1F5FE))
+                                    .border(1.5.dp, Color(0xFF0288D1), CircleShape)
+                                    .padding(horizontal = 9.dp, vertical = 3.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF0288D1))
+                                )
+                                Text(
+                                    text = "${state.iceRemaining}",
+                                    color = Color(0xFF014361),
+                                    fontFamily = BalooFontFamily,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = dimens.text.state * 0.66f,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                 }
 
                 // Bottom pause + boosters bar
@@ -488,6 +713,7 @@ fun GameScreen(
             visible = state.showLoss,
             boardBlocked = state.lossBoardBlocked,
             balanceLost = state.lossBalance,
+            bombBlasted = state.lossBombBlasted,
             onShow = actions::onLossDialogShown,
             onDismissed = actions::onLossDialogDismissed,
             onRetry = actions::onRestartGame
@@ -497,6 +723,7 @@ fun GameScreen(
 
 @Composable
 private fun GameStateBar(
+    level: Int = 1,
     score: Int,
     personalBest: Int = 0,
     progress: Float,
@@ -567,8 +794,8 @@ private fun GameStateBar(
                     .height(baseHudBarHeight)
                     .padding(horizontal = dimens.spacing.sm * 1.0f)
             ) {
-                val maxScoreW = maxWidth * if (showKeys) 0.44f else 0.56f
-                val maxTargetW = maxWidth * if (showKeys || isTimedLevel) 0.32f else 0.36f
+                val maxScoreW = maxWidth * if (showKeys) 0.34f else 0.38f
+                val maxTargetW = maxWidth * if (showKeys || isTimedLevel) 0.26f else 0.26f
                 val scoreWidth = (boardHeight * 3.65f).coerceAtMost(maxScoreW)
                 val targetWidth = (boardHeight * 2.15f).coerceAtMost(maxTargetW)
                 val capsuleHeight = (targetWidth / 2.15f).coerceAtMost(boardHeight)
@@ -601,21 +828,6 @@ private fun GameStateBar(
                                 color = Color(0xFF3E1B06),
                                 maxLines = 1,
                                 modifier = Modifier.padding(start = 3.dp)
-                            )
-                        }
-                    }
-                    if (personalBest > 0) {
-                        HudRecessedCapsule(
-                            modifier = Modifier.height(boardHeight * 0.78f)
-                        ) {
-                            Text(
-                                text = "PB ${compactCount(personalBest)}",
-                                fontFamily = BalooFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = hudTextSize * 0.64f,
-                                color = Color(0xFF6B3610),
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = dimens.spacing.sm * 0.8f)
                             )
                         }
                     }
@@ -653,7 +865,7 @@ private fun GameStateBar(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 if (personalBest > 0) Text(
-                                    text = "PB ${compactCount(personalBest)}",
+                                    text = "Best ${compactCount(personalBest)}",
                                     fontFamily = BalooFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = hudTextSize * 0.48f,
@@ -725,33 +937,6 @@ private fun GameStateBar(
                         }
                     }
 
-                    if (showKeys) {
-                        HudRecessedCapsule(
-                            modifier = Modifier.height(boardHeight * 0.94f)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = dimens.spacing.sm * 0.8f),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Image(
-                                    painterResource(R.drawable.key_icon),
-                                    contentDescription = "Keys remaining",
-                                    modifier = Modifier.size(boardHeight * 0.62f)
-                                )
-                                Text(
-                                    text = "$keysRemaining",
-                                    color = Color(0xFF3E1B06),
-                                    fontFamily = BalooFontFamily,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = hudTextSize * 0.94f,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                    }
-
                     // Target icon & remaining count capsule
                     HudRecessedCapsule(
                         modifier = Modifier.size(width = targetWidth, height = capsuleHeight)
@@ -783,6 +968,53 @@ private fun GameStateBar(
                     }
                 }
                 }
+                // Exact horizontal & vertical center of the top HUD row
+                if (showKeys && !isTimedLevel) {
+                    Row(
+                        modifier = Modifier.align(Alignment.Center),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        LevelHudBadge(
+                            level = level,
+                            fontSize = hudTextSize * 0.68f,
+                            modifier = Modifier.height(boardHeight * 0.78f)
+                        )
+                        HudRecessedCapsule(
+                            modifier = Modifier.height(boardHeight * 0.90f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = dimens.spacing.xs * 1.4f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Image(
+                                    painterResource(R.drawable.key_icon),
+                                    contentDescription = "Keys remaining",
+                                    modifier = Modifier.size(boardHeight * 0.56f)
+                                )
+                                Text(
+                                    text = "$keysRemaining",
+                                    color = Color(0xFF3E1B06),
+                                    fontFamily = BalooFontFamily,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = hudTextSize * 0.88f,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    LevelHudBadge(
+                        level = level,
+                        personalBest = if (isTimedLevel) personalBest else 0,
+                        fontSize = hudTextSize * 0.78f,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .height(boardHeight * 0.80f)
+                    )
+                }
             }
             if (showBalance) {
                 BalanceHud(
@@ -806,6 +1038,55 @@ private fun GameStateBar(
                     )
                 )
         )
+    }
+}
+
+@Composable
+private fun LevelHudBadge(
+    level: Int,
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    modifier: Modifier = Modifier,
+    personalBest: Int = 0
+) {
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF5D2A0C), Color(0xFF3B1805))
+                )
+            )
+            .border(1.4.dp, Color(0xFFD8A458), CircleShape)
+            .padding(horizontal = 9.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = "LV $level",
+                fontFamily = BalooFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = fontSize,
+                color = Color(0xFFFFF4D2),
+                maxLines = 1,
+                softWrap = false,
+                lineHeight = fontSize
+            )
+            if (personalBest > 0) {
+                Text(
+                    text = "Best ${compactCount(personalBest)}",
+                    fontFamily = BalooFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = fontSize * 0.62f,
+                    color = Color(0xFFFFD47D),
+                    maxLines = 1,
+                    softWrap = false,
+                    lineHeight = fontSize * 0.68f
+                )
+            }
+        }
     }
 }
 

@@ -71,6 +71,7 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
     fun setBubbleColor(bubbleColor: BubbleColor) {
         mBubbleColor = bubbleColor
         setSpriteBitmap(bubbleColor.drawableId)
+        mCircleBg.setBubbleColor(bubbleColor)
     }
 
     fun triggerMonkeyCheer(durationMs: Long = MonkeyShooter.CHEER_DURATION_MS) {

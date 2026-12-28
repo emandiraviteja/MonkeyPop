@@ -14,7 +14,9 @@ enum class LevelType {
     SHIFTING_HEX, BLACKOUT_SHOTS, MAGNET_ZONES,
     GRAVITY_FLIP, COLOR_CHAIN, PORTAL_PAIR, MOVING_GATE, BUBBLE_SHIELD,
     ECHO_SHOT, DECOY_BUBBLES, RISING_TIDE, COLOR_RELAY, PULSE_WAVE,
-    DECOY_GATE_TIMED, COLLECT_GATE_TIMED;
+    DECOY_GATE_TIMED, COLLECT_GATE_TIMED,
+    TICKING_BOMB, CHAMELEON, BOMB_CHAMELEON,
+    SPREADING_SAP, ICE_SHELL;
 
     val balanceLimit: Int get() = when (this) {
         TRIPLE_BALANCE, DOUBLE_BALANCE -> 8
@@ -29,7 +31,7 @@ enum class LevelType {
 
     val isBalance: Boolean get() = balanceLimit > 0
 
-    val isCollect: Boolean get() = this == COLLECT_ITEM || this == COLLECT_GATE_TIMED
+    val isCollect: Boolean get() = this == COLLECT_ITEM || this == COLLECT_GATE_TIMED || this == SPREADING_SAP
 
     val targetDrawableId: Int
         get() = when (this) {
@@ -37,10 +39,11 @@ enum class LevelType {
             KEY_COLLECTION -> R.drawable.key_icon
             POP_BUBBLE -> R.drawable.target_pop
             COLLECT_ITEM -> R.drawable.tutorial_collect_items
-            COLLECT_GATE_TIMED -> R.drawable.banana
+            COLLECT_GATE_TIMED, SPREADING_SAP -> R.drawable.banana
             DROP_RESCUE, LOCKED, OBSTACLE, MIXED, TIMED, SHIFTING_HEX, BLACKOUT_SHOTS, MAGNET_ZONES,
             GRAVITY_FLIP, COLOR_CHAIN, PORTAL_PAIR, MOVING_GATE, BUBBLE_SHIELD, ECHO_SHOT,
-            DECOY_BUBBLES, RISING_TIDE, COLOR_RELAY, PULSE_WAVE, DECOY_GATE_TIMED -> R.drawable.target_pop
+            DECOY_BUBBLES, RISING_TIDE, COLOR_RELAY, PULSE_WAVE, DECOY_GATE_TIMED,
+            TICKING_BOMB, CHAMELEON, BOMB_CHAMELEON, ICE_SHELL -> R.drawable.target_pop
         }
 
     val animalDrawableId: Int
@@ -48,10 +51,11 @@ enum class LevelType {
             TRIPLE_BALANCE, DOUBLE_BALANCE, MOVING_BALANCE, MOVING_LAUNCHER, BALANCE_SCALES, BALANCE_SCALES_TIGHT, DOUBLE_SHOOTER -> R.drawable.monkey_target_pop
             KEY_COLLECTION -> R.drawable.monkey_target_pop
             POP_BUBBLE -> R.drawable.monkey_target_pop
-            COLLECT_ITEM, COLLECT_GATE_TIMED -> R.drawable.tutorial_collect_items
+            COLLECT_ITEM, COLLECT_GATE_TIMED, SPREADING_SAP -> R.drawable.tutorial_collect_items
             DROP_RESCUE, LOCKED, OBSTACLE, MIXED, TIMED, SHIFTING_HEX, BLACKOUT_SHOTS, MAGNET_ZONES,
             GRAVITY_FLIP, COLOR_CHAIN, PORTAL_PAIR, MOVING_GATE, BUBBLE_SHIELD, ECHO_SHOT,
-            DECOY_BUBBLES, RISING_TIDE, COLOR_RELAY, PULSE_WAVE, DECOY_GATE_TIMED -> R.drawable.monkey_target_pop
+            DECOY_BUBBLES, RISING_TIDE, COLOR_RELAY, PULSE_WAVE, DECOY_GATE_TIMED,
+            TICKING_BOMB, CHAMELEON, BOMB_CHAMELEON, ICE_SHELL -> R.drawable.monkey_target_pop
         }
 
     val targetStringId: Int
@@ -85,5 +89,10 @@ enum class LevelType {
             PULSE_WAVE -> R.string.txt_level_type_pulse_wave
             DECOY_GATE_TIMED -> R.string.txt_level_type_decoy_gate_timed
             COLLECT_GATE_TIMED -> R.string.txt_level_type_collect_gate_timed
+            TICKING_BOMB -> R.string.txt_level_type_ticking_bomb
+            CHAMELEON -> R.string.txt_level_type_chameleon
+            BOMB_CHAMELEON -> R.string.txt_level_type_bomb_chameleon
+            SPREADING_SAP -> R.string.txt_level_type_spreading_sap
+            ICE_SHELL -> R.string.txt_level_type_ice_shell
         }
 }

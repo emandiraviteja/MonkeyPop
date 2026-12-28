@@ -26,7 +26,7 @@ class LevelProgressionTest {
             assertTrue("Level $level queue", queue.isNotEmpty() && queue.all { it in colors && it in board })
             val target = if (type == "key_collection") {
                 board.count { it != '0' }
-            } else if (type in setOf("collect", "collect_gate_timed")) {
+            } else if (type in setOf("collect", "collect_gate_timed", "spreading_sap")) {
                 board.count { it == 'x' } + 5 * board.count { it == 'X' }
             } else board.count { it in colors }
             assertEquals("Level $level target", target, field("target").toInt())

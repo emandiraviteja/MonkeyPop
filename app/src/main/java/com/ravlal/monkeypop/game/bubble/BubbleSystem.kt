@@ -54,6 +54,12 @@ class BubbleSystem(private val mGame: Game) {
     private var gravityOffset = 0f
     private var gateOpenIndex = -1
     private var relayOffset = 0
+    private var sapConfig: SapConfig? = null
+    private var sapNonPopStreak = 0
+    private var sapLastShotPopped = false
+    private var sapEverCleared = false
+    private var sapRng = kotlin.random.Random(125L)
+    private var iceEverCleared = false
     @Volatile var isCleared = false
         private set
     // Keep one diameter between the lowest settled row and the loaded shot.
@@ -162,15 +168,29 @@ class BubbleSystem(private val mGame: Game) {
         keysRemaining = state.keysRemaining
         keyGateOpened = state.keyGateOpened
         launcherMotion.restoreStop(state.launcherStop)
+        if (levelType == LevelType.SPREADING_SAP) {
+            val level = mGame.level as? MyLevel
+            sapConfig = level?.let { SapRules.configForLevel(it.mLevel) }
+            sapNonPopStreak = 0
+            sapLastShotPopped = false
+            sapEverCleared = countSapBubbles() == 0
+            syncSapHud()
+        }
+        if (levelType == LevelType.ICE_SHELL) {
+            iceEverCleared = countIceShells() == 0
+            syncIceHud(allowToast = false)
+        }
         mLastShotColorCacheCalculated = false
-        val remainingCount = mBubbleList.asSequence().flatten()
-            .count { it.mBubbleColor != BubbleColor.BLANK && it.mBubbleColor != BubbleColor.DUMMY }
+        val remainingCount = remainingBubbleCount()
         onBoardBubbleCountChanged?.invoke(remainingCount)
         if (levelType?.isBalance == true && levelType.hasDoubleShooter) {
             val (left, right) = currentBalance()
             onBalanceResolved?.invoke(left, right)
         }
     }
+
+    fun remainingBubbleCount(): Int = mBubbleList.asSequence().flatten()
+        .count { it.mBubbleColor != BubbleColor.BLANK && it.mBubbleColor != BubbleColor.DUMMY }
 
     private fun cellX(row: Int, column: Int): Float {
         val left = (mGame.screenWidth - (TOTAL_COLUMN + 0.5f) * gridWidth) / 2f
@@ -205,6 +225,202 @@ class BubbleSystem(private val mGame: Game) {
                 if (mBubbleList[i][j].mBubbleColor != BubbleColor.BLANK) {
                     mBubbleList[i][j].addToGame()
                 }
+            }
+        }
+        bombFailed = false
+        assignSpecialMechanics()
+    }
+
+    private fun assignSpecialMechanics() {
+        val level = mGame.level as? MyLevel ?: return
+        if (levelType == LevelType.SPREADING_SAP) {
+            assignSpreadingSap(level)
+            return
+        }
+        if (levelType == LevelType.ICE_SHELL) {
+            assignIceShells(level)
+            return
+        }
+        val hasBombs = levelType == LevelType.TICKING_BOMB || levelType == LevelType.BOMB_CHAMELEON
+        val hasChameleons = levelType == LevelType.CHAMELEON || levelType == LevelType.BOMB_CHAMELEON
+        if (!hasBombs && !hasChameleons) return
+
+        val num = level.mLevel
+        val rng = java.util.Random(num * 31L + 7L)
+        val minRow = 2
+        val maxRow = (mTotalRow - 2).coerceAtLeast(minRow)
+        val candidates = ArrayList<Bubble>()
+        for (r in minRow..maxRow) {
+            for (c in 0 until TOTAL_COLUMN) {
+                val b = mBubbleList[r][c]
+                if (isPlayerBubbleColor(b.mBubbleColor)) candidates.add(b)
+            }
+        }
+        if (candidates.isEmpty()) return
+        java.util.Collections.shuffle(candidates, rng)
+        val used = HashSet<Bubble>()
+
+        if (hasBombs) {
+            val bombCount = when {
+                num == 500 -> 4
+                num in 476..499 -> 3
+                num in 463..475 -> 3
+                num in 451..462 -> 2
+                num in 413..425 -> 3
+                num in 401..412 -> 2
+                levelType == LevelType.BOMB_CHAMELEON && num >= 385 -> 4
+                levelType == LevelType.BOMB_CHAMELEON -> 3
+                num in 320..330 -> 4
+                num in 310..319 -> 3
+                else -> 2
+            }
+            val startTimer = when {
+                num in 416..425 -> 6
+                num in 401..415 -> 7
+                num in 451..500 -> 6
+                levelType == LevelType.BOMB_CHAMELEON && (num == 390 || num == 400) -> 6
+                levelType == LevelType.BOMB_CHAMELEON && num >= 381 -> 5
+                levelType == LevelType.BOMB_CHAMELEON -> 6
+                num == 330 -> 6
+                num in 320..329 -> 5
+                num in 310..319 -> 6
+                else -> 7
+            }
+            // Prefer protected interior bubbles (shielded from below & away from side edges)
+            // so bombs require strategy instead of easy edge shots.
+            val maxPreferredRow = ((mTotalRow - 1) * 2 / 3).coerceAtLeast(minRow)
+            val bombCandidates = candidates.sortedByDescending { b ->
+                val shieldedBelow =
+                    (b.mEdges[4]?.let { it.mBubbleColor != BubbleColor.BLANK } == true) &&
+                        (b.mEdges[5]?.let { it.mBubbleColor != BubbleColor.BLANK } == true)
+                val filledNeighbors = b.mEdges.count { it != null && it.mBubbleColor != BubbleColor.BLANK }
+                val interiorCol = b.mCol in 2..8
+                val upperMid = b.mRow in minRow..maxPreferredRow
+                (if (shieldedBelow) 100 else 0) +
+                    filledNeighbors * 10 +
+                    (if (interiorCol) 20 else 0) +
+                    (if (upperMid) 15 else 0)
+            }
+            val usedBombColors = HashSet<BubbleColor>()
+            var placed = 0
+            for (requireUniqueColor in booleanArrayOf(true, false)) {
+                for (minDist in intArrayOf(3, 2)) {
+                    for (b in bombCandidates) {
+                        if (placed >= bombCount) break
+                        if (b in used) continue
+                        if (requireUniqueColor && b.mBubbleColor in usedBombColors) continue
+                        val tooClose = used.any {
+                            kotlin.math.abs(it.mRow - b.mRow) + kotlin.math.abs(it.mCol - b.mCol) < minDist
+                        }
+                        if (tooClose) continue
+                        val rowBonus = if (num == 330) {
+                            when {
+                                b.mRow <= 3 -> 4
+                                b.mRow <= 5 -> 2
+                                else -> 0
+                            }
+                        } else {
+                            0
+                        }
+                        b.setBombTimer(startTimer + (placed % 2) + rowBonus)
+                        used.add(b)
+                        usedBombColors.add(b.mBubbleColor)
+                        placed++
+                    }
+                }
+            }
+        }
+
+        if (hasChameleons) {
+            val chamCount = when {
+                num == 500 -> 6
+                num in 476..499 -> 5
+                num in 451..475 -> if (num >= 463) 5 else 4
+                num in 426..450 -> if (num >= 440) 5 else 4
+                levelType == LevelType.BOMB_CHAMELEON && num >= 381 -> 6
+                levelType == LevelType.BOMB_CHAMELEON -> 4
+                num == 360 -> 6
+                num >= 346 -> 5
+                else -> 4
+            }
+            var placed = 0
+            for (b in candidates) {
+                if (placed >= chamCount) break
+                if (b in used) continue
+                b.setChameleon(true)
+                used.add(b)
+                placed++
+            }
+        }
+    }
+
+    private fun assignSpreadingSap(level: MyLevel) {
+        val config = SapRules.configForLevel(level.mLevel)
+        sapConfig = config
+        sapNonPopStreak = 0
+        sapLastShotPopped = false
+        sapEverCleared = false
+        sapRng = kotlin.random.Random(level.mLevel * 97L + 13L)
+
+        val candidates = ArrayList<Bubble>()
+        for (row in mBubbleList) {
+            for (b in row) {
+                if (isPlayerBubbleColor(b.mBubbleColor)) candidates.add(b)
+            }
+        }
+        val seeds = SapRules.selectSeeds(
+            candidates = candidates,
+            config = config,
+            seed = level.mLevel * 53L + 17L,
+            rowOf = { it.mRow },
+            colOf = { it.mCol },
+            colorOf = { it.mBubbleColor },
+            neighbors = { it.mEdges.filterNotNull() },
+            nearObjective = { cell ->
+                cell.mEdges.any {
+                    it?.mBubbleColor == BubbleColor.ITEM || it?.mBubbleColor == BubbleColor.LARGE_ITEM
+                }
+            }
+        )
+        for (seed in seeds) {
+            seed.applySap(animate = false)
+        }
+        syncSapHud()
+    }
+
+    private fun assignIceShells(level: MyLevel) {
+        iceEverCleared = false
+        val candidates = ArrayList<Bubble>()
+        for (row in mBubbleList) {
+            for (b in row) {
+                if (isPlayerBubbleColor(b.mBubbleColor)) candidates.add(b)
+            }
+        }
+        val selected = IceShellRules.selectShells(
+            candidates = candidates,
+            levelNumber = level.mLevel,
+            rowOf = { it.mRow },
+            colOf = { it.mCol }
+        )
+        for (cell in selected) {
+            cell.applyIceShell()
+        }
+        syncIceHud(allowToast = false)
+    }
+
+    private fun countIceShells(): Int = mBubbleList.sumOf { row ->
+        row.count { it.hasIceShell && it.mBubbleColor != BubbleColor.BLANK }
+    }
+
+    private fun syncIceHud(allowToast: Boolean = true) {
+        if (levelType != LevelType.ICE_SHELL) return
+        val remaining = countIceShells()
+        val clearedNow = allowToast && remaining == 0 && !iceEverCleared
+        if (clearedNow) iceEverCleared = true
+        (mGame as? MyGame)?.hudState?.let { hud ->
+            hud.postOnMain {
+                hud.iceRemaining = remaining
+                if (clearedNow) hud.iceClearedEventId++
             }
         }
     }
@@ -413,7 +629,21 @@ class BubbleSystem(private val mGame: Game) {
         val y = playerBubble.mY + playerBubble.mHeight / 2f
         val shotColor = (playerBubble as? BasicBubble)?.mBubbleColor
             ?.takeIf(::isPlayerBubbleColor)
-        val newBubble = special ?: nearestSlot(bubble, x, y) ?: mBubbleList.asSequence()
+        val newBubble = special ?: nearestSlot(bubble, x, y)
+            ?: shotColor?.let { color ->
+                BubbleResolution.matchingClusterAttachTarget(
+                    hit = bubble,
+                    shotColor = color,
+                    neighbors = { it.mEdges.filterNotNull() },
+                    colorOf = { it.mBubbleColor },
+                    x = x,
+                    y = y,
+                    isAvailable = ::canAttach,
+                    isVisible = ::isVisibleCell,
+                    center = { it.mX + gridWidth / 2f to it.mY + gridWidth / 2f }
+                )
+            }
+            ?: mBubbleList.asSequence()
             .flatten()
             .filter { it.mBubbleColor != BubbleColor.BLANK && it.mBubbleColor != BubbleColor.DUMMY }
             .filter {
@@ -427,19 +657,6 @@ class BubbleSystem(private val mGame: Game) {
                 val dx = it.mX + it.mWidth / 2f - x
                 val dy = it.mY + it.mHeight / 2f - y
                 dx * dx + dy * dy
-            }
-            ?: shotColor?.let { color ->
-                BubbleResolution.matchingClusterAttachTarget(
-                    hit = bubble,
-                    shotColor = color,
-                    neighbors = { it.mEdges.filterNotNull() },
-                    colorOf = { it.mBubbleColor },
-                    x = x,
-                    y = y,
-                    isAvailable = ::canAttach,
-                    isVisible = ::isVisibleCell,
-                    center = { it.mX + gridWidth / 2f to it.mY + gridWidth / 2f }
-                )
             }
             ?: BubbleResolution.nearestAttachableFallback(
                 allCells = mBubbleList.asSequence().flatten().asIterable(),
@@ -473,6 +690,40 @@ class BubbleSystem(private val mGame: Game) {
         bubble: Bubble,
         onAttached: () -> Unit
     ): Boolean {
+        val shotColor = basicBubble.mBubbleColor.takeIf(::isPlayerBubbleColor)
+        val x = basicBubble.mX + basicBubble.mWidth / 2f
+        val y = basicBubble.mY + basicBubble.mHeight / 2f
+        if (shotColor != null &&
+            !(bubble is LargeObstacleBubble) &&
+            nearestSlot(bubble, x, y) == null &&
+            BubbleResolution.matchingClusterAttachTarget(
+                hit = bubble,
+                shotColor = shotColor,
+                neighbors = { it.mEdges.filterNotNull() },
+                colorOf = { if (it.hasSap) BubbleColor.BLANK else it.mBubbleColor },
+                x = x,
+                y = y,
+                isAvailable = ::canAttach,
+                isVisible = ::isVisibleCell,
+                center = { it.mX + gridWidth / 2f to it.mY + gridWidth / 2f }
+            ) == null &&
+            BubbleResolution.canPopSealedMatch(
+                hit = bubble,
+                shotColor = shotColor,
+                neighbors = { it.mEdges.filterNotNull() },
+                colorOf = { if (it.hasSap) BubbleColor.BLANK else it.mBubbleColor },
+                isMatchColor = ::isPlayerBubbleColor
+            )
+        ) {
+            onAttached()
+            reduceRow()
+            popBubble(bubble, playerShot = true, minGroupSize = 2)
+            popFloater()
+            shiftBubble()
+            revealDecoysNear(bubble)
+            applyLevelMechanicShot()
+            return true
+        }
         val newBubble = getCollidedBubble(basicBubble, bubble) ?: return false
         onAttached()
         attachBubble(basicBubble, newBubble)
@@ -495,7 +746,8 @@ class BubbleSystem(private val mGame: Game) {
             isAvailable = ::canAttach,
             isVisible = ::isVisibleCell,
             hasOccupiedNeighbor = ::hasOccupiedNeighbor,
-            center = { it.mX + gridWidth / 2f to it.mY + gridWidth / 2f }
+            center = { it.mX + gridWidth / 2f to it.mY + gridWidth / 2f },
+            maxPrimaryDistance = CEILING_PRIMARY_MAX_DISTANCE_CELLS * gridWidth
         ) ?: run {
             addRow()
             BubbleResolution.nearestAttachableFallback(
@@ -508,6 +760,34 @@ class BubbleSystem(private val mGame: Game) {
                 center = { it.mX + gridWidth / 2f to it.mY + gridWidth / 2f }
             )
         } ?: return false
+        val shotColor = basicBubble.mBubbleColor.takeIf(::isPlayerBubbleColor)
+        if (safeRoot <= 0 && shotColor != null) {
+            val topCorners = listOfNotNull(
+                mBubbleList.firstOrNull()?.firstOrNull(),
+                mBubbleList.firstOrNull()?.lastOrNull()
+            ).distinct()
+            val cornerMatch = BubbleResolution.ceilingCornerSealedMatch(
+                cornerCandidates = topCorners,
+                shotColor = shotColor,
+                x = bubbleCenterX,
+                y = bubbleCenterY,
+                maxDistance = CEILING_PRIMARY_MAX_DISTANCE_CELLS * gridWidth,
+                neighbors = { it.mEdges.filterNotNull() },
+                colorOf = { if (it.hasSap) BubbleColor.BLANK else it.mBubbleColor },
+                isMatchColor = ::isPlayerBubbleColor,
+                center = { it.mX + gridWidth / 2f to it.mY + gridWidth / 2f }
+            )
+            if (cornerMatch != null) {
+                onAttached()
+                reduceRow()
+                popBubble(cornerMatch, playerShot = true, minGroupSize = 2)
+                popFloater()
+                shiftBubble()
+                revealDecoysNear(cornerMatch)
+                applyLevelMechanicShot()
+                return true
+            }
+        }
         onAttached()
         if (target.mRow == mTotalRow - 1) addRow()
         attachBubble(basicBubble, target)
@@ -546,8 +826,152 @@ class BubbleSystem(private val mGame: Game) {
             LevelType.ECHO_SHOT -> if (mechanicShots % 3 == 0) echoPop()
             LevelType.COLOR_RELAY -> if (mechanicShots % 2 == 0) relayColors()
             LevelType.PULSE_WAVE -> if (mechanicShots % 4 == 0) pulseRow()
+            LevelType.TICKING_BOMB -> tickBombs()
+            LevelType.CHAMELEON -> shiftChameleons()
+            LevelType.BOMB_CHAMELEON -> {
+                tickBombs()
+                shiftChameleons()
+            }
+            LevelType.SPREADING_SAP -> stepSpreadingSap()
             else -> Unit
         }
+    }
+
+    private fun countSapBubbles(): Int = mBubbleList.sumOf { row ->
+        row.count { it.hasSap && it.mBubbleColor != BubbleColor.BLANK }
+    }
+
+    private fun syncSapHud() {
+        if (levelType != LevelType.SPREADING_SAP) return
+        val config = sapConfig ?: return
+        var sapCount = 0
+        var normalCount = 0
+        for (row in mBubbleList) {
+            for (cell in row) {
+                if (isPlayerBubbleColor(cell.mBubbleColor)) {
+                    normalCount++
+                    if (cell.hasSap) sapCount++
+                }
+            }
+        }
+        val warning = SapRules.isWarning(sapCount, normalCount, sapNonPopStreak, config)
+        for (row in mBubbleList) {
+            for (cell in row) {
+                cell.setSapWarning(warning && cell.hasSap)
+            }
+        }
+        val wasClearedNow = sapCount == 0 && !sapEverCleared && mechanicShots > 0
+        if (wasClearedNow) sapEverCleared = true
+        (mGame as? MyGame)?.hudState?.let { hud ->
+            hud.postOnMain {
+                hud.sapRemaining = sapCount
+                hud.sapInterval = config.spreadInterval
+                hud.sapCountdown = (config.spreadInterval - sapNonPopStreak).coerceIn(0, config.spreadInterval)
+                hud.sapWarning = warning
+                if (wasClearedNow) hud.sapClearedEventId++
+            }
+        }
+    }
+
+    private fun stepSpreadingSap() {
+        val config = sapConfig ?: return
+        if (sapLastShotPopped) {
+            sapNonPopStreak = 0
+            sapLastShotPopped = false
+            syncSapHud()
+            return
+        }
+        val sapCells = ArrayList<Bubble>()
+        val normalCells = ArrayList<Bubble>()
+        for (row in mBubbleList) {
+            for (cell in row) {
+                if (isPlayerBubbleColor(cell.mBubbleColor)) {
+                    normalCells.add(cell)
+                    if (cell.hasSap) sapCells.add(cell)
+                }
+            }
+        }
+        if (sapCells.isEmpty()) {
+            syncSapHud()
+            return
+        }
+        sapNonPopStreak++
+        if (sapNonPopStreak >= config.spreadInterval) {
+            sapNonPopStreak = 0
+            val pair = SapRules.pickSpreadTarget(
+                sapCells = sapCells,
+                normalCells = normalCells,
+                config = config,
+                rng = sapRng,
+                isEligibleTarget = { !it.hasSap && isPlayerBubbleColor(it.mBubbleColor) },
+                colorOf = { it.mBubbleColor },
+                neighbors = { it.mEdges.filterNotNull() },
+                rowOf = { it.mRow },
+                nearObjective = { cell ->
+                    cell.mEdges.any {
+                        it?.mBubbleColor == BubbleColor.ITEM || it?.mBubbleColor == BubbleColor.LARGE_ITEM
+                    }
+                }
+            )
+            if (pair != null) {
+                val (source, target) = pair
+                target.applySap(
+                    fromX = source.mX + source.mWidth * 0.5f,
+                    fromY = source.mY + source.mHeight * 0.5f,
+                    animate = true
+                )
+                mLastShotColorCacheCalculated = false
+                (mGame as? MyGame)?.hudState?.let { hud ->
+                    hud.postOnMain { hud.sapSpreadEventId++ }
+                }
+            }
+        }
+        syncSapHud()
+    }
+
+    @Volatile var bombFailed: Boolean = false
+        private set
+
+    private fun tickBombs() {
+        var exploded = 0
+        for (row in mBubbleList) {
+            for (bubble in row) {
+                if (bubble.tickBomb()) exploded++
+            }
+        }
+        if (exploded > 0) {
+            val level = mGame.level as? MyLevel ?: return
+            if (level.mLevelType == LevelType.TICKING_BOMB && level.mLevel in 301..330) {
+                bombFailed = true
+            } else {
+                val penalty = exploded * BOMB_MOVE_PENALTY
+                level.mMove = (level.mMove - penalty).coerceAtLeast(0)
+                (mGame as? MyGame)?.hudState?.let { hud ->
+                    hud.updateMoves(level.mMove)
+                    hud.notifyMovePenalty(penalty)
+                }
+            }
+        }
+    }
+
+    private fun shiftChameleons() {
+        val palette = getAvailablePlayerColors().ifEmpty {
+            listOf(
+                BubbleColor.RED, BubbleColor.BLUE, BubbleColor.YELLOW,
+                BubbleColor.GREEN, BubbleColor.PURPLE, BubbleColor.PINK
+            )
+        }
+        if (palette.size < 2) return
+        var shifted = false
+        for (row in mBubbleList) {
+            for (bubble in row) {
+                if (bubble.isChameleon && bubble.mBubbleColor != BubbleColor.BLANK) {
+                    bubble.shiftChameleon(palette)
+                    shifted = true
+                }
+            }
+        }
+        if (shifted) mLastShotColorCacheCalculated = false
     }
 
     private fun moveGate() {
@@ -630,7 +1054,7 @@ class BubbleSystem(private val mGame: Game) {
         for (row in mBubbleList) {
             for (root in row) {
                 val color = root.mBubbleColor
-                if (!isPlayerBubbleColor(color) || !visited.add(root)) continue
+                if (!isPlayerBubbleColor(color) || root.hasSap || !visited.add(root)) continue
 
                 val queue = ArrayDeque<Bubble>()
                 queue.add(root)
@@ -639,7 +1063,7 @@ class BubbleSystem(private val mGame: Game) {
                     val current = queue.removeFirst()
                     groupSize++
                     for (neighbor in current.mEdges) {
-                        if (neighbor != null && neighbor.mBubbleColor == color && visited.add(neighbor)) {
+                        if (neighbor != null && !neighbor.hasSap && neighbor.mBubbleColor == color && visited.add(neighbor)) {
                             queue.addLast(neighbor)
                         }
                     }
@@ -656,17 +1080,23 @@ class BubbleSystem(private val mGame: Game) {
         return mLastShotColorCache
     }
 
-    /** Colors still present on the board, for playable extra shots. */
-    fun getAvailablePlayerColors(): List<BubbleColor> = mBubbleList.asSequence()
-        .flatten()
-        .map { it.mBubbleColor }
-        .filter {
-            it == BubbleColor.BLUE || it == BubbleColor.RED ||
-                it == BubbleColor.YELLOW || it == BubbleColor.GREEN ||
-                it == BubbleColor.PURPLE || it == BubbleColor.PINK
-        }
-        .distinct()
-        .toList()
+    /** Colors still present on the board (preferring un-sapped bubbles), for playable extra shots. */
+    fun getAvailablePlayerColors(): List<BubbleColor> {
+        val unsapped = mBubbleList.asSequence()
+            .flatten()
+            .filter { !it.hasSap }
+            .map { it.mBubbleColor }
+            .filter(::isPlayerBubbleColor)
+            .distinct()
+            .toList()
+        if (unsapped.isNotEmpty()) return unsapped
+        return mBubbleList.asSequence()
+            .flatten()
+            .map { it.mBubbleColor }
+            .filter(::isPlayerBubbleColor)
+            .distinct()
+            .toList()
+    }
 
     /** One linear board scan plus connected groups; never called from a frame update. */
     fun strategySnapshot(): BoardSnapshot {
@@ -680,7 +1110,7 @@ class BubbleSystem(private val mGame: Game) {
         for (row in mBubbleList) for (cell in row) {
             if (cell.mBubbleColor != BubbleColor.BLANK && cell.mBubbleColor != BubbleColor.DUMMY) occupied++
             val color = cell.mBubbleColor.ordinal
-            if (color !in 0..5) continue
+            if (color !in 0..5 || cell.hasSap) continue
             counts[color]++
             if (cell.mEdges.any { it != null && it.mRow >= cell.mRow && it.mBubbleColor == BubbleColor.BLANK }) exposed[color]++
             if (cell.mEdges.any { it?.mBubbleColor == BubbleColor.ITEM || it?.mBubbleColor == BubbleColor.LARGE_ITEM || it is KeyPieceBubble }) objectives[color]++
@@ -691,7 +1121,7 @@ class BubbleSystem(private val mGame: Game) {
                 val current = pending.removeFirst()
                 size++
                 for (neighbor in current.mEdges) {
-                    if (neighbor != null && neighbor.mBubbleColor == cell.mBubbleColor && seen.add(neighbor)) pending.addLast(neighbor)
+                    if (neighbor != null && !neighbor.hasSap && neighbor.mBubbleColor == cell.mBubbleColor && seen.add(neighbor)) pending.addLast(neighbor)
                 }
             }
             groups[color] = maxOf(groups[color], size)
@@ -705,30 +1135,34 @@ class BubbleSystem(private val mGame: Game) {
         else -> false
     }
 
-    private fun popBubble(bubble: Bubble, playerShot: Boolean = false) {
+    private fun popBubble(bubble: Bubble, playerShot: Boolean = false, minGroupSize: Int = 3) {
         mRemovedList.clear()
         if (levelType == LevelType.COLOR_CHAIN) {
             BubbleResolution.colorChainGroups(
                 root = bubble,
                 neighbors = { it.mEdges.filterNotNull() },
-                colorOf = { it.mBubbleColor },
-                isMatchColor = ::isPlayerBubbleColor
+                colorOf = { if (it.hasSap) BubbleColor.BLANK else it.mBubbleColor },
+                isMatchColor = ::isPlayerBubbleColor,
+                minimumGroupSize = minGroupSize
             ).forEach { group ->
                 group.forEach { (cell, depth) ->
                     cell.mDepth = depth
                     mRemovedList.add(cell)
                 }
             }
-        } else {
+        } else if (!bubble.hasSap) {
             bfs(bubble, bubble.mBubbleColor)
         }
 
         val size = mRemovedList.size
-        if (playerShot && size == 2 && isPlayerBubbleColor(bubble.mBubbleColor)) {
+        if (playerShot && size == 2 && size < minGroupSize && isPlayerBubbleColor(bubble.mBubbleColor)) {
             onNearMiss?.invoke(bubble.mBubbleColor)
         }
-        if (size >= 3) {
+        if (size >= minGroupSize) {
             rotateAfterPop = true
+            if (playerShot && levelType == LevelType.SPREADING_SAP) {
+                sapLastShotPopped = true
+            }
             var sumX = 0f
             var sumY = 0f
             for (b in mRemovedList) {
@@ -737,19 +1171,42 @@ class BubbleSystem(private val mGame: Game) {
             }
             (mGame as? MyGame)?.comboJuice?.onClusterPopped(size, sumX / size, sumY / size)
         }
-        val adjacentKeys = if (size >= 3) mRemovedList.asSequence()
+        val adjacentKeys = if (size >= minGroupSize) mRemovedList.asSequence()
             .flatMap { it.mEdges.asSequence().filterNotNull() }
             .filterIsInstance<KeyPieceBubble>().filter { it.isActiveKey }.distinct().toList()
         else emptyList()
+        val adjacentSap = if (size >= minGroupSize && levelType == LevelType.SPREADING_SAP) {
+            mRemovedList.asSequence()
+                .flatMap { it.mEdges.asSequence().filterNotNull() }
+                .filter { it.hasSap && it !in mRemovedList }
+                .distinct()
+                .toList()
+        } else emptyList()
+        val adjacentIce = if (size >= minGroupSize && levelType == LevelType.ICE_SHELL) {
+            mRemovedList.asSequence()
+                .flatMap { it.mEdges.asSequence().filterNotNull() }
+                .filter { it.hasIceShell && it !in mRemovedList }
+                .distinct()
+                .toList()
+        } else emptyList()
         for (b in mRemovedList) {
-            if (size >= 3) {
-                b.popBubble()
+            if (size >= minGroupSize) {
+                if (b.hasIceShell && levelType == LevelType.ICE_SHELL) {
+                    // Direct match cracks the shell instead of removing the bubble immediately.
+                    b.crackIceShell(animate = true)
+                    b.mDepth = -1
+                } else {
+                    b.popBubble()
+                }
             } else {
                 b.mDepth = -1
             }
         }
         mRemovedList.clear()
         adjacentKeys.forEach { it.popBubble() }
+        adjacentSap.forEach { it.clearSap(animate = true) }
+        adjacentIce.forEach { it.crackIceShell(animate = true) }
+        if (levelType == LevelType.ICE_SHELL && size >= minGroupSize) syncIceHud(allowToast = true)
 
         bubble.checkLockedBubble()
         bubble.checkObstacleBubble()
@@ -764,7 +1221,7 @@ class BubbleSystem(private val mGame: Game) {
             val currentBubble = queue.poll() ?: continue
             mRemovedList.add(currentBubble)
             for (b in currentBubble.mEdges) {
-                if (b != null && b.mDepth == -1 && b.mBubbleColor == color) {
+                if (b != null && b.mDepth == -1 && !b.hasSap && b.mBubbleColor == color) {
                     b.mDepth = currentBubble.mDepth + 1
                     queue.offer(b)
                 }
@@ -832,6 +1289,8 @@ class BubbleSystem(private val mGame: Game) {
             return
         }
         mLastShotColorCacheCalculated = false
+        if (levelType == LevelType.SPREADING_SAP) syncSapHud()
+        if (levelType == LevelType.ICE_SHELL) syncIceHud(allowToast = true)
         // Reconcile the HUD with the actual board after every shot/booster.
         val remainingBubbles = mBubbleList.sumOf { row ->
             row.count { bubble -> bubble.mBubbleColor != BubbleColor.BLANK }
@@ -961,5 +1420,7 @@ class BubbleSystem(private val mGame: Game) {
         const val DESIGN_WIDTH = 4333f
         const val GRID_WIDTH = 300
         const val GRID_HEIGHT = 258
+        private const val CEILING_PRIMARY_MAX_DISTANCE_CELLS = 2.25f
+        private const val BOMB_MOVE_PENALTY = 3
     }
 }

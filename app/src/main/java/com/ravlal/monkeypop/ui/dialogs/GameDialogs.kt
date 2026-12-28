@@ -992,7 +992,8 @@ fun LossDialogOverlay(
     onDismissed: () -> Unit,
     onRetry: () -> Unit = onDismissed,
     boardBlocked: Boolean = false,
-    balanceLost: Boolean = false
+    balanceLost: Boolean = false,
+    bombBlasted: Boolean = false
 ) {
     LaunchedEffect(visible) {
         if (visible) {
@@ -1024,7 +1025,12 @@ fun LossDialogOverlay(
                 modifier = Modifier.popInEntrance(delayIndex = 0)
             ) {
                 Text(
-                    text = if (balanceLost) "The sides exceeded the balance limit.\nTry again?" else if (boardBlocked) "The bubbles reached the shooter!\nTry again?" else "No more moves!\nKeep playing?",
+                    text = when {
+                        bombBlasted -> "A bomb exploded!\nTry again?"
+                        balanceLost -> "The sides exceeded the balance limit.\nTry again?"
+                        boardBlocked -> "The bubbles reached the shooter!\nTry again?"
+                        else -> "No more moves!\nKeep playing?"
+                    },
                     fontFamily = BalooFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = bodySize,

@@ -11,8 +11,10 @@ class PopTargetCounter(game: Game) : TargetCounter(game) {
     override fun isTargetReach(): Boolean = targetHaveReached
 
     override fun onStart() {
-        points = target
-        hudState.updateTarget(target.toString())
+        val myGame = mGame as? com.ravlal.monkeypop.game.MyGame
+        val restoredCount = myGame?.gameController?.remainingBubbleCount()
+        points = restoredCount?.coerceAtLeast(0) ?: target
+        hudState.updateTarget(points.toString())
     }
 
     override fun onDrawUI() {
@@ -24,6 +26,7 @@ class PopTargetCounter(game: Game) : TargetCounter(game) {
         // BubbleSystem publishes one authoritative count after all drops resolve.
         if (gameEvents == MyGameEvent.BOARD_CLEARED) {
             points = 0
+            hudState.updateTarget("0")
             targetHaveReached = true
         }
     }

@@ -207,4 +207,184 @@ class ShotAttachmentFallbackTest {
 
         assertEquals(grid.getValue(0 to 2), target)
     }
+
+    @Test
+    fun ceilingAttachTarget_rejectsOppositeEdgeSlotWhenTopLeftCornerIsPacked() {
+        // Mirrors Level 119 row 0 = "yrrbrrbrry0" (only col 10 open at far right)
+        // when a shot sails past (0,0) orange into the top-left ceiling corner.
+        val gw = 74.775f
+        val gh = 64.306f
+        val left = 110.04f
+        val r = gw / 2f
+        val row0 = (0 until 11).map { c ->
+            Cell(0, c, left + c * gw + r, r, blank = (c == 10), hasOccupiedNeighbor = true)
+        }
+        val row1 = (0 until 11).map { c ->
+            Cell(1, c, left + (c + 0.5f) * gw + r, gh + r, blank = (c == 10), hasOccupiedNeighbor = true)
+        }
+        val localLeftOpen = Cell(2, 0, left + r, 2f * gh + r, blank = true, hasOccupiedNeighbor = true)
+
+        val target = BubbleResolution.ceilingAttachTarget(
+            primaryCandidates = row0,
+            allCells = row0 + row1 + localLeftOpen,
+            x = 59.3f,
+            y = r,
+            isAvailable = { it.blank },
+            isVisible = { it.y > -gh * 0.5f },
+            hasOccupiedNeighbor = { it.hasOccupiedNeighbor },
+            center = { it.x to it.y },
+            maxPrimaryDistance = 2.25f * gw
+        )
+        assertEquals(localLeftOpen, target)
+    }
+
+    @Test
+    fun ceilingAttachTarget_keepsNearbyTopRightCornerSlot() {
+        val gw = 74.775f
+        val gh = 64.306f
+        val left = 110.04f
+        val r = gw / 2f
+        val row0 = (0 until 11).map { c ->
+            Cell(0, c, left + c * gw + r, r, blank = (c == 10), hasOccupiedNeighbor = true)
+        }
+        val localLeftOpen = Cell(2, 0, left + r, 2f * gh + r, blank = true, hasOccupiedNeighbor = true)
+
+        val target = BubbleResolution.ceilingAttachTarget(
+            primaryCandidates = row0,
+            allCells = row0 + localLeftOpen,
+            x = 1029.6f,
+            y = r,
+            isAvailable = { it.blank },
+            isVisible = { it.y > -gh * 0.5f },
+            hasOccupiedNeighbor = { it.hasOccupiedNeighbor },
+            center = { it.x to it.y },
+            maxPrimaryDistance = 2.25f * gw
+        )
+        assertEquals(row0[10], target)
+    }
+
+    @Test
+    fun canPopSealedMatch_trueForSealedLevel126TopLeftOrangeCluster() {
+        // Exact LV 126 top-left corner: (0,0)-(0,1)-(0,2) = Y, walled off by (0,3)=P, (1,0)=G, (1,1)=G, (1,2)=P.
+        data class ColoredCell(val row: Int, val col: Int, val color: String)
+        val grid = mapOf(
+            (0 to 0) to ColoredCell(0, 0, "Y"),
+            (0 to 1) to ColoredCell(0, 1, "Y"),
+            (0 to 2) to ColoredCell(0, 2, "Y"),
+            (0 to 3) to ColoredCell(0, 3, "P"),
+            (1 to 0) to ColoredCell(1, 0, "G"),
+            (1 to 1) to ColoredCell(1, 1, "G"),
+            (1 to 2) to ColoredCell(1, 2, "P"),
+            (2 to 0) to ColoredCell(2, 0, "BLANK"),
+            (2 to 1) to ColoredCell(2, 1, "R")
+        )
+        fun neighbors(c: ColoredCell): List<ColoredCell> {
+            val offsets = if (c.row % 2 == 0) {
+                listOf(-1 to -1, -1 to 0, 0 to -1, 0 to 1, 1 to -1, 1 to 0)
+            } else {
+                listOf(-1 to 0, -1 to 1, 0 to -1, 0 to 1, 1 to 0, 1 to 1)
+            }
+            return offsets.mapNotNull { (dr, dc) -> grid[(c.row + dr) to (c.col + dc)] }
+        }
+        val hit = grid.getValue(0 to 0)
+        assertNull(
+            BubbleResolution.matchingClusterAttachTarget(
+                hit = hit,
+                shotColor = "Y",
+                neighbors = ::neighbors,
+                colorOf = { it.color },
+                x = 73.1f,
+                y = 45.5f,
+                isAvailable = { it.color == "BLANK" },
+                isVisible = { true },
+                center = { it.col * 75f to it.row * 64f }
+            )
+        )
+        assertTrue(
+            BubbleResolution.canPopSealedMatch(
+                hit = hit,
+                shotColor = "Y",
+                neighbors = ::neighbors,
+                colorOf = { it.color },
+                isMatchColor = { it != "BLANK" }
+            )
+        )
+    }
+
+    @Test
+    fun ceilingCornerSealedMatch_matchesRightAndLeftTopCornersWithinMargin() {
+        val gw = 74.775f
+        val gh = 64.306f
+        val left = 110.04f
+        val r = gw / 2f
+        data class ColoredCell(val row: Int, val col: Int, val color: String)
+        val grid = mapOf(
+            // Left corner: (0,0)-(0,1)-(0,2) = Y
+            (0 to 0) to ColoredCell(0, 0, "Y"),
+            (0 to 1) to ColoredCell(0, 1, "Y"),
+            (0 to 2) to ColoredCell(0, 2, "Y"),
+            // Right corner: (0,9)-(0,10) = Y, (1,9) = G, (1,10) = G (blocked)
+            (0 to 9) to ColoredCell(0, 9, "Y"),
+            (0 to 10) to ColoredCell(0, 10, "Y"),
+            (1 to 9) to ColoredCell(1, 9, "G"),
+            (1 to 10) to ColoredCell(1, 10, "G"),
+            (2 to 10) to ColoredCell(2, 10, "BLANK")
+        )
+        fun neighbors(c: ColoredCell): List<ColoredCell> {
+            val offsets = if (c.row % 2 == 0) {
+                listOf(-1 to -1, -1 to 0, 0 to -1, 0 to 1, 1 to -1, 1 to 0)
+            } else {
+                listOf(-1 to 0, -1 to 1, 0 to -1, 0 to 1, 1 to 0, 1 to 1)
+            }
+            return offsets.mapNotNull { (dr, dc) -> grid[(c.row + dr) to (c.col + dc)] }
+        }
+        fun center(c: ColoredCell): Pair<Float, Float> =
+            (left + (c.col + (c.row % 2) * 0.5f) * gw + r) to (c.row * gh + r)
+
+        val corners = listOf(grid.getValue(0 to 0), grid.getValue(0 to 10))
+        // Right margin ceiling miss at (1029.6, 37.4) matches (0, 10)
+        assertEquals(
+            grid.getValue(0 to 10),
+            BubbleResolution.ceilingCornerSealedMatch(
+                cornerCandidates = corners,
+                shotColor = "Y",
+                x = 1029.6f,
+                y = r,
+                maxDistance = 2.25f * gw,
+                neighbors = ::neighbors,
+                colorOf = { it.color },
+                isMatchColor = { it != "BLANK" },
+                center = ::center
+            )
+        )
+        // Left margin ceiling miss at (59.3, 37.4) matches (0, 0)
+        assertEquals(
+            grid.getValue(0 to 0),
+            BubbleResolution.ceilingCornerSealedMatch(
+                cornerCandidates = corners,
+                shotColor = "Y",
+                x = 59.3f,
+                y = r,
+                maxDistance = 2.25f * gw,
+                neighbors = ::neighbors,
+                colorOf = { it.color },
+                isMatchColor = { it != "BLANK" },
+                center = ::center
+            )
+        )
+        // Wrong color shot does not pop the corner cluster
+        assertNull(
+            BubbleResolution.ceilingCornerSealedMatch(
+                cornerCandidates = corners,
+                shotColor = "R",
+                x = 1029.6f,
+                y = r,
+                maxDistance = 2.25f * gw,
+                neighbors = ::neighbors,
+                colorOf = { it.color },
+                isMatchColor = { it != "BLANK" },
+                center = ::center
+            )
+        )
+    }
 }

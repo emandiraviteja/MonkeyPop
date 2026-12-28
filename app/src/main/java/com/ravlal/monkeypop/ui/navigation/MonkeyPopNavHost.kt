@@ -42,6 +42,7 @@ import com.ravlal.monkeypop.game.MyGame
 import com.ravlal.monkeypop.shop.Item
 import com.ravlal.monkeypop.shop.PrizeManager
 import com.ravlal.monkeypop.shop.ProductManager
+import com.ravlal.monkeypop.game.level.LevelType
 import com.ravlal.monkeypop.game.level.MyLevel
 import com.ravlal.monkeypop.services.sound.MySoundEvent
 import com.ravlal.monkeypop.services.sound.MySoundManager
@@ -111,6 +112,8 @@ fun MonkeyPopNavHost(mainActivity: MainActivity) {
     }
     var pendingTransition by remember { mutableStateOf<(() -> Unit)?>(null) }
     var openProfile by remember { mutableStateOf(false) }
+    var openDailyLogin by remember { mutableStateOf(false) }
+    var openWheel by remember { mutableStateOf(false) }
 
     LaunchedEffect(mainActivity, navController) {
         mainActivity.launcherAction.collect { action ->
@@ -118,6 +121,8 @@ fun MonkeyPopNavHost(mainActivity: MainActivity) {
             if (action == MainActivity.LauncherAction.PLAY_LEVEL &&
                 navController.currentBackStackEntry?.destination?.route == Routes.GAME) return@collect
             openProfile = action == MainActivity.LauncherAction.PROFILE
+            openDailyLogin = action == MainActivity.LauncherAction.DAILY_LOGIN
+            openWheel = action == MainActivity.LauncherAction.DAILY_WHEEL
             navController.navigate(Routes.MAP) {
                 popUpTo(Routes.MENU) { inclusive = false }
                 launchSingleTop = true
@@ -167,6 +172,10 @@ fun MonkeyPopNavHost(mainActivity: MainActivity) {
                     mainActivity = mainActivity,
                     openProfile = openProfile,
                     onProfileOpened = { openProfile = false },
+                    openDailyLogin = openDailyLogin,
+                    onDailyLoginOpened = { openDailyLogin = false },
+                    openWheel = openWheel,
+                    onWheelOpened = { openWheel = false },
                     onStartGame = { level ->
                         navigateWithCurtain {
                             mainActivity.soundManager.unloadMusic()
@@ -347,6 +356,10 @@ private fun MapRoute(
     mainActivity: MainActivity,
     openProfile: Boolean,
     onProfileOpened: () -> Unit,
+    openDailyLogin: Boolean,
+    onDailyLoginOpened: () -> Unit,
+    openWheel: Boolean,
+    onWheelOpened: () -> Unit,
     onStartGame: (Int) -> Unit,
     onNavigateBackToMenu: () -> Unit,
     onResetComplete: () -> Unit
@@ -387,6 +400,25 @@ private fun MapRoute(
         if (openProfile) {
             state.showPlayerName = true
             onProfileOpened()
+        }
+    }
+
+    LaunchedEffect(openDailyLogin) {
+        if (openDailyLogin) {
+            state.dailyLoginStatus = repo.getDailyLoginStatus()
+            state.showDailyLogin = true
+            onDailyLoginOpened()
+        }
+    }
+
+    LaunchedEffect(openWheel) {
+        if (openWheel) {
+            val status = repo.getWheelStatus()
+            state.wheelStatus = status
+            state.wheelReady = status.freeSpinAvailable
+            state.wheelOpenLevelAfterPrize = false
+            state.showWheel = true
+            onWheelOpened()
         }
     }
 
@@ -746,10 +778,15 @@ private fun MapRoute(
                 try {
                     val myLevel = mainActivity.levelManager.getLevel(level) as? MyLevel ?: return@withContext null
                     val levelType = myLevel.mLevelType ?: return@withContext null
+                    val targetText = if (levelType == LevelType.TICKING_BOMB && myLevel.mLevel >= 401) {
+                        R.string.txt_level_type_ticking_bomb_penalty
+                    } else {
+                        levelType.targetStringId
+                    }
                     LevelDialogData(
                         level = myLevel.mLevel,
                         stars = repo.getLevelStar(level).coerceAtLeast(0),
-                        targetTextRes = levelType.targetStringId,
+                        targetTextRes = targetText,
                         monkeyRes = levelType.animalDrawableId
                     )
                 } catch (error: RuntimeException) {
@@ -977,6 +1014,13 @@ private fun MapRoute(
             }
 
             override fun hasEnoughLives(): Boolean = livesTimer.isEnoughLives
+            override fun onSavePlayerName(name: String): Boolean {
+                val saved = repo.savePlayerName(name)
+                if (saved) {
+                    AnalyticsTracker.log(Event.PROFILE_UPDATED)
+                }
+                return saved
+            }
             override fun onRetryCloudSignIn() = mainActivity.retryPlayGamesSignIn()
             override fun onStartGame(level: Int) {
                 AnalyticsTracker.log(Event.LEVEL_SELECTED, mapOf(Parameter.LEVEL to level))
@@ -997,13 +1041,14 @@ private fun GameRoute(
 ) {
     var ready by remember(level) { mutableStateOf(false) }
     var preloadedCheckpoint by remember(level) { mutableStateOf<GameAttemptCheckpoint?>(null) }
+    var preloadedLevel by remember(level) { mutableStateOf<MyLevel?>(null) }
     LaunchedEffect(level) {
         try {
-            val loaded = withContext(Dispatchers.IO) {
-                mainActivity.levelManager.getLevel(level)
+            val (loadedLevel, loadedCheckpoint) = withContext(Dispatchers.IO) {
+                val lv = mainActivity.levelManager.getLevel(level) as MyLevel
                 val repo = mainActivity.userProfileRepository
                 val saved = runCatching { repo.getActiveGameCheckpoint() }.getOrNull()
-                if (saved != null && saved.level == level) {
+                val cp = if (saved != null && saved.level == level) {
                     val decoded = runCatching {
                         GameAttemptCheckpointCodec.decode(saved.payload, level)
                     }.getOrNull()
@@ -1019,8 +1064,10 @@ private fun GameRoute(
                     }
                     null
                 }
+                lv to cp
             }
-            preloadedCheckpoint = loaded
+            preloadedLevel = loadedLevel
+            preloadedCheckpoint = loadedCheckpoint
             ready = true
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
@@ -1044,6 +1091,7 @@ private fun GameRoute(
         GameRouteContent(
             mainActivity = mainActivity,
             level = level,
+            preloadedLevel = preloadedLevel,
             preloadedCheckpoint = if (sessionKey == 0) preloadedCheckpoint else null,
             onExitToMap = onExitToMap,
             onRestart = { sessionKey += 1 }
@@ -1055,6 +1103,7 @@ private fun GameRoute(
 private fun GameRouteContent(
     mainActivity: MainActivity,
     level: Int,
+    preloadedLevel: MyLevel?,
     preloadedCheckpoint: GameAttemptCheckpoint?,
     onExitToMap: () -> Unit,
     onRestart: () -> Unit
@@ -1063,9 +1112,20 @@ private fun GameRouteContent(
         GameHudState(initialLevel = level).also { hud ->
             hud.hapticsEnabled = mainActivity.userProfileRepository.isHapticsEnabled
             if (preloadedCheckpoint != null) {
+                hud.moves = preloadedCheckpoint.moves
+                hud.score = preloadedCheckpoint.score
                 hud.updateMoves(preloadedCheckpoint.moves)
                 hud.updateScore(preloadedCheckpoint.score)
-                hud.keysRemaining = preloadedCheckpoint.board.keysRemaining
+                val levelType = preloadedLevel?.mLevelType
+                hud.keysRemaining = if (levelType == com.ravlal.monkeypop.game.level.LevelType.KEY_COLLECTION) {
+                    preloadedCheckpoint.board.keysRemaining
+                } else {
+                    -1
+                }
+                if (preloadedLevel != null && levelType?.isCollect == true) {
+                    hud.targetDrawableRes = R.drawable.banana
+                    hud.targetText = "${preloadedCheckpoint.collected.coerceIn(0, preloadedLevel.mTarget)}/${preloadedLevel.mTarget}"
+                }
                 hud.showBoosterBar = true
                 hud.showMoves = true
             }

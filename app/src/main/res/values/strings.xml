@@ -43,21 +43,28 @@
     <string name="txt_tutorial_obstacle_bubble">Smash the wood by\nhitting it with a bubble !</string>
 
     <!-- Text of Ad code -->
-    <string name="txt_level_type_shifting_hex">Shifting Hex: pop to rotate a bubble ring!</string>
+    <string name="txt_level_type_shifting_hex">Shifting Hex: pops spin a ring!</string>
     <string name="txt_level_type_blackout">Blackout: next color revealed in launcher!</string>
     <string name="txt_level_type_magnet">Magnet Zone: shots curve right. Follow the guide!</string>
-    <string name="txt_level_type_gravity_flip">Gravity Flip: the board shifts up and down as you shoot!</string>
-    <string name="txt_level_type_color_chain">Color Chain: popping a group can trigger nearby matches!</string>
+    <string name="txt_level_type_gravity_flip">Gravity Flip: board shifts every 3 shots!</string>
+    <string name="txt_level_type_color_chain">Color Chain: pops chain nearby matches!</string>
     <string name="txt_level_type_portal_pair">Portal Pair: shots pass through the portal and reappear across the board!</string>
     <string name="txt_level_type_moving_gate">Moving Gate: the opening moves after every shot!</string>
     <string name="txt_level_type_bubble_shield">Bubble Shield: pop nearby bubbles to unlock the shielded ones!</string>
-    <string name="txt_level_type_echo_shot">Echo Shot: every third shot triggers another match!</string>
+    <string name="txt_level_type_echo_shot">Echo Shot: bonus pop every 3rd shot!</string>
     <string name="txt_level_type_decoy_bubbles">Decoy Bubbles: hit a bubble to reveal nearby colors!</string>
     <string name="txt_level_type_decoy_gate_timed">Decoys, moving gate &amp; timer</string>
     <string name="txt_level_type_collect_gate_timed">Collect bananas through moving gates before time runs out</string>
-    <string name="txt_level_type_rising_tide">Rising Tide: the board sinks closer after every two shots!</string>
+    <string name="txt_level_type_rising_tide">Rising Tide: board drops every 2 shots!</string>
     <string name="txt_level_type_color_relay">Color Relay: bubble colors rotate as you play!</string>
     <string name="txt_level_type_pulse_wave">Pulse Wave: every fourth shot clears a row!</string>
+    <string name="txt_level_type_ticking_bomb">Ticking Bomb: clear before 0 or Game Over!</string>
+    <string name="txt_level_type_ticking_bomb_penalty">Ticking Bomb: clear before 0 or -3 moves!</string>
+    <string name="txt_level_type_chameleon">Chameleon: bubbles shift color each shot!</string>
+    <string name="txt_level_type_bomb_chameleon">Bomb &amp; Chameleon: clear bombs as colors shift!</string>
+    <string name="txt_level_type_spreading_sap">Honey Sap: pop beside it to clear!</string>
+    <string name="txt_sap_description">Pop beside honey before it spreads!</string>
+    <string name="txt_level_type_ice_shell">Ice Shell: hit once to crack, then pop!</string>
     <string name="shortcut_play">Play level</string>
     <string name="shortcut_profile">Profile</string>
     <string name="txt_level_type_key_collection">Collect keys and clear bubbles</string>

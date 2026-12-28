@@ -184,7 +184,7 @@ class MyLevelManager(private val context: Context) : LevelManager() {
         private const val BOARD_COLUMNS = 11
         private const val BOARD_SYMBOLS = "0rybgpkxXoOBRYGPK+zZ"
         private const val NORMAL_BUBBLE_SYMBOLS = "rybgpk"
-        private const val SPECIAL_LEVEL_SYMBOLS = "0rybgpkRYBGPKoOx"
+        private const val SPECIAL_LEVEL_SYMBOLS = "0rybgpkRYBGPKoOx+"
         private val SUPPORTED_AIM_PERCENTS = setOf(10, 20, 40, 60, 100)
     }
 }

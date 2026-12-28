@@ -18,6 +18,7 @@ This README describes the checked-in implementation. Historical plans and previo
 - [Project structure](#project-structure)
 - [Build and configuration](#build-and-configuration)
 - [Verification and release checklist](#verification-and-release-checklist)
+- [New Levels Catalog](#new-levels-catalog)
 - [Complete level catalog](#complete-level-catalog)
 
 ## Current status
@@ -167,25 +168,77 @@ Tutorial identifiers supported by the level model cover shooting, bouncing, swit
 
 ### Current ten-level overview
 
-Ranges are measured from the current XML, not historical design estimates. For collection levels, target units differ from the number of occupied board cells.
+> **Modification status:** ✅ Modified & verified up to **Level 600** (`L1–L600` complete; `L601–L2230` still untouched/pending).
 
-| Levels | Mode | Targets | Starting shots | Rows | Normal colors used |
+Ranges are measured directly from [data.xml](app/src/main/assets/data.xml) for levels **1–600** (`600` levels total, `1,415` board bananas).
+
+- **Board bananas:** collect items (`x`/`X`) placed on the board that players drop/collect to win.
+- **First-win gift:** `UserProfileEntity.LEVEL_WIN_REWARD = 2` bananas per level on first clear (`0` on replay; optional rewarded ad doubles to `4`).
+
+| Levels | Mode(s) | Targets | Starting shots / Time | Board bananas | First-win gift |
 |---|---|---:|---:|---:|---:|
-| 1–10 | Pop | 32–50 | 12–15 | 5–7 | 3 |
-| 11–20 | Pop | 52–70 | 15–18 | 8–10 | 4 |
-| 21–30 | Pop | 72–90 | 17–19 | 10–13 | 4–5 |
-| 31–40 | Pop | 92–110 | 19–22 | 13–16 | 5–6 |
-| 41–50 | Pop | 112–130 | 21–26 | 16–18 | 4–6 |
-| 51–60 | Pop | 132–150 | 26–30 | 19–21 | 4–6 |
-| 61–70 | Pop | 152–170 | 30–33 | 21–24 | 6 |
-| 71–80 | Pop | 172–190 | 33–34 | 24–27 | 6 |
-| 81–90 | Pop | 192–210 | 33–35 | 27–29 | 6 |
-| 91–100 | Pop | 212–230 | 35–40 | 30–32 | 6 |
-| 101–110 | Collect | 7–8 | 11–15 | 9–10 | 3–4 |
-| 111–120 | Collect | 8–10 | 10–16 | 9–12 | 3–4 |
-| 121–130 | Collect | 9–12 | 9–17 | 11–12 | 4 |
-| 131–140 | Collect | 10–15 | 8–17 | 12–14 | 3–4 |
-| 141–150 | Collect | 14–16 | 12–22 | 13–15 | 4 |
+| 1–10 | `pop` (10) | 32–50 | 12–15 | — | 2 / lvl (20) |
+| 11–20 | `ice_shell` (5), `pop` (3), `color_chain` (2) | 52–70 | 15–21 | — | 2 / lvl (20) |
+| 21–30 | `ice_shell` (4), `color_chain` (3), `shifting_hex` (2), `pop` (1) | 72–90 | 16–21 | — | 2 / lvl (20) |
+| 31–40 | `ice_shell` (3), `shifting_hex` (2), `color_chain` (2), `rising_tide` (2), `echo_shot` (1) | 92–110 | 19–22 | — | 2 / lvl (20) |
+| 41–50 | `ice_shell` (4), `shifting_hex` (2), `echo_shot` (2), `color_chain` (2) | 112–130 | 22–27 | — | 2 / lvl (20) |
+| 51–60 | `ice_shell` (4), `gravity_flip` (2), `shifting_hex` (2), `echo_shot` (1), `color_chain` (1) | 132–150 | 25–30 | — | 2 / lvl (20) |
+| 61–70 | `ice_shell` (3), `color_chain` (2), `echo_shot` (2), `gravity_flip` (1), `shifting_hex` (1), `rising_tide` (1) | 152–170 | 29–34 | — | 2 / lvl (20) |
+| 71–80 | `ice_shell` (4), `gravity_flip` (2), `shifting_hex` (2), `echo_shot` (1), `rising_tide` (1) | 172–190 | 32–35 | — | 2 / lvl (20) |
+| 81–90 | `ice_shell` (3), `echo_shot` (2), `gravity_flip` (2), `shifting_hex` (2), `rising_tide` (1) | 192–210 | 32–37 | — | 2 / lvl (20) |
+| 91–100 | `ice_shell` (4), `rising_tide` (2), `echo_shot` (2), `gravity_flip` (1), `shifting_hex` (1) | 212–230 | 36–41 | — | 2 / lvl (20) |
+| 101–110 | `collect` (10) | 5–6 | 16 | 5–6 | 2 / lvl (20) |
+| 111–120 | `collect` (10) | 7–8 | 15–16 | 7–8 | 2 / lvl (20) |
+| 121–130 | `spreading_sap` (6), `collect` (4) | 9–10 | 15–18 | 9–10 | 2 / lvl (20) |
+| 131–140 | `spreading_sap` (10) | 11–12 | 19–20 | 11–12 | 2 / lvl (20) |
+| 141–150 | `spreading_sap` (10) | 13–14 | 21–22 | 13–14 | 2 / lvl (20) |
+| 151–160 | `pop` (5), `collect` (5) | 7–73 | 16–18 | 0–8 | 2 / lvl (20) |
+| 161–170 | `pop` (5), `collect` (5) | 8–79 | 15–17 | 0–9 | 2 / lvl (20) |
+| 171–180 | `pop` (5), `collect` (5) | 9–81 | 14–26 | 0–11 | 2 / lvl (20) |
+| 181–190 | `pop` (5), `collect` (5) | 11–83 | 16–20 | 0–12 | 2 / lvl (20) |
+| 191–200 | `pop` (5), `collect` (5) | 12–77 | 16–26 | 0–13 | 2 / lvl (20) |
+| 201–210 | `pop` (5), `collect` (4), `timed` (1) | 10–91 | 19–24 · 60s | 0–12 | 2 / lvl (20) |
+| 211–220 | `collect` (4), `pop` (4), `timed` (2) | 12–97 | 18–24 · 60s | 0–14 | 2 / lvl (20) |
+| 221–230 | `collect` (4), `pop` (4), `timed` (2) | 15–96 | 17–24 · 55–60s | 0–17 | 2 / lvl (20) |
+| 231–240 | `collect` (4), `pop` (4), `timed` (2) | 17–94 | 17–25 · 55s | 0–19 | 2 / lvl (20) |
+| 241–250 | `collect` (4), `pop` (4), `timed` (2) | 20–94 | 17–26 · 50–55s | 0–22 | 2 / lvl (20) |
+| 251–260 | `pop` (5), `collect` (4), `timed` (1) | 13–98 | 18–25 · 55s | 0–15 | 2 / lvl (20) |
+| 261–270 | `collect` (4), `pop` (4), `timed` (2) | 15–96 | 18–25 · 55s | 0–17 | 2 / lvl (20) |
+| 271–280 | `collect` (4), `pop` (4), `timed` (2) | 18–103 | 17–25 · 50–55s | 0–20 | 2 / lvl (20) |
+| 281–290 | `collect` (4), `pop` (4), `timed` (2) | 20–105 | 17–26 · 50s | 0–22 | 2 / lvl (20) |
+| 291–300 | `collect` (4), `pop` (4), `timed` (2) | 23–108 | 17–28 · 45–50s | 0–25 | 2 / lvl (20) |
+| 301–310 | `ticking_bomb` (10) | 58–83 | 18–22 | — | 2 / lvl (20) |
+| 311–320 | `ticking_bomb` (10) | 54–79 | 17–22 | — | 2 / lvl (20) |
+| 321–330 | `ticking_bomb` (10) | 50–82 | 17–27 | — | 2 / lvl (20) |
+| 331–340 | `chameleon` (10) | 54–81 | 19–26 | — | 2 / lvl (20) |
+| 341–350 | `chameleon` (10) | 55–81 | 19–26 | — | 2 / lvl (20) |
+| 351–360 | `chameleon` (10) | 55–81 | 19–26 | — | 2 / lvl (20) |
+| 361–370 | `bomb_chameleon` (10) | 51–79 | 19–26 | — | 2 / lvl (20) |
+| 371–380 | `bomb_chameleon` (10) | 52–79 | 19–26 | — | 2 / lvl (20) |
+| 381–390 | `bomb_chameleon` (10) | 52–79 | 19–26 | — | 2 / lvl (20) |
+| 391–400 | `bomb_chameleon` (10) | 54–79 | 19–28 | — | 2 / lvl (20) |
+| 401–410 | `ticking_bomb` (10) | 78–97 | 19–24 · 60s | — | 2 / lvl (20) |
+| 411–420 | `ticking_bomb` (10) | 78–96 | 19–24 · 60s | — | 2 / lvl (20) |
+| 421–430 | `ticking_bomb` (5), `chameleon` (5) | 78–96 | 19–24 · 60s | — | 2 / lvl (20) |
+| 431–440 | `chameleon` (10) | 77–96 | 19–24 · 60s | — | 2 / lvl (20) |
+| 441–450 | `chameleon` (10) | 77–95 | 19–25 · 60s | — | 2 / lvl (20) |
+| 451–460 | `bomb_chameleon` (10) | 78–96 | 19–25 · 60s | — | 2 / lvl (20) |
+| 461–470 | `bomb_chameleon` (10) | 78–96 | 19–25 · 60s | — | 2 / lvl (20) |
+| 471–480 | `bomb_chameleon` (10) | 76–92 | 19–26 · 60s | — | 2 / lvl (20) |
+| 481–490 | `bomb_chameleon` (10) | 74–92 | 20–26 · 60s | — | 2 / lvl (20) |
+| 491–500 | `bomb_chameleon` (10) | 74–91 | 20–28 · 60s | — | 2 / lvl (20) |
+| 501–510 | `obstacle` (10) | 66–90 | 20–22 | — (`o:6–10`, `O:0–1`) | 2 / lvl (20) |
+| 511–520 | `obstacle` (10) | 63–96 | 20–23 | — (`o:6–10`, `O:1–2`) | 2 / lvl (20) |
+| 521–530 | `obstacle` (10) | 59–85 | 21–24 | — (`o:8–12`, `O:3–4`) | 2 / lvl (20) |
+| 531–540 | `obstacle` (10) | 73–88 | 21–25 · 60s | — (`o:6–12`, `O:2–4`, `lock:0–2`) | 2 / lvl (20) |
+| 541–550 | `obstacle` (10) | 73–90 | 21–24 · 55–60s | — (`o:6–12`, `O:2–3`, `lock:2–6`) | 2 / lvl (20) |
+| 551–560 | `ice_shell` (10) | 76–94 | 22–24 · 60s | — (`o:6–10`, `O:2–3`, `lock:2–4`) | 2 / lvl (20) |
+| 561–570 | `ice_shell` (5), `ticking_bomb` (5) | 75–91 | 22–25 · 55s | — (`o:6–12`, `O:2–3`, `lock:2–4`) | 2 / lvl (20) |
+| 571–580 | `chameleon` (7), `ticking_bomb` (2), `ice_shell` (1) | 75–93 | 23–26 · 55s | — (`o:8–12`, `O:2–4`, `lock:2–6`) | 2 / lvl (20) |
+| 581–590 | `ice_shell` (4), `obstacle` (3), `bomb_chameleon` (2), `ticking_bomb` (1) | 70–87 | 23–26 · 50–55s | — (`o:8–12`, `O:3–4`, `lock:2–6`) | 2 / lvl (20) |
+| 591–600 | `bomb_chameleon` (6), `ice_shell` (2), `chameleon` (1), `ticking_bomb` (1) | 69–88 | 23–26 · 50–60s | — (`o:10–12`, `O:3–4`, `lock:4–6`) | 2 / lvl (20) |
+
+**L1–L600 mode totals (`600` levels, `1,200` first-win gift bananas, `1,415` board bananas):** `bomb_chameleon` (98), `collect` (89), `pop` (81), `ticking_bomb` (64), `chameleon` (63), `ice_shell` (56), `obstacle` (53), `spreading_sap` (26), `timed` (18), `shifting_hex` (14), `color_chain` (12), `echo_shot` (11), `gravity_flip` (8), `rising_tide` (7).
 
 ## Interface and dialogs
 
@@ -424,6 +477,32 @@ Automated checks do not establish that every level is solvable or that all devic
 - Verify fresh-profile naming/defaults, completed-level replay, wheel cooldown, and first-time tutorial rewards.
 - Test two-device cloud restore, offline progress, conflicting edits, account changes, reset, and reinstall only after confirming a successful sync.
 - Keep ads off for current testing. When re-enabled, use debug test IDs and exercise load failure, early close, earned rewards, and no duplicate callbacks.
+
+## New Levels Catalog
+
+> **Current progress:** ✅ **`L1–L600` modified & verified** (`182/182` unit tests passing). Next untouched block starts at **`L601`**.
+
+Quick at-a-glance summary of all bundled levels (`1–2230`) from [data.xml](app/src/main/assets/data.xml). Every first-time win awards **2 bananas** (replays award `0`; every 10th level shows a milestone celebration with no extra coins).
+
+| Status | Levels | Type | Moves / Time | Board Bananas | Blockers & Highlights | First-Win Gift |
+|---|---|---|---|---|---|---|
+| ✅ | `1–100` | `ice_shell` (34) / `pop` (14) / `shifting_hex` (14) / `color_chain` (12) / `echo_shot` (11) / `gravity_flip` (8) / `rising_tide` (7) | `12–41` moves | — | Opening variety curve (tutorials on `1–3, 7, 10, 12`) · Ice Shell introduced at `L16` · boss peaks tuned (`L30–L100`) | `2` bananas / level |
+| ✅ | `101–150` | `collect` (24) / `spreading_sap` (26) | `15–22` moves | `5–14` | Banana-drop chapter (`101–124`) + **Honey Spread / Sap** (`125–150`), `L150` Royal Honeycomb finale · tuned | `2` bananas / level |
+| ✅ | `151–200` | `pop` (25) / `collect` (25) | `14–26` moves | `7–13` | Alternating mode; wood + ice from `L175+`; `L180` eased (`26` moves, 3 colors); `L195` crisp 2–3 pairs; `L200` Big Banana (`X`) boss (`26` moves) · tuned | `2` bananas / level |
+| ✅ | `201–250` | `pop` (21) / `collect` (20) / `timed` (9) | `17–26` moves · `50/55/60s` | `10–22` | Wave pacing (Easy/Med/Hard/Boss); `timed` on `206, 211, 216, 221, 226, 231, 236, 241, 246`; wood (`47`) & ice (`50`); Big Banana (`X`) bosses on `210, 220, 230, 240, 250`; `92–100%` paired (`max_cluster = 3`) · tuned | `2` bananas / level |
+| ✅ | `251–300` | `pop` (21) / `collect` (20) / `timed` (9) | `17–28` moves · `45/50/55s` | `13–25` | Wave pacing (Easy/Med/Hard/Boss); `timed` on `256, 261, 266, 271, 276, 281, 286, 291, 296`; wood (`50`) & ice (`50`); Big Banana (`X`) bosses on `260, 270, 280, 290, 300` (`L300`: `28` moves); `0` row-`1` banana traps; `95–100%` paired (`max_cluster = 3`) · tuned | `2` bananas / level |
+| ✅ | `301–400` | `ticking_bomb` (30) / `chameleon` (30) / `bomb_chameleon` (40) | `17–28` moves | — | **Brand-new mechanics!** `301–330` Ticking Bomb (**instant Game Over at `0`**; interior-shielded, `2–4` bombs, timer `5–8` / `L330` top rows `10–11`), `331–360` Chameleon (shifts color every shot), `361–400` Hybrid (`L400`: `28` moves); `10` symmetric connected silhouettes; `96–100%` paired (`max_cluster = 3`); wood + ice from `L303+` · tuned | `2` bananas / level |
+| ✅ | `401–500` | `ticking_bomb` (25) / `chameleon` (25) / `bomb_chameleon` (50) · **60s timed** | `19–28` moves · `60s` | — | **Master Mix (4 arcs, max 5 colors)!** `401–425` Ice + Timer + Bomb (`-3` moves + animated popup), `426–450` Ice + Chameleon + Timer (`L450` boss), `451–475` Ice + Chameleon + Timer + Bomb, `476–500` **All 5 (+ Wood, `L500` boss)**; interior distinct-color bombs; `97–100%` paired (`max_cluster = 3`) · tuned | `2` bananas / level |
+| ✅ | `501–600` | `obstacle` (53) / `ice_shell` (22) / `ticking_bomb` (9) / `chameleon` (8) / `bomb_chameleon` (8) · `31` timed | `20–26` moves · `50–60s` | — | **Timber Fortress Chapter!** `100/100` unique symmetric silhouettes; small wood (`o`: `6–12`) + framed large wood (`+O+`: `0→4`, `0` in `501–505`, gradual ramp up); `536–550` Wood + Locked (`2–6`) + Timed; `551–565` Frosted Timber (`ice_shell` + wood + locked + timed); `566–585` Bomb/Chameleon/Ice timed blitz; `586–600` Grand Timber Finale (`L600` boss: `bomb_chameleon` + `4` `+O+` + `10` `o` + `4` locked + `60s`) · tuned | `2` bananas / level |
+| ⏳ | `601–750` | `mixed` | — | — | Mixed mechanics | `2` bananas / level |
+| ⏳ | `751–850` | `timed` | `15/30/45/60s` | — | Timed arcade block | `2` bananas / level |
+| ⏳ | `851–1000` | Rotating (7 modes) | — | — | Cycles `pop`, `collect`, `drop_rescue`, `locked`, `obstacle`, `mixed`, `timed` | `2` bananas / level |
+| ⏳ | `1001–1200` | Rotating (10 modes) | — | — | Adds `shifting_hex`, `blackout_shots`, `magnet_zones` | `2` bananas / level |
+| ⏳ | `1201–1725` | Special mechanics | — | — | `shifting_hex`, `blackout_shots`, `magnet_zones` | `2` bananas / level |
+| ⏳ | `1726–1795` | Mini-arcs | — | — | `gravity_flip` (`1726–1735`), `color_chain` (`1736–1745`), `portal_pair` (`1746–1755`), `moving_gate` (`1756–1785`), `bubble_shield` (`1786–1790`), `echo_shot` (`1791–1795`) | `2` bananas / level |
+| ⏳ | `1796–1945` | Decoy blocks | — | — | `decoy_bubbles` (`1796–1845`), `decoy_gate_timed` (`1846–1945`) | `2` bananas / level |
+| ⏳ | `1946–2000` | Alternating | — | — | `magnet_zones` / `collect_gate_timed` | `2` bananas / level |
+| ⏳ | `2001–2230` | End-game mechanics | — | — | `key_collection` (`2001–2020`), `double_shooter` (`2021–2080`), `balance_scales` (`2081–2110`), `moving_launcher` (`2111–2140`), `moving_balance` (`2141–2160`), `double_balance` (`2161–2200`), `triple_balance` (`2201–2230`) | `2` bananas / level |
 
 ## Complete level catalog
 
@@ -677,7 +756,18 @@ Targets, shots, rows, colors, and pattern labels below are read from the bundled
 - **Retention & Play Store ASO:**
   - Added `WorkManager` (`2.12.0`) + `POST_NOTIFICATIONS` + monochrome `ic_stat_monkeypop.xml` for **Daily Login / Streak**, **Daily Wheel Ready**, and **48h Comeback Nudge** with 3-layer quiet hours (`22:00–07:59` → `09:00 AM` local), max 1/day cap, first-install prompt after `ProfileNameDialog`, and Settings **Reminders** toggle (see table above).
   - Added 5 localized Play Store listings (`en-US`, `pt-BR`, `es-419`, `hi-IN`, `id-ID`), `512×512` `icon.png`, `1024×500` `feature-graphic.png`, and 6 framed `1080×1920` ad-free story screenshots under `app/src/main/play/listings/`.
-- **Verification:** Unit tests + R8-minified signed `app-release.aab` verified for `release/1.0.0.12`.
+- **Levels `1–600` & new signature mechanics:**
+  - **`L1–L100` Opening Variety Curve & Ice Shell (`ICE_SHELL`):** `34` `ice_shell` (`IceShellRules`, 2-stage crack → pop, diamond shatter shards, frosted HUD pill + `"Ice Shattered!"` toast), `14` `pop`, `14` `shifting_hex`, `12` `color_chain`, `11` `echo_shot`, `8` `gravity_flip`, `7` `rising_tide`; 100/100 unique silhouettes, boss peaks tuned.
+  - **`L125–L150` Honey Spread / Sap (`SPREADING_SAP`):** `26` symmetric levels (`SapRules`, amber glaze + drips + spread/splatter animations + HUD pill + `"Honey Cleared!"` toast); `L126` & `L148` preserved & fixed; TimSort crash in `SapRules.selectSeeds` fixed.
+  - **`L301–L500` Bomb & Chameleon Chapters:** `ticking_bomb`, `chameleon`, and `bomb_chameleon` arcs including `L401–L500` 60s timed master mix.
+  - **`L501–L600` Timber Fortress Mixed Chapter:** `100/100` unique symmetric silhouettes; smooth wood ramp from small crates (`o`: `6–12`) to strictly framed large beams (`+O+`: `0→4`, `bubble_large_wood_01`/`02`); `+` added to `MyLevelManager.SPECIAL_LEVEL_SYMBOLS`; `L536–L600` mixes wood + locked ice (`R/Y/G/B/P/K`) + `ice_shell` + `ticking_bomb` + `chameleon` + `bomb_chameleon` + timed (`31` timed levels); `L600` Grand Timber Boss.
+  - **README catalog synced:** `### Current ten-level overview` updated through `L1–L600` with exact mode, target, moves/time, board bananas, and first-win gift counts + explicit `L1–L600` completion status markers.
+- **Polish, bug fixes & app size:**
+  - Fixed top-edge / right-corner ceiling shot attachment so adjacent sealed matches pop immediately (`BubbleResolution`, `BubbleSystem`).
+  - Shortened special-level intro banners to crisp 1-liners and removed verbose start-dialog mechanic paragraphs.
+  - Renamed HUD score label `"PB"` → `"Best"` for player clarity (`GameScreen.kt`).
+  - Compressed bundled audio assets in `res/raw/` to `.m4a` and added notification deep-linking.
+- **Verification:** `182` unit tests passed (`0` skipped, `0` failed); deployed & verified on Samsung S23 (`RZCW217QQZH`); ready for internal testing on `release/1.0.0.12`.
 
 ## Parked for future releases (Google Play Games Services)
 

@@ -196,9 +196,11 @@ class GameController(
     val isFinishing: Boolean
         get() = winStarted || lossLifeCharged || exitRequested
 
+    fun remainingBubbleCount(): Int = mBubbleSystem.remainingBubbleCount()
+
     val playing: Boolean
         get() = mState == GameControllerState.WAITING && !startDialogPending &&
-            !winStarted && !exitRequested && !lossLifeCharged && !balanceFailed && !mBubbleSystem.isCleared &&
+            !winStarted && !exitRequested && !lossLifeCharged && !balanceFailed && !mBubbleSystem.bombFailed && !mBubbleSystem.isCleared &&
             !mBubbleSystem.isLauncherMoving &&
             mHudState.showMoves && mHudState.tutorialDialog == null && !mHudState.showLoss &&
             !mHudState.showAdExtraMove && !mHudState.showExtraTime && !mHudState.showError &&
@@ -250,7 +252,7 @@ class GameController(
             !winStarted && !lossLifeCharged && !mBubbleSystem.isShifting) {
             if (mBubbleSystem.animateLauncher(elapsedMillis)) blockedCheckFrames = 2
         }
-        if (balanceFailed && !winStarted && !exitRequested && !lossLifeCharged &&
+        if ((balanceFailed || mBubbleSystem.bombFailed) && !winStarted && !exitRequested && !lossLifeCharged &&
             mState == GameControllerState.WAITING && !mBasicBubble.isShotPendingOrInFlight && !mBubbleSystem.isShifting) {
             gameEvent(MyGameEvent.GAME_OVER)
         }
@@ -401,8 +403,8 @@ class GameController(
                 if (mTotalMillis >= 500L) {
                     mState = GameControllerState.WAITING
                     mTotalMillis = 0L
-                    if (balanceFailed) {
-                        showLossDialog(balanceLost = true)
+                    if (balanceFailed || mBubbleSystem.bombFailed) {
+                        showLossDialog(balanceLost = balanceFailed, bombBlasted = mBubbleSystem.bombFailed)
                         return
                     }
                     val balance = (mParent as MainActivity).userProfileRepository.getItemNum(Item.COIN)
@@ -630,7 +632,11 @@ class GameController(
         val levelType = level.mLevelType ?: return
         val data = StartDialogData(
             level = level.mLevel,
-            titleRes = levelType.targetStringId,
+            titleRes = if (levelType == LevelType.TICKING_BOMB && level.mLevel >= 401) {
+                R.string.txt_level_type_ticking_bomb_penalty
+            } else {
+                levelType.targetStringId
+            },
             targetDrawableRes = levelType.targetDrawableId,
             targetCount = if (levelType == LevelType.KEY_COLLECTION) level.mBubble.count { it == 'z' } else level.mTarget,
             monkeyDrawableRes = levelType.animalDrawableId,
@@ -725,9 +731,17 @@ class GameController(
             mHudState.showMoves = true
             mHudState.updateMoves(level.mMove)
             mHudState.updateScore(level.mScore)
+            if (level.mLevelType?.isCollect == true) {
+                mHudState.updateTarget("${level.mCollected.coerceIn(0, level.mTarget)}/${level.mTarget}")
+            } else {
+                mHudState.updateTarget(mBubbleSystem.remainingBubbleCount().toString())
+            }
             mHudState.updateTime(if (level.isTimed) ((timedRemainingMillis + 999L) / 1000L).toInt() else 0)
-            mHudState.keysRemaining = saved.board.keysRemaining
-            mHudState.challengeText = challenge?.takeUnless { challengeResolved }?.description
+            val restoredKeys = if (level.mLevelType == LevelType.KEY_COLLECTION) saved.board.keysRemaining else -1
+            mHudState.postOnMain {
+                mHudState.keysRemaining = restoredKeys
+                mHudState.challengeText = challenge?.takeUnless { challengeResolved }?.description
+            }
             if (level.isTimed && timedRunning && activePlayMillis > 0L) {
                 (mGame as MyGame).pauseForInterruption()
             }
@@ -1122,13 +1136,18 @@ class GameController(
         }
     }
 
-    private fun showLossDialog(boardBlocked: Boolean = false, balanceLost: Boolean = false) {
+    private fun showLossDialog(
+        boardBlocked: Boolean = false,
+        balanceLost: Boolean = false,
+        bombBlasted: Boolean = false
+    ) {
         if (lossLifeCharged) return
         lossLifeCharged = true
         clearCheckpoint()
         finishOfflineAttempt(won = false)
         mBasicBubble.completeLevel(false, activePlayMillis)
         val failReason = when {
+            bombBlasted -> "bomb_blasted"
             balanceLost -> "balance_lost"
             boardBlocked -> "board_blocked"
             (mGame.level as? MyLevel)?.isTimed == true && timedRemainingMillis <= 0L -> "out_of_time"
@@ -1150,6 +1169,7 @@ class GameController(
             mHudState.extraOfferBadgeText = null
             mHudState.lossBoardBlocked = boardBlocked
             mHudState.lossBalance = balanceLost
+            mHudState.lossBombBlasted = bombBlasted
             mHudState.showLoss = true
         }
     }

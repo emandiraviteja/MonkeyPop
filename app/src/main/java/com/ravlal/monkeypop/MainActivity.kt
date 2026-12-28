@@ -65,14 +65,16 @@ class MainActivity : GameActivity() {
     private val _cloudRestoreChoice = MutableStateFlow<CloudRestoreChoice?>(null)
     internal val cloudRestoreChoice = _cloudRestoreChoice.asStateFlow()
 
-    internal enum class LauncherAction { PLAY_LEVEL, PROFILE }
+    internal enum class LauncherAction { PLAY_LEVEL, PROFILE, DAILY_LOGIN, DAILY_WHEEL }
     private val _launcherAction = MutableStateFlow<LauncherAction?>(null)
     internal val launcherAction = _launcherAction.asStateFlow()
 
     private fun acceptLauncherIntent(intent: Intent?) {
         _launcherAction.value = when (intent?.action) {
-            "com.ravlal.monkeypop.PLAY_LEVEL" -> LauncherAction.PLAY_LEVEL
-            "com.ravlal.monkeypop.PROFILE" -> LauncherAction.PROFILE
+            ACTION_PLAY_LEVEL -> LauncherAction.PLAY_LEVEL
+            ACTION_PROFILE -> LauncherAction.PROFILE
+            ACTION_OPEN_DAILY_LOGIN -> LauncherAction.DAILY_LOGIN
+            ACTION_OPEN_DAILY_WHEEL -> LauncherAction.DAILY_WHEEL
             else -> null
         }
     }
@@ -600,8 +602,12 @@ class MainActivity : GameActivity() {
         audioFocusGranted = false
     }
 
-    private companion object {
-        const val CLOUD_SYNC_PREFS = "play_games_cloud_sync"
-        const val KEY_AUTO_SIGNIN_ATTEMPTED = "auto_signin_attempted"
+    companion object {
+        const val ACTION_PLAY_LEVEL = "com.ravlal.monkeypop.PLAY_LEVEL"
+        const val ACTION_PROFILE = "com.ravlal.monkeypop.PROFILE"
+        const val ACTION_OPEN_DAILY_LOGIN = "com.ravlal.monkeypop.DAILY_LOGIN"
+        const val ACTION_OPEN_DAILY_WHEEL = "com.ravlal.monkeypop.DAILY_WHEEL"
+        private const val CLOUD_SYNC_PREFS = "play_games_cloud_sync"
+        private const val KEY_AUTO_SIGNIN_ATTEMPTED = "auto_signin_attempted"
     }
 }

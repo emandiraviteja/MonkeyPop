@@ -62,6 +62,11 @@ class MyLevel(level: Int) : Level(level) {
             "obstacle" -> LevelType.OBSTACLE
             "mixed" -> LevelType.MIXED
             "timed" -> LevelType.TIMED
+            "ticking_bomb" -> LevelType.TICKING_BOMB
+            "chameleon" -> LevelType.CHAMELEON
+            "bomb_chameleon" -> LevelType.BOMB_CHAMELEON
+            "spreading_sap" -> LevelType.SPREADING_SAP
+            "ice_shell" -> LevelType.ICE_SHELL
             else -> mLevelType
         }
     }

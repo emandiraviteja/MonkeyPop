@@ -13,14 +13,24 @@ class ProgressBarCounter(game: Game) : UIGameObject(game) {
 
     private val level: MyLevel = game.level as MyLevel
     private val hudState: GameHudState = (game as MyGame).hudState
-    private val pointFactor: Float = 10000f / (level.mMove.coerceAtLeast(1) * 40f)
+    private val initialMoves: Int = (if (level.mLevelType?.hasDoubleShooter == true) level.mPlayer.length / 2 else level.mPlayer.length)
+        .coerceAtLeast(level.mMove)
+        .coerceAtLeast(1)
+    private val pointFactor: Float = 10000f / (initialMoves * 40f)
 
     private var points = 0
     private var currentStar = 0
 
     override fun onStart() {
-        points = 0
-        currentStar = 0
+        points = (level.mScore.coerceAtLeast(0) * pointFactor).toInt().coerceAtLeast(0)
+        currentStar = when {
+            points >= STAR3_THRESHOLD -> 3
+            points >= STAR2_THRESHOLD -> 2
+            points >= STAR1_THRESHOLD -> 1
+            else -> 0
+        }
+        level.mStar = maxOf(level.mStar, currentStar)
+        for (star in 1..currentStar) hudState.markStarAchieved(star)
         drawUI()
     }
 
