@@ -60,6 +60,7 @@ import com.ravlal.monkeypop.services.ads.AdManager
 import com.ravlal.monkeypop.services.ads.ConsentManager
 import com.ravlal.monkeypop.services.ads.findActivity
 import com.ravlal.monkeypop.services.cloud.PlayGamesStats
+import com.ravlal.monkeypop.services.update.ReleaseNotesCatalog
 import com.ravlal.monkeypop.ui.components.BounceImageButton
 import com.ravlal.monkeypop.ui.components.GameDialogOverlay
 import com.ravlal.monkeypop.ui.components.popInEntrance
@@ -111,6 +112,7 @@ fun SettingDialogOverlay(
     onOpenHighScores: (() -> Unit)? = null
 ) {
     var selectedTab by remember(visible) { mutableStateOf(SettingTab.SETTINGS) }
+    var showWhatsNew by remember(visible) { mutableStateOf(false) }
     val consentState = rememberConsentDialogState(visible = visible)
     val context = LocalContext.current
     val playerId = remember(visible) {
@@ -122,7 +124,7 @@ fun SettingDialogOverlay(
     }
 
     GameDialogOverlay(
-        visible = visible,
+        visible = visible && !showWhatsNew,
         onDismissRequest = onDismiss,
         dismissOnScrimClick = true
     ) {
@@ -148,11 +150,17 @@ fun SettingDialogOverlay(
             onOpenPrivacyPolicy = consentState.onOpenPrivacyPolicy,
             userId = playerId,
             versionName = BuildConfig.VERSION_NAME,
+            onOpenWhatsNew = { showWhatsNew = true },
             onOpenMedals = onOpenMedals,
             onOpenHighScores = onOpenHighScores,
             onDismiss = onDismiss
         )
     }
+
+    WhatsNewDialogOverlay(
+        notes = if (visible && showWhatsNew) ReleaseNotesCatalog.forVersion() else null,
+        onOk = { showWhatsNew = false }
+    )
 }
 
 /**
@@ -258,6 +266,7 @@ internal fun SettingDialogContent(
     onOpenPrivacyPolicy: () -> Unit = {},
     userId: String? = null,
     versionName: String = BuildConfig.VERSION_NAME,
+    onOpenWhatsNew: () -> Unit = {},
     onOpenMedals: (() -> Unit)? = null,
     onOpenHighScores: (() -> Unit)? = null,
     notificationsEnabled: Boolean = false,
@@ -363,7 +372,9 @@ internal fun SettingDialogContent(
                 SettingTab.HELP -> {
                     HelpTabContent(
                         cardWidth = cardWidth,
-                        userId = userId
+                        userId = userId,
+                        versionName = versionName,
+                        onOpenWhatsNew = onOpenWhatsNew
                     )
                 }
                 SettingTab.LEADERBOARDS -> {
@@ -490,7 +501,9 @@ internal fun SettingDialogContent(
 @Composable
 private fun HelpTabContent(
     cardWidth: Dp,
-    userId: String?
+    userId: String?,
+    versionName: String,
+    onOpenWhatsNew: () -> Unit
 ) {
     val context = LocalContext.current
     val titleSize = (cardWidth.value * 0.056f).coerceIn(15f, 18f).sp
@@ -499,7 +512,7 @@ private fun HelpTabContent(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(cardWidth * 0.035f),
+        verticalArrangement = Arrangement.spacedBy(cardWidth * 0.032f),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Column(
@@ -527,6 +540,84 @@ private fun HelpTabContent(
                 fontSize = bodySize,
                 lineHeight = bodySize * 1.35f,
                 color = ConsentBodyColor
+            )
+        }
+
+        // What's New quick entry so players can re-read release notes anytime
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFFFFFBF0), ConsentRowFill)
+                    )
+                )
+                .border(1.5.dp, ConsentRowBorder, RoundedCornerShape(12.dp))
+                .clickable(role = Role.Button, onClick = onOpenWhatsNew)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xFFFFD84D), Color(0xFFE08B00))
+                        )
+                    )
+                    .border(
+                        width = 1.2.dp,
+                        color = Color(0xFF7A3E04).copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(10.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.size(19.dp)) {
+                    val c = center
+                    val r = size.minDimension * 0.44f
+                    val path = Path().apply {
+                        moveTo(c.x, c.y - r)
+                        quadraticTo(c.x + r * 0.18f, c.y - r * 0.18f, c.x + r, c.y)
+                        quadraticTo(c.x + r * 0.18f, c.y + r * 0.18f, c.x, c.y + r)
+                        quadraticTo(c.x - r * 0.18f, c.y + r * 0.18f, c.x - r, c.y)
+                        quadraticTo(c.x - r * 0.18f, c.y - r * 0.18f, c.x, c.y - r)
+                        close()
+                    }
+                    drawPath(path = path, color = Color.White)
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Text(
+                    text = "What's New",
+                    fontFamily = BalooFontFamily,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = (bodySize.value + 1f).sp,
+                    color = ConsentTitleColor,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "See changes in v$versionName",
+                    fontFamily = BalooFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = (bodySize.value - 1.5f).coerceAtLeast(10.5f).sp,
+                    color = ConsentMutedColor,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = "›",
+                fontFamily = BalooFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 20.sp,
+                color = ConsentTitleColor
             )
         }
 
@@ -658,7 +749,7 @@ private fun LeaderboardsTabContent(
 }
 
 @Composable
-private fun TrophyTabIcon(color: Color, modifier: Modifier = Modifier) {
+internal fun TrophyTabIcon(color: Color, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
@@ -803,7 +894,7 @@ private fun GearTabIcon(color: Color, holeColor: Color, modifier: Modifier = Mod
 }
 
 @Composable
-private fun AwardTabIcon(color: Color, modifier: Modifier = Modifier) {
+internal fun AwardTabIcon(color: Color, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         val cx = size.width / 2f
         val r = size.minDimension * 0.28f
@@ -1269,7 +1360,7 @@ private fun SettingHelpTabPreview() {
                 colorAssistEnabled = false,
                 selectedTab = SettingTab.HELP,
                 userId = "a_1234567890abcdef",
-                versionName = "1.0.0.12",
+                versionName = "1.0.0.13",
                 onToggleMusic = {},
                 onToggleSound = {},
                 onToggleHint = {},

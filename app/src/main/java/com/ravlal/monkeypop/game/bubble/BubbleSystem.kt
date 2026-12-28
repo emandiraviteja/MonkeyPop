@@ -977,11 +977,24 @@ class BubbleSystem(private val mGame: Game) {
     private fun moveGate() {
         val gate = gateCells.sortedWith(compareBy<Bubble> { it.mRow }.thenBy { it.mCol })
         if (gate.isEmpty()) return
-        val next = (1..gate.size).map { (gateOpenIndex + it) % gate.size }.firstOrNull {
-            gate[it].mBubbleColor == BubbleColor.BLANK || gate[it].mBubbleColor == BubbleColor.OBSTACLE
+        val next = BubbleResolution.nextGateOpenIndex(gate.size, gateOpenIndex) { index ->
+            val cell = gate[index]
+            !cell.mIsGateDestroyed &&
+                (cell.mBubbleColor == BubbleColor.BLANK || cell.mBubbleColor == BubbleColor.OBSTACLE)
         } ?: return
         gateOpenIndex = next
-        gate.forEachIndexed { index, cell -> cell.setGateOpen(index == gateOpenIndex) }
+        val openedClosedCell = gate[gateOpenIndex].mBubbleColor == BubbleColor.OBSTACLE
+        gate.forEachIndexed { index, cell ->
+            if (!cell.mIsGateDestroyed) {
+                cell.setGateOpen(index == gateOpenIndex)
+            }
+        }
+        // Opening a wood gate cell removes a potential support bridge after the shot's popFloater().
+        // Immediately drop any bubbles that became disconnected so they never float in mid-air.
+        if (openedClosedCell) {
+            popFloater()
+            shiftBubble()
+        }
     }
 
     private fun echoPop() {
@@ -1004,6 +1017,7 @@ class BubbleSystem(private val mGame: Game) {
         val candidate = bestGroup?.firstOrNull() ?: return
         popBubble(candidate)
         popFloater()
+        shiftBubble()
     }
 
     private fun relayColors() {
@@ -1029,6 +1043,7 @@ class BubbleSystem(private val mGame: Game) {
         val row = candidates[rowIndex].value
         row.filter { it.mBubbleColor != BubbleColor.BLANK }.forEach { it.popBubble() }
         popFloater()
+        shiftBubble()
     }
 
     private fun revealDecoysNear(center: Bubble) {
@@ -1234,7 +1249,14 @@ class BubbleSystem(private val mGame: Game) {
             // A fully occupied ring preserves connectivity and cannot create overlaps.
             val center = mBubbleList.asSequence().flatten().firstOrNull { cell ->
                 cell.mBubbleColor != BubbleColor.BLANK &&
-                    cell.mEdges.all { it != null && it.mBubbleColor != BubbleColor.BLANK }
+                    cell.mEdges.all { edge ->
+                        edge != null &&
+                            isPlayerBubbleColor(edge.mBubbleColor) &&
+                            !edge.hasSap &&
+                            !edge.hasIceShell &&
+                            edge.bombTimer <= 0 &&
+                            !edge.isChameleon
+                    }
             }
             if (center != null) {
                 val ring = listOf(0, 1, 3, 5, 4, 2).mapNotNull { center.mEdges.getOrNull(it) }
@@ -1292,9 +1314,7 @@ class BubbleSystem(private val mGame: Game) {
         if (levelType == LevelType.SPREADING_SAP) syncSapHud()
         if (levelType == LevelType.ICE_SHELL) syncIceHud(allowToast = true)
         // Reconcile the HUD with the actual board after every shot/booster.
-        val remainingBubbles = mBubbleList.sumOf { row ->
-            row.count { bubble -> bubble.mBubbleColor != BubbleColor.BLANK }
-        }
+        val remainingBubbles = remainingBubbleCount()
         onBoardBubbleCountChanged?.invoke(remainingBubbles)
         if (!isCleared && remainingBubbles == 0) {
             isCleared = true

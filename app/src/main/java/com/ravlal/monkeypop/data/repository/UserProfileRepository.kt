@@ -840,6 +840,10 @@ class UserProfileRepository private constructor(context: Context) {
         if (!isStorageReady()) 0 else db.levelProgressDao().get(level)?.score ?: 0
     }
 
+    suspend fun getThreeStarLevelCount(): Int = withContext(Dispatchers.IO) {
+        if (!isStorageReady()) 0 else db.levelProgressDao().countThreeStarLevels()
+    }
+
     /** Serialize the result and wallet change in one database transaction. */
     suspend fun recordLevelResult(level: Int, stars: Int, score: Int): LevelResultReceipt =
         withContext(Dispatchers.IO) {

@@ -1,0 +1,1003 @@
+[
+  {
+    "level": 501,
+    "level_type": "obstacle",
+    "target": 66,
+    "player": "byggbyrgybrbgybgbgygb",
+    "bubble": [
+      "ggyyryyrrgg",
+      "rb0ggbb0yy0",
+      "ryyrryyggbr",
+      "gb0obbo0yy0",
+      "0rro0g0orr0",
+      "0gobbgrog00",
+      "00yyrrbbg00",
+      "00ggyyrr000",
+      "000y000g000",
+      "00bb00bb000"
+    ]
+  },
+  {
+    "level": 502,
+    "level_type": "obstacle",
+    "target": 73,
+    "player": "bygbyrggbygrygrggbrbr",
+    "bubble": [
+      "yyggrryyrrg",
+      "rrobbggoyy0",
+      "ggyo0o0orbb",
+      "y0rr00gb0y0",
+      "gbbyyrryygg",
+      "rro0bb0obb0",
+      "gg0yygrr0gg",
+      "0rrbbyggy00",
+      "00yg000rr00",
+      "00bb00bb000"
+    ]
+  },
+  {
+    "level": 503,
+    "level_type": "obstacle",
+    "target": 75,
+    "player": "ygbrgbygbgbygybrgygyy",
+    "bubble": [
+      "brbbrrgrrgb",
+      "yyggbyybbr0",
+      "0rrbrrggyg0",
+      "000obbo0000",
+      "ggyyrryybbg",
+      "rrobgbboyy0",
+      "0gorrgyyob0",
+      "00gbbrrg000",
+      "0yog0y0gob0",
+      "00yyggyy000"
+    ]
+  },
+  {
+    "level": 504,
+    "level_type": "obstacle",
+    "target": 81,
+    "player": "rybrygbrygbgygrryrgr",
+    "bubble": [
+      "yyggbbybggy",
+      "bbryyggrrb0",
+      "oygbbrryggo",
+      "bbyggbbryr0",
+      "yyorbogyogg",
+      "rr0yybr0br0",
+      "00ggrrygg00",
+      "0bb0yb0yy00",
+      "0rgob0robg0",
+      "00oy00bo000",
+      "00rr000rr00"
+    ]
+  },
+  {
+    "level": 505,
+    "level_type": "obstacle",
+    "target": 80,
+    "player": "ygrgrbgbybyrgybgbgrb",
+    "bubble": [
+      "0ggrbbrrgg0",
+      "bbyyggbyyr0",
+      "rorb0b0rrog",
+      "0obgrrbbo00",
+      "og0yyggy0ro",
+      "0bbrrybgg00",
+      "0yoyyggrob0",
+      "bbrbbyyggr0",
+      "00rggrrbb00",
+      "00orbbgo000",
+      "000yygyy000"
+    ]
+  },
+  {
+    "level": 506,
+    "level_type": "obstacle",
+    "target": 80,
+    "player": "gybbygrygbrbryryggbr",
+    "bubble": [
+      "brryybbyyrr",
+      "yybbggrbby0",
+      "0ror+O+gor0",
+      "0yggbbryy00",
+      "00borrgob00",
+      "00ggyyrr000",
+      "byobbggyory",
+      "0rryybbgg00",
+      "rbgg0r0ybby",
+      "00rr00rr000",
+      "00ggy0bgg00"
+    ]
+  },
+  {
+    "level": 507,
+    "level_type": "obstacle",
+    "target": 80,
+    "player": "gbyrgrggyrgbrbrggbgyg",
+    "bubble": [
+      "yybbrrbyrrb",
+      "rryyggbygg0",
+      "obbr0y0rbyo",
+      "gg0byrb0rr0",
+      "y0yo+O+ob0g",
+      "0rrybggyy00",
+      "bggbooorbbr",
+      "0yy0gr0gy00",
+      "rbgb0y0rrbb",
+      "00y0rr0y000",
+      "000ggbgg000"
+    ]
+  },
+  {
+    "level": 508,
+    "level_type": "obstacle",
+    "target": 82,
+    "player": "brgbgybggrygyrgyrbrg",
+    "bubble": [
+      "ggyyrrgryyg",
+      "rboggyyorb0",
+      "yyrrbbggyyr",
+      "b0ggrrbb0r0",
+      "goyybgyyrog",
+      "brrorrobbg0",
+      "0gg0yyb0gr0",
+      "00bbggyy000",
+      "00ry+O+br00",
+      "00oggyyo000",
+      "00bbr0rbb00"
+    ]
+  },
+  {
+    "level": 509,
+    "level_type": "obstacle",
+    "target": 86,
+    "player": "rpbrbpbbgpgrypbpgygpr",
+    "bubble": [
+      "ggyybbppyyg",
+      "0bggyrrbb00",
+      "ppyy0g0ggrb",
+      "obbpprryyo0",
+      "ggp0bob0rrp",
+      "ybbyggppyy0",
+      "0rroppbogg0",
+      "0byyrrppb00",
+      "ggbo+O+oyyr",
+      "00poggob000",
+      "00rrppbrr00"
+    ]
+  },
+  {
+    "level": 510,
+    "level_type": "obstacle",
+    "target": 90,
+    "player": "rgpbpgrpbgbgbrbbrpbrpy",
+    "bubble": [
+      "gbyyppggbyy",
+      "p0bogbop0r0",
+      "bbyg000yypp",
+      "rppgrbbggr0",
+      "yy0orppo0bb",
+      "ggyybbrrgg0",
+      "prppoyobbrr",
+      "0yygppggy00",
+      "0or0+O+0bo0",
+      "0yyrrbbpg00",
+      "00ggppygb00",
+      "00rr00rr000"
+    ]
+  },
+  {
+    "level": 511,
+    "level_type": "obstacle",
+    "target": 79,
+    "player": "bgrgypbyrpprybpbyrrpp",
+    "bubble": [
+      "pprryyrgppy",
+      "gyyobborgg0",
+      "0or0ppr0yo0",
+      "rpp0gb0ggy0",
+      "00rr+O+yy00",
+      "0bbpbbrpp00",
+      "0yyggorbbr0",
+      "00p0yg0r000",
+      "oggpy0ypbro",
+      "0yyrbpgrp00",
+      "00bbggrbb00"
+    ]
+  },
+  {
+    "level": 512,
+    "level_type": "obstacle",
+    "target": 96,
+    "player": "gypbgbppbrprgbgbryrb",
+    "bubble": [
+      "brppbryyrbb",
+      "yyrrppbppg0",
+      "oggbbrryrro",
+      "pp0gyyb0pp0",
+      "obrr+O+ggyo",
+      "obggbbpyro0",
+      "0yyprrgpbp0",
+      "0ggyybrrb00",
+      "ppy0b0g0ppy",
+      "0borrbbog00",
+      "00yypprry00",
+      "00ggyygg000"
+    ]
+  },
+  {
+    "level": 513,
+    "level_type": "obstacle",
+    "target": 63,
+    "player": "ybgbrygbygybrgyrgrry",
+    "bubble": [
+      "rrggbggbbrr",
+      "0orrbyygo00",
+      "bbo0ggb0orr",
+      "oy0byyg0bo0",
+      "0rg00b00yg0",
+      "0+O+ry+O+00",
+      "00g0rbb0y00",
+      "00gyggrr000",
+      "000brryb000",
+      "00gg00rr000",
+      "00yyb0byy00"
+    ]
+  },
+  {
+    "level": 514,
+    "level_type": "obstacle",
+    "target": 75,
+    "player": "rgbpbgpyrbbybgprbrybg",
+    "bubble": [
+      "ggpyybppbbg",
+      "ypobgyyorr0",
+      "gbop0g0boyp",
+      "rr0bbyg0py0",
+      "g+O+opo+O+r",
+      "g0p0by0g0y0",
+      "rr0bpobb0pp",
+      "0yggyyrgb00",
+      "00rrp0ppg00",
+      "00by00yy000",
+      "00rrg0brr00"
+    ]
+  },
+  {
+    "level": 515,
+    "level_type": "obstacle",
+    "target": 71,
+    "player": "ygbbrybgryygrybrbygbry",
+    "bubble": [
+      "0ggrrbbrgg0",
+      "b0bbyyrb0r0",
+      "gorrggbyyor",
+      "00obbrgo000",
+      "oggyyrbbggo",
+      "y0obbyyo0r0",
+      "0rrggrbbyy0",
+      "00bbyyrg000",
+      "0+O+0r0+O+0",
+      "00ggbbrr000",
+      "000yy0yy000"
+    ]
+  },
+  {
+    "level": 516,
+    "level_type": "obstacle",
+    "target": 75,
+    "player": "prgbgrgyrybgybrbggrg",
+    "bubble": [
+      "yybbggrrggy",
+      "rryybbgbrr0",
+      "pg00ppy00bb",
+      "yyrrggbbpp0",
+      "0gg0yyr0rr0",
+      "ppb0bg0yyp0",
+      "0rrboooggp0",
+      "0oy0bb0ro00",
+      "p+O+o0o+O+g",
+      "00oy00bo000",
+      "00rr000gy00",
+      "00pp00pp000"
+    ]
+  },
+  {
+    "level": 517,
+    "level_type": "obstacle",
+    "target": 80,
+    "player": "brypyrbgprpgyyprpypyr",
+    "bubble": [
+      "yyrrggppyyg",
+      "ppgpprbbrr0",
+      "gyyorgropbb",
+      "rrggyyggyy0",
+      "po0ppbbr0op",
+      "o0byyrgg0o0",
+      "0+O+oro+O+0",
+      "0ppbbyygg00",
+      "00orrppbo00",
+      "00y0bb0g000",
+      "000rryyg000",
+      "00bb00bb000"
+    ]
+  },
+  {
+    "level": 518,
+    "level_type": "obstacle",
+    "target": 81,
+    "player": "bgybpybybgpygybbryppyg",
+    "bubble": [
+      "ppggyyrryyg",
+      "roppggbbor0",
+      "yr0rrppg0yy",
+      "0g0bbyy0p00",
+      "00ppgrbgg00",
+      "00rrppby000",
+      "0ggobyyorr0",
+      "0pyybppbb00",
+      "ggrr0y0rrpp",
+      "+O+b00g+O+0",
+      "00gyo0oyy00",
+      "00bb00bb000"
+    ]
+  },
+  {
+    "level": 519,
+    "level_type": "obstacle",
+    "target": 81,
+    "player": "yrgbrbgypygryyrbyrpb",
+    "bubble": [
+      "pbbggrpprrg",
+      "roppbbgbog0",
+      "r+O+yog+O+p",
+      "bb0orro0yp0",
+      "yyg0ggp0bbr",
+      "0pprryygg00",
+      "00bbypprr00",
+      "0gy0bb0gg00",
+      "0rppyrrybb0",
+      "00goypop000",
+      "000rrgbb000",
+      "00yy00yy000"
+    ]
+  },
+  {
+    "level": 520,
+    "level_type": "obstacle",
+    "target": 83,
+    "player": "rgprybrpbpbryrpyrrygbpp",
+    "bubble": [
+      "ggbbppyybyy",
+      "ppgoggobpb0",
+      "yy0rpprr0gg",
+      "bo00yy00ob0",
+      "oppbggrrybo",
+      "ggrrppbyry0",
+      "0ob0gby0po0",
+      "0rrogboyy00",
+      "p+O+ppg+O+b",
+      "00yrbbgy000",
+      "00gpy0ppb00",
+      "00rr00rr000"
+    ]
+  },
+  {
+    "level": 521,
+    "level_type": "obstacle",
+    "target": 83,
+    "player": "ygbrbgbgbgbbybpgybbrybr",
+    "bubble": [
+      "bpprrggbbgg",
+      "0bbppryyr00",
+      "pogr+O+ggor",
+      "p0bbyypr0r0",
+      "bbp0ogo0ppy",
+      "roggrrybog0",
+      "ybp0ybb0rrp",
+      "+O+ggpp+O+0",
+      "0yrrybbggy0",
+      "00ppyrrb000",
+      "000gobop000",
+      "000yyyy0000"
+    ]
+  },
+  {
+    "level": 522,
+    "level_type": "obstacle",
+    "target": 82,
+    "player": "gpypgpgypyrypgygrrpyb",
+    "bubble": [
+      "bbppyrryybb",
+      "0ry0pp0rr00",
+      "ggbbyyrppyy",
+      "+O+0bb0+O+0",
+      "pp0rooog0gr",
+      "rrgyppbybb0",
+      "gopp+O+ggor",
+      "0yybbryyr00",
+      "0go0ppg0or0",
+      "0bobbrgoy00",
+      "00ppyybbr00",
+      "00gg00gg000"
+    ]
+  },
+  {
+    "level": 523,
+    "level_type": "obstacle",
+    "target": 72,
+    "player": "rpygrbypgppbgbgbyprbpr",
+    "bubble": [
+      "gbbppyygyyp",
+      "gp0bbrr0gg0",
+      "ybyyopobppr",
+      "00g0gb0b000",
+      "00oy+O+ro00",
+      "00oppgro000",
+      "0ybobbgoyy0",
+      "0+O+rr+O+00",
+      "gpgop0boppg",
+      "0yrrbggyb00",
+      "000pyypb000",
+      "00rr00rr000"
+    ]
+  },
+  {
+    "level": 524,
+    "level_type": "obstacle",
+    "target": 85,
+    "player": "ybrgpbpybrbpbgryrybyyrp",
+    "bubble": [
+      "pprrbbggrpp",
+      "bbg0rr0bbg0",
+      "pogy+O+ppog",
+      "or0rryg0yo0",
+      "bbopyorrogb",
+      "00ggppyy000",
+      "0bboyyropg0",
+      "0ggrbbyyp00",
+      "r+O+p0p+O+g",
+      "00obrrbo000",
+      "00gyypprg00",
+      "00bbrrbb000",
+      "000yy0yy000"
+    ]
+  },
+  {
+    "level": 525,
+    "level_type": "obstacle",
+    "target": 59,
+    "player": "ypgrbrppypbyrbggrgrbp",
+    "bubble": [
+      "0bgrpprggb0",
+      "p0obbrpo0g0",
+      "o0r0ygg0r0o",
+      "bo0ppyb0or0",
+      "0+O+0y0+O+0",
+      "ppr0gg0bbr0",
+      "00yy+O+gg00",
+      "00pbbrpy000",
+      "000or0yo000",
+      "00obgrro000",
+      "00ppo0ogb00",
+      "00yy00yy000"
+    ]
+  },
+  {
+    "level": 526,
+    "level_type": "obstacle",
+    "target": 73,
+    "player": "prgbypgpbpbrgrrypbyrpb",
+    "bubble": [
+      "rrggbybbyyg",
+      "ybbrggrrpb0",
+      "rryy0p0ggyp",
+      "bbo0000orr0",
+      "yy0p+O+g0gb",
+      "ppg0rr0bby0",
+      "g+O+ppy+O+b",
+      "0royggrob00",
+      "00yp000pb00",
+      "00yo00og000",
+      "00rog0bor00",
+      "00pp00pp000"
+    ]
+  },
+  {
+    "level": 527,
+    "level_type": "obstacle",
+    "target": 77,
+    "player": "byggrgbygryggrpbgrpgpry",
+    "bubble": [
+      "gyyrpgrrppg",
+      "pgoyypgorr0",
+      "0b0rrbby0p0",
+      "00ggyypg000",
+      "y+O+ooo+O+p",
+      "0robbppog00",
+      "0yyr+O+grr0",
+      "00byybbg000",
+      "0ppr0g0yyb0",
+      "00opprro000",
+      "000gg0bb000",
+      "00pp00gr000",
+      "00bby0gbb00"
+    ]
+  },
+  {
+    "level": 528,
+    "level_type": "obstacle",
+    "target": 81,
+    "player": "rgbbgrpbbgryggpyggrbr",
+    "bubble": [
+      "bggpyppbbyg",
+      "yyobbggopp0",
+      "rrgo+O+oyby",
+      "pp0bbrr0gg0",
+      "oyyp0y0bbro",
+      "ppg0ry0ggy0",
+      "0+O+oro+O+0",
+      "0bp0pp0gg00",
+      "0yyrb0rbbp0",
+      "00gy00gg000",
+      "0rrb000yyp0",
+      "00op00bo000",
+      "00rrg0brr00"
+    ]
+  },
+  {
+    "level": 529,
+    "level_type": "obstacle",
+    "target": 75,
+    "player": "pgygbrbygbrgrpbpbgrbyrb",
+    "bubble": [
+      "yggrrbyybgg",
+      "rbbyyrrppb0",
+      "gg0rrbby0yg",
+      "o0ppyygg0o0",
+      "ob0rbprr0go",
+      "+O+ypbb+O+0",
+      "y0ogryypo0r",
+      "0bbppggrr00",
+      "000g+O+b000",
+      "00yypprb000",
+      "000o0g0o000",
+      "00pp00pp000"
+    ]
+  },
+  {
+    "level": 530,
+    "level_type": "obstacle",
+    "target": 74,
+    "player": "pyrgppbyyppbygpyyryybpyb",
+    "bubble": [
+      "bbggrryybby",
+      "goryggrrop0",
+      "0bb0oyo0gg0",
+      "0+O+pp+O+00",
+      "00r0oyo0b00",
+      "y0r0rp0g0b0",
+      "yppobogoyyr",
+      "0rrgppbbg00",
+      "yybg0r0yyrr",
+      "0+O+00+O+00",
+      "000bb0pp000",
+      "00gg00bb000",
+      "00ppy0rpp00"
+    ]
+  },
+  {
+    "level": 531,
+    "level_type": "obstacle",
+    "target": 73,
+    "player": "gbrpggbrybygrgryryprypr",
+    "bubble": [
+      "pbbyrppyyrb",
+      "rro0yy0opp0",
+      "bbor0g0pobb",
+      "yr0gyyp0gg0",
+      "ppr0+O+0bbr",
+      "0yg0rr0yy00",
+      "bgppogobbrr",
+      "0+O+yy+O+00",
+      "0gop0b0pog0",
+      "00ryypgg000",
+      "000boror000",
+      "00gg00gg000"
+    ]
+  },
+  {
+    "level": 532,
+    "level_type": "obstacle",
+    "target": 83,
+    "player": "kybyryrkyyrkbgkpygpgry",
+    "bubble": [
+      "rrppbbggyyp",
+      "g0orryyo0b0",
+      "ob0ggopp0ro",
+      "yy0kbbr0pg0",
+      "0+O+kgp+O+0",
+      "kkbyyrrgbb0",
+      "ppr0kgy0yrr",
+      "00ppbbkg000",
+      "ykko+O+ogrg",
+      "00opyybo000",
+      "00rrg0bkk00",
+      "00op00go000",
+      "00kky0bkk00"
+    ]
+  },
+  {
+    "level": 533,
+    "level_type": "obstacle",
+    "target": 76,
+    "player": "ryprrpygybryrgrgbgppgbg",
+    "bubble": [
+      "byyggppbbyp",
+      "0gppyyggr00",
+      "b+O+bpp+O+r",
+      "obbyyggrro0",
+      "yyo0ppb0ogg",
+      "+O+ryyb+O+0",
+      "bbpogrroppg",
+      "0ggobboyy00",
+      "0rrp0g0ppr0",
+      "00yobbog000",
+      "000yopob000",
+      "000rrrr0000"
+    ]
+  },
+  {
+    "level": 534,
+    "level_type": "obstacle",
+    "target": 88,
+    "player": "rpbggybrkbgbppybrkbbyk",
+    "bubble": [
+      "yyppkbbgkkg",
+      "ggyopyobpb0",
+      "ko0gg0kk0op",
+      "yrbbrpyykk0",
+      "pp0rgbbr0yy",
+      "oggkkprbpo0",
+      "bbry+O+gkyy",
+      "pggrrbppkb0",
+      "00k0ygg0r00",
+      "0+O+rr+O+00",
+      "00k0opo0b00",
+      "000y00g0000",
+      "00rrp0brr00"
+    ]
+  },
+  {
+    "level": 535,
+    "level_type": "obstacle",
+    "target": 74,
+    "player": "gkprgrygygpykgbryybkbyggr",
+    "bubble": [
+      "0kkpprbbyy0",
+      "orrkkyyppo0",
+      "0bbgorokkr0",
+      "0yp0bb0yy00",
+      "00g0ooo0r00",
+      "00p0bb0k000",
+      "0+O+prr+O+0",
+      "gokkggppoy0",
+      "b+O+y0r+O+g",
+      "0kkbbyyrr00",
+      "00ppggbbp00",
+      "00oy00ro000",
+      "00ggk0pgg00"
+    ]
+  },
+  {
+    "level": 536,
+    "level_type": "obstacle",
+    "target": 73,
+    "player": "pyrbpybrbpygpbpyyrrggyp",
+    "bubble": [
+      "yybgrbbggrr",
+      "0b0yyrr0y00",
+      "gYp0ogo0bYg",
+      "0r0bbyp0g00",
+      "0pyorrboyg0",
+      "0ggpyyprb00",
+      "ppborggoyyr",
+      "0+O+bb+O+00",
+      "0pp0r0g0ry0",
+      "00b0pb0g000",
+      "00yy0r0gr00",
+      "00pp00pp000"
+    ]
+  },
+  {
+    "level": 537,
+    "level_type": "obstacle",
+    "target": 80,
+    "player": "yrpbgpgpbgbyprrgbygyp",
+    "bubble": [
+      "0rrbbgppgg0",
+      "pp0ryyb0bb0",
+      "r00g0g0r00p",
+      "bbpg00yyrr0",
+      "o+O+ppg+O+o",
+      "obb0rr0ggo0",
+      "Pp0yoooy0rP",
+      "0bbggppgg00",
+      "rryybyyrppb",
+      "0bbggppyy00",
+      "00rpp0rbb00",
+      "00yy00yy000"
+    ]
+  },
+  {
+    "level": 538,
+    "level_type": "obstacle",
+    "target": 80,
+    "time_limit": 60,
+    "player": "yrbrgbprgprbgyryppgrgb",
+    "bubble": [
+      "bbrgppggrrb",
+      "ppbbrrppgg0",
+      "yrgyobobbyr",
+      "00pggprr000",
+      "yygobbpopgg",
+      "0+O+yr+O+00",
+      "00yyopobr00",
+      "00ppbggr000",
+      "bor0yyr0gob",
+      "0pp0gg0br00",
+      "00rrGbGpp00",
+      "000yyyy0000"
+    ]
+  },
+  {
+    "level": 539,
+    "level_type": "obstacle",
+    "target": 77,
+    "player": "gbyrrprgyrrypgrybbybpgr",
+    "bubble": [
+      "bppryyrbbpp",
+      "ryybbrggry0",
+      "p0p0oyo0b0r",
+      "rr00by00pp0",
+      "ggyobopogyb",
+      "00rrggby000",
+      "0opyypprro0",
+      "00b0bb0g000",
+      "poyPg0rProy",
+      "0+O+gp+O+00",
+      "0bbyy0rrpp0",
+      "00gg00gg000"
+    ]
+  },
+  {
+    "level": 540,
+    "level_type": "obstacle",
+    "target": 81,
+    "player": "gpyyrpbyrpgbpbrprpbpygy",
+    "bubble": [
+      "0bryryybbp0",
+      "opp0rb0yro0",
+      "b+O+oyo+O+g",
+      "rrR0pp0Rgb0",
+      "yy0bggrr0pp",
+      "brroyyoggb0",
+      "byyopprobpp",
+      "0grgbyyrb00",
+      "0bbg+O+ggy0",
+      "rro0pp0opp0",
+      "000yryyb000",
+      "00ggppgg000"
+    ]
+  },
+  {
+    "level": 541,
+    "level_type": "obstacle",
+    "target": 84,
+    "time_limit": 60,
+    "player": "prbrgbrpgyrbrrbrypgygr",
+    "bubble": [
+      "bbrrggyyrry",
+      "ggbbrrppyb0",
+      "0yogyygbog0",
+      "0bbrrpgyy00",
+      "00pggbbrp00",
+      "0rr0yp0gg00",
+      "b+O+opo+O+y",
+      "yb0rrgg0pp0",
+      "0byy0b0rry0",
+      "ppbPggPppy0",
+      "00robbyor00",
+      "00pp00pp000"
+    ]
+  },
+  {
+    "level": 542,
+    "level_type": "obstacle",
+    "target": 81,
+    "player": "rpypgybrgyprpprgppyrbrp",
+    "bubble": [
+      "yybggppbbpp",
+      "ggyobboygg0",
+      "pB000o000By",
+      "rr0byyp0pr0",
+      "ggb0opo0bbr",
+      "0yrryyppg00",
+      "gbbggrryypp",
+      "0ry0bb0gg00",
+      "p+O+yyp+O+r",
+      "0bbp00ggr00",
+      "00poyybop00",
+      "00rr00rr000"
+    ]
+  },
+  {
+    "level": 543,
+    "level_type": "obstacle",
+    "target": 82,
+    "player": "prbpbrggrbbgbrgppygyy",
+    "bubble": [
+      "0gbbrryygy0",
+      "rrggbbgbby0",
+      "pp00yyr00rg",
+      "or0gbpp0yo0",
+      "yPogrrbboPp",
+      "y0pPggPr0b0",
+      "0+O+yyp+O+0",
+      "bggrrbbppy0",
+      "yyroggporbb",
+      "0oppyyggo00",
+      "000rbrry000",
+      "00pp00pp000"
+    ]
+  },
+  {
+    "level": 544,
+    "level_type": "obstacle",
+    "target": 85,
+    "time_limit": 60,
+    "player": "grbrrbpbbpybpgrgpgyygb",
+    "bubble": [
+      "pyyrrbbpprb",
+      "bopyyrrgop0",
+      "o+O+bpy+O+o",
+      "r0ggbrry0y0",
+      "Ypp0yyb0ggY",
+      "bbrrppyybb0",
+      "gp00grr00py",
+      "PbboppoggP0",
+      "0ryoyorobb0",
+      "0ggypprgy00",
+      "00rbrrbbg00",
+      "000gggg0000"
+    ]
+  },
+  {
+    "level": 545,
+    "level_type": "obstacle",
+    "target": 76,
+    "player": "rbggrypgbprgbrgrbgbpgbg",
+    "bubble": [
+      "ppyybbggppg",
+      "boggyybbor0",
+      "0oypp0rryo0",
+      "+O+bbgg+O+0",
+      "0y00ppr00b0",
+      "ygbbyyggpr0",
+      "pGrrgbpyyGb",
+      "0p0orro0g00",
+      "0oy0+O+0po0",
+      "bGgyyrrbGp0",
+      "00bbogogg00",
+      "00rr00rr000"
+    ]
+  },
+  {
+    "level": 546,
+    "level_type": "obstacle",
+    "target": 88,
+    "player": "rpbyrrgprgbrbggbbrpby",
+    "bubble": [
+      "0bbpggyypp0",
+      "ggyobpobyy0",
+      "0bbrrpggpp0",
+      "0y00bb00y00",
+      "0ggrpyyrrg0",
+      "+O+bggp+O+0",
+      "bbyyprrbbpp",
+      "0ggByyBrr00",
+      "pprbbggyypp",
+      "0roryybog00",
+      "000YoroY000",
+      "00pb00gg000",
+      "00rrp0brr00"
+    ]
+  },
+  {
+    "level": 547,
+    "level_type": "obstacle",
+    "target": 90,
+    "time_limit": 55,
+    "player": "rgygprbbyrgbyygrpybryp",
+    "bubble": [
+      "ppgyybbggyy",
+      "0bb0pp0pp00",
+      "ggyobryobgg",
+      "rr0pggy0yy0",
+      "b+O+bbp+O+r",
+      "pprrggbbyp0",
+      "0yobborgop0",
+      "0YyyggppY00",
+      "0rbbB0Bryy0",
+      "0pprrggbb00",
+      "00ryoporr00",
+      "00ggyybb000",
+      "000rr0rr000"
+    ]
+  },
+  {
+    "level": 548,
+    "level_type": "obstacle",
+    "target": 76,
+    "player": "ypbbygpygrbpypgrrprygrg",
+    "bubble": [
+      "bbpprrggpgg",
+      "robbpprbor0",
+      "ygg0ybb0ppr",
+      "+O+ggyr+O+0",
+      "0bpporoyrr0",
+      "0g0RbbR0y00",
+      "yy00BgB00pp",
+      "0r0bbrr0g00",
+      "0gp0y0y0bb0",
+      "00ggppyr000",
+      "00yo+O+og00",
+      "00or00bo000",
+      "00yyp0byy00"
+    ]
+  },
+  {
+    "level": 549,
+    "level_type": "obstacle",
+    "target": 82,
+    "player": "pryrgyprrpgrybybgpggp",
+    "bubble": [
+      "0ggbbyyrbb0",
+      "0rorrggoy00",
+      "oyggyorpbro",
+      "ppYy00bYyb0",
+      "0BggrppbyB0",
+      "+O+0yy0+O+0",
+      "rr0bbggp0rr",
+      "0ggyybbyy00",
+      "prop0g0pobr",
+      "0bbrryypg00",
+      "00g0p0b0r00",
+      "00go00og000",
+      "00ppr0ypp00"
+    ]
+  },
+  {
+    "level": 550,
+    "level_type": "obstacle",
+    "target": 73,
+    "time_limit": 55,
+    "player": "gybpgrypbpgpbgryrybrbprp",
+    "bubble": [
+      "brryyppbbrr",
+      "oy00by00po0",
+      "00pp+O+ry00",
+      "b0gryppb0g0",
+      "bBoyrggboBy",
+      "0probropg00",
+      "0yyporobbg0",
+      "00RoyyoR000",
+      "orrYpggYbpo",
+      "0+O+bb+O+00",
+      "00rr0y0pp00",
+      "000ppgy0000",
+      "00ggy0bgg00"
+    ]
+  }
+]

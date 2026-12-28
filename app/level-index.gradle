@@ -1,15 +1,36 @@
+import groovy.json.JsonSlurper
 import javax.xml.stream.XMLInputFactory
 import javax.xml.stream.XMLStreamConstants
-import java.nio.file.Files
 
-// The editable XML remains the source of truth. Package a seekable index at build time.
+// Editable level chunks (app/levels/levels_*.json) override/precede legacy data.xml.
+// Package all contiguous levels 1..N into a single seekable binary index at build time.
 def levelAssets = layout.buildDirectory.dir('generated/levelAssets')
 def levelSources = layout.buildDirectory.dir('generated/levelSources')
+def sourceJsonDir = file('levels')
 def sourceLevels = file('src/main/assets/data.xml')
 def sourceAssets = file('src/main/assets')
 
+def writeLevelRecord = { index, records, offset, levelType, tutorial, target, timeLimit, aimPercent, player, bubble ->
+    def bytes = new ByteArrayOutputStream()
+    new DataOutputStream(bytes).withCloseable { record ->
+        record.writeUTF(levelType.toString().trim())
+        record.writeUTF((tutorial ?: '').toString().trim())
+        record.writeInt(((Number) target).intValue())
+        record.writeInt(((Number) timeLimit).intValue())
+        record.writeInt(((Number) aimPercent).intValue())
+        record.writeUTF(player.toString().trim())
+        record.writeUTF(bubble.toString().replaceAll(/\s+/, ''))
+    }
+    def data = bytes.toByteArray()
+    index.writeLong(((Number) offset).longValue())
+    index.writeInt(data.length)
+    records.write(data)
+    return ((Number) offset).longValue() + data.length
+}
+
 def generateLevelIndex = tasks.register('generateLevelIndex') {
     inputs.dir(sourceAssets)
+    inputs.dir(sourceJsonDir).optional()
     outputs.dir(levelAssets)
     outputs.dir(levelSources)
     doLast {
@@ -23,54 +44,103 @@ def generateLevelIndex = tasks.register('generateLevelIndex') {
         }
         def directory = new File(temporaryDir, 'directory.bin')
         def payload = new File(temporaryDir, 'payload.bin')
-        def factory = XMLInputFactory.newFactory()
-        factory.setProperty(XMLInputFactory.SUPPORT_DTD, false)
-        factory.setProperty('javax.xml.stream.isSupportingExternalEntities', false)
         int count = 0
         long offset = 0
         directory.withDataOutputStream { index ->
             payload.withDataOutputStream { records ->
-                sourceLevels.withInputStream { input ->
-                    def reader = factory.createXMLStreamReader(input, 'UTF-8')
-                    try {
-                        while (reader.hasNext()) {
-                            if (reader.next() != XMLStreamConstants.START_ELEMENT) continue
-                            def match = reader.localName =~ /^level(\d+)$/
-                            if (!match.matches()) continue
-                            int number = Integer.parseInt(match.group(1))
-                            if (number != count + 1) throw new GradleException("Expected level ${count + 1}, found ${number}")
-                            def fields = [:]
-                            while (reader.hasNext()) {
-                                int event = reader.next()
-                                if (event == XMLStreamConstants.END_ELEMENT) break
-                                if (event == XMLStreamConstants.START_ELEMENT) {
-                                    def name = reader.localName
-                                    if (fields.containsKey(name)) throw new GradleException("Duplicate ${name} in level ${number}")
-                                    fields[name] = reader.elementText
+                // 1) Read chunked JSON levels (e.g., levels_0001_0050.json .. levels_0551_0600.json)
+                if (sourceJsonDir.isDirectory()) {
+                    def slurper = new JsonSlurper()
+                    def jsonFiles = sourceJsonDir.listFiles()
+                        ?.findAll { it.isFile() && it.name.endsWith('.json') }
+                        ?.sort { it.name } ?: []
+                    jsonFiles.each { jsonFile ->
+                        def entries = slurper.parse(jsonFile, 'UTF-8')
+                        if (!(entries instanceof List)) {
+                            throw new GradleException("Expected JSON array in ${jsonFile.name}")
+                        }
+                        entries.each { entry ->
+                            if (!(entry instanceof Map)) {
+                                throw new GradleException("Expected JSON object in ${jsonFile.name}")
+                            }
+                            if (entry.level == null) {
+                                throw new GradleException("Missing level number in ${jsonFile.name}")
+                            }
+                            int number = ((Number) entry.level).intValue()
+                            if (number != count + 1) {
+                                throw new GradleException("Expected level ${count + 1}, found ${number} in ${jsonFile.name}")
+                            }
+                            ['level_type', 'target', 'player', 'bubble'].each { key ->
+                                if (entry[key] == null) {
+                                    throw new GradleException("Missing ${key} in level ${number} (${jsonFile.name})")
                                 }
                             }
-                            ['level_type', 'target', 'player', 'bubble'].each {
-                                if (!fields.containsKey(it)) throw new GradleException("Missing ${it} in level ${number}")
-                            }
-                            def bytes = new ByteArrayOutputStream()
-                            new DataOutputStream(bytes).withCloseable { record ->
-                                record.writeUTF(fields.level_type.trim())
-                                record.writeUTF((fields.level_tutorial ?: '').trim())
-                                record.writeInt(Integer.parseInt(fields.target.trim()))
-                                record.writeInt(Integer.parseInt((fields.time_limit ?: '0').trim()))
-                                record.writeInt(Integer.parseInt((fields.aim_percent ?: '100').trim()))
-                                record.writeUTF(fields.player.trim())
-                                record.writeUTF(fields.bubble.replaceAll(/\s+/, ''))
-                            }
-                            def data = bytes.toByteArray()
-                            index.writeLong(offset)
-                            index.writeInt(data.length)
-                            records.write(data)
-                            offset += data.length
+                            def bubbleText = entry.bubble instanceof List
+                                ? entry.bubble.join('')
+                                : entry.bubble.toString()
+                            offset = writeLevelRecord(
+                                index, records, offset,
+                                entry.level_type.toString(),
+                                entry.level_tutorial?.toString() ?: '',
+                                ((Number) entry.target).intValue(),
+                                entry.time_limit != null ? ((Number) entry.time_limit).intValue() : 0,
+                                entry.aim_percent != null ? ((Number) entry.aim_percent).intValue() : 100,
+                                entry.player.toString(),
+                                bubbleText
+                            )
                             count++
                         }
-                    } finally {
-                        reader.close()
+                    }
+                }
+
+                // 2) Read remaining levels from legacy XML (e.g., 601..2230)
+                if (sourceLevels.isFile()) {
+                    def factory = XMLInputFactory.newFactory()
+                    factory.setProperty(XMLInputFactory.SUPPORT_DTD, false)
+                    factory.setProperty('javax.xml.stream.isSupportingExternalEntities', false)
+                    sourceLevels.withInputStream { input ->
+                        def reader = factory.createXMLStreamReader(input, 'UTF-8')
+                        try {
+                            while (reader.hasNext()) {
+                                if (reader.next() != XMLStreamConstants.START_ELEMENT) continue
+                                def match = reader.localName =~ /^level(\d+)$/
+                                if (!match.matches()) continue
+                                int number = Integer.parseInt(match.group(1))
+                                if (number != count + 1) {
+                                    throw new GradleException("Expected level ${count + 1}, found ${number} in data.xml")
+                                }
+                                def fields = [:]
+                                while (reader.hasNext()) {
+                                    int event = reader.next()
+                                    if (event == XMLStreamConstants.END_ELEMENT) break
+                                    if (event == XMLStreamConstants.START_ELEMENT) {
+                                        def name = reader.localName
+                                        if (fields.containsKey(name)) {
+                                            throw new GradleException("Duplicate ${name} in level ${number}")
+                                        }
+                                        fields[name] = reader.elementText
+                                    }
+                                }
+                                ['level_type', 'target', 'player', 'bubble'].each {
+                                    if (!fields.containsKey(it)) {
+                                        throw new GradleException("Missing ${it} in level ${number}")
+                                    }
+                                }
+                                offset = writeLevelRecord(
+                                    index, records, offset,
+                                    fields.level_type,
+                                    fields.level_tutorial ?: '',
+                                    Integer.parseInt(fields.target.trim()),
+                                    Integer.parseInt((fields.time_limit ?: '0').trim()),
+                                    Integer.parseInt((fields.aim_percent ?: '100').trim()),
+                                    fields.player,
+                                    fields.bubble
+                                )
+                                count++
+                            }
+                        } finally {
+                            reader.close()
+                        }
                     }
                 }
             }

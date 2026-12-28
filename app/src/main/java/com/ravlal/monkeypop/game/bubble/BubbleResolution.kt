@@ -15,6 +15,18 @@ internal object BubbleResolution {
         return pulseOrdinal % nonEmptyRowCount
     }
 
+    /** Picks the next rotatable gate slot, skipping permanently destroyed or player-occupied cells. */
+    fun nextGateOpenIndex(
+        gateSize: Int,
+        currentOpenIndex: Int,
+        canToggle: (Int) -> Boolean
+    ): Int? {
+        if (gateSize <= 0) return null
+        return (1..gateSize)
+            .map { step -> ((currentOpenIndex + step) % gateSize + gateSize) % gateSize }
+            .firstOrNull(canToggle)
+    }
+
     /** Returns occupied cells reachable from the ceiling without traversing gaps. */
     fun <T : Any> connectedFrom(
         roots: Iterable<T>,

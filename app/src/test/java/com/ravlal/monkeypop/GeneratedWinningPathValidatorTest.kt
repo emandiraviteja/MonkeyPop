@@ -64,18 +64,14 @@ class GeneratedWinningPathValidatorTest {
     }
 
     @Test fun sampledCollectBoardsHaveReferencePaths() {
-        val file = listOf(java.io.File("src/main/assets/data.xml"),
-            java.io.File("app/src/main/assets/data.xml")).first(java.io.File::isFile)
-        val root = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
-            .parse(file).documentElement
+        val byNumber = LevelCatalogTestLoader.loadAll().associateBy { it.number }
         for (number in listOf(101, 125, 150)) {
-            val element = root.getElementsByTagName("level$number").item(0) as org.w3c.dom.Element
-            fun field(tag: String) = element.getElementsByTagName(tag).item(0).textContent.trim()
+            val raw = byNumber.getValue(number)
             val level = MyLevel(number).apply {
                 mLevelType = LevelType.COLLECT_ITEM
-                mBubble = field("bubble")
-                mPlayer = field("player")
-                mTarget = field("target").toInt()
+                mBubble = raw.board
+                mPlayer = raw.player
+                mTarget = raw.target
                 mMove = mPlayer.length
             }
             val result = GeneratedWinningPathValidator.search(level, 12)

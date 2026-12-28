@@ -1,0 +1,962 @@
+[
+  {
+    "level": 451,
+    "level_type": "bomb_chameleon",
+    "target": 87,
+    "time_limit": 60,
+    "player": "rbgyprbpgypgybrbyrgprpb",
+    "bubble": [
+      "yybrbbppgpp",
+      "yrbrbgrgyb0",
+      "pprbRygryyb",
+      "0rggryRpp00",
+      "0yybrgggbb0",
+      "00bryyp0000",
+      "0bybyGpgg00",
+      "0byppbbrbb0",
+      "ggrgggyrbpp",
+      "0grppyggg00"
+    ]
+  },
+  {
+    "level": 452,
+    "level_type": "bomb_chameleon",
+    "target": 78,
+    "time_limit": 60,
+    "player": "pbgyrbrpygrybgprbpgybpr",
+    "bubble": [
+      "ggprrpyrrby",
+      "ppyppyypby0",
+      "yyby00gbpgy",
+      "pgbr00gbg00",
+      "pgbrpyygBp0",
+      "0prgpbYyp00",
+      "0pggbbpygp0",
+      "00yrypRg000",
+      "00yyryryy00",
+      "000bbbr0000"
+    ]
+  },
+  {
+    "level": 453,
+    "level_type": "bomb_chameleon",
+    "target": 81,
+    "time_limit": 60,
+    "player": "bgyprrgbpybprygprbgyb",
+    "bubble": [
+      "rbbggryppgp",
+      "rybgrpyygp0",
+      "Ryr00bp0brr",
+      "pprbbyyby00",
+      "0pgyyppRyR0",
+      "0ygy00rbr00",
+      "0gyrgyrbgr0",
+      "rgrYgyygb00",
+      "0rpbybbrrb0",
+      "00pbygg0000"
+    ]
+  },
+  {
+    "level": 454,
+    "level_type": "bomb_chameleon",
+    "target": 84,
+    "time_limit": 60,
+    "player": "gbyrppygrbrbgpyygbrpy",
+    "bubble": [
+      "yybrppprbrr",
+      "ybrrbbgrbb0",
+      "0byypbgrgg0",
+      "ppggpPbbg00",
+      "0prg00yypp0",
+      "0ryG00pYg00",
+      "0yygyypbgr0",
+      "rbgbbgbGr00",
+      "rrbybggbpg0",
+      "0yyppyypg00"
+    ]
+  },
+  {
+    "level": 455,
+    "level_type": "bomb_chameleon",
+    "target": 79,
+    "time_limit": 60,
+    "player": "yrgbpbygrpbyrgppyrb",
+    "bubble": [
+      "rrggrppbgpp",
+      "pyyrpbbgbb0",
+      "pbygYyppyyb",
+      "0bgbrypgg00",
+      "00GbrGbr000",
+      "0ybpgbrry00",
+      "ppypygppyb0",
+      "0YpybbBgb00",
+      "00rrppgpg00",
+      "00rbbgp0000"
+    ]
+  },
+  {
+    "level": 456,
+    "level_type": "bomb_chameleon",
+    "target": 83,
+    "time_limit": 60,
+    "player": "prbgyyprbggypbrrpbygpgb",
+    "bubble": [
+      "yggpyyrrypp",
+      "ygbpggyryp0",
+      "bRrbp0yppbb",
+      "byrg00Ybg00",
+      "ppygbbgbpg0",
+      "Bbbyrgrrp00",
+      "0rryrppggb0",
+      "0bby00pyb00",
+      "0bgrbyryyb0",
+      "00grbyr0000"
+    ]
+  },
+  {
+    "level": 457,
+    "level_type": "bomb_chameleon",
+    "target": 82,
+    "time_limit": 60,
+    "player": "pbrygprygbrypgbyrbgppgb",
+    "bubble": [
+      "ppbyybppgbb",
+      "bbgybrygby0",
+      "yyg0pry0rry",
+      "bbypyrbRr00",
+      "rryygybgyy0",
+      "0gbgrrygb00",
+      "0pgbppyPgb0",
+      "0pbPggypy00",
+      "00rrgpbpy00",
+      "000rpbb0000"
+    ]
+  },
+  {
+    "level": 458,
+    "level_type": "bomb_chameleon",
+    "target": 84,
+    "time_limit": 60,
+    "player": "rgbpyrbypgpgbyrgbrypy",
+    "bubble": [
+      "yyypggrrggr",
+      "bbgpgyybgr0",
+      "Yyygrrpbppp",
+      "ppb000pyy00",
+      "yybgbbrYrr0",
+      "0Pbgyrrpp00",
+      "pprpyypGbb0",
+      "0rprrpbgp00",
+      "0bbpbbrbgp0",
+      "00byybr0000"
+    ]
+  },
+  {
+    "level": 459,
+    "level_type": "bomb_chameleon",
+    "target": 80,
+    "time_limit": 60,
+    "player": "rbpgygbpyrgprbyypbg",
+    "bubble": [
+      "bbbpbpprgyy",
+      "yyppbRrgry0",
+      "0bbrrgpgbr0",
+      "0byyggpYb00",
+      "ggrg00bybr0",
+      "0rgbgbyPr00",
+      "bgPbygGpgy0",
+      "bgpy00pgy00",
+      "0gpbpgyypp0",
+      "00bpgpp0000"
+    ]
+  },
+  {
+    "level": 460,
+    "level_type": "bomb_chameleon",
+    "target": 96,
+    "time_limit": 60,
+    "player": "grypbgbyrpyrgpbyrgpbpbgyr",
+    "bubble": [
+      "ggyyrbyrrpp",
+      "rryrbbRypr0",
+      "Gppp00pybrr",
+      "ggRbpypRb00",
+      "0rrbBpyrgg0",
+      "0bgg00Yry00",
+      "0gbrryyyby0",
+      "ygppgprbp00",
+      "yrrggpbrgp0",
+      "0rbbygbgp00",
+      "00ybrygrr00",
+      "00yrypp0000"
+    ]
+  },
+  {
+    "level": 461,
+    "level_type": "bomb_chameleon",
+    "target": 87,
+    "time_limit": 60,
+    "player": "gypbrypbrgbgrypybpgrbpg",
+    "bubble": [
+      "yrggppyrrgg",
+      "yrbgyyppbb0",
+      "ybgbrrggbpp",
+      "0bggBppGy00",
+      "0yybprgbby0",
+      "00bprgg0000",
+      "0ggryyppb00",
+      "0yPrygpbpp0",
+      "ggybrgbygrr",
+      "0rrbbgbyg00"
+    ]
+  },
+  {
+    "level": 462,
+    "level_type": "bomb_chameleon",
+    "target": 78,
+    "time_limit": 60,
+    "player": "ybrgpgrpbygyprbygprbygb",
+    "bubble": [
+      "ggbpprryggy",
+      "pbbryyrypy0",
+      "pggr00Gggpp",
+      "ybpp00prr00",
+      "yybbyrrprP0",
+      "0rgybrpbp00",
+      "0rgrbYyybp0",
+      "00rggbyb000",
+      "00yybbppp00",
+      "000yrgg0000"
+    ]
+  },
+  {
+    "level": 463,
+    "level_type": "bomb_chameleon",
+    "target": 81,
+    "time_limit": 60,
+    "player": "brpyggypbrgpybrpygrbp",
+    "bubble": [
+      "bbypbyybbyy",
+      "grypbbrbpy0",
+      "grg00rr0rpY",
+      "ypprbbprp00",
+      "0yyPrppybb0",
+      "0ggb00ypp00",
+      "0yBbrgGrgp0",
+      "gyprggrgr00",
+      "0gpgyryppr0",
+      "00pgyry0000"
+    ]
+  },
+  {
+    "level": 464,
+    "level_type": "bomb_chameleon",
+    "target": 84,
+    "time_limit": 60,
+    "player": "brypgrpgbyygrpbbrpgyb",
+    "bubble": [
+      "rryppbbpgrr",
+      "rybrpypygp0",
+      "0ppbryPbyp0",
+      "yygbyrrbp00",
+      "0ygy00bygg0",
+      "0pyb00byb00",
+      "0pbbyYpggb0",
+      "ggRrypRrr00",
+      "bbgrbbggbb0",
+      "0pprpprrr00"
+    ]
+  },
+  {
+    "level": 465,
+    "level_type": "bomb_chameleon",
+    "target": 79,
+    "time_limit": 60,
+    "player": "pbryggrpbypbrgyyprb",
+    "bubble": [
+      "ppyypyrgggy",
+      "bggpyrprpy0",
+      "byyPyGpyrpy",
+      "0ybbrbybb00",
+      "00ggrbrp000",
+      "0bbyyrprr00",
+      "PpYbpggYbr0",
+      "0pypryyby00",
+      "00gyrgggy00",
+      "00gbbpp0000"
+    ]
+  },
+  {
+    "level": 466,
+    "level_type": "bomb_chameleon",
+    "target": 83,
+    "time_limit": 60,
+    "player": "rpbgyrypgbprbgypygbrrgb",
+    "bubble": [
+      "rrbyybyrpgg",
+      "gbggbyrbpr0",
+      "gpppr0gpbbr",
+      "bgyr00gpp00",
+      "bgbyggpbgP0",
+      "Bpbrrgpbg00",
+      "0pgyyyPyyg0",
+      "0ygb00rpb00",
+      "0ybbybrrpb0",
+      "00ppybb0000"
+    ]
+  },
+  {
+    "level": 467,
+    "level_type": "bomb_chameleon",
+    "target": 82,
+    "time_limit": 60,
+    "player": "gprbybrpgyrpbyggrpbyryp",
+    "bubble": [
+      "bpyygyyppby",
+      "bprrgyrrby0",
+      "ggr0ppb0rpp",
+      "gyygbbpgg00",
+      "rrgRggpYyg0",
+      "0rgyyrryr00",
+      "0pypprppgr0",
+      "0pyRggprg00",
+      "00prgbbrg00",
+      "000ryyy0000"
+    ]
+  },
+  {
+    "level": 468,
+    "level_type": "bomb_chameleon",
+    "target": 84,
+    "time_limit": 60,
+    "player": "bpryggbpryrgpbybgyprr",
+    "bubble": [
+      "rrbbprpbbpp",
+      "pyrpgrprrp0",
+      "pyryygPgyrR",
+      "bgy000gyp00",
+      "bgpYrgppyp0",
+      "0pbrgrrgg00",
+      "yyybpyyBpp0",
+      "0bggpbbgr00",
+      "0bbpyypgrr0",
+      "00pggyp0000"
+    ]
+  },
+  {
+    "level": 469,
+    "level_type": "bomb_chameleon",
+    "target": 80,
+    "time_limit": 60,
+    "player": "rypbgprbgyybpgrpgby",
+    "bubble": [
+      "rbppyppyybb",
+      "rbbybbyppb0",
+      "0ggrrbRpyy0",
+      "0GrppgrYy00",
+      "yppy00grgg0",
+      "0Gygrbbyr00",
+      "yppgbrryrp0",
+      "ybrb00Ggp00",
+      "0brbybyygp0",
+      "00ppyby0000"
+    ]
+  },
+  {
+    "level": 470,
+    "level_type": "bomb_chameleon",
+    "target": 96,
+    "time_limit": 60,
+    "player": "rbypgrybgpprbyggpbrygprby",
+    "bubble": [
+      "bbggrrbbyyy",
+      "grryybgrbp0",
+      "ggby00Ygrbp",
+      "pbppgbyRg00",
+      "0pgrpgbygP0",
+      "0gyr00rpp00",
+      "0pybbyrgrr0",
+      "pbppyRggp00",
+      "ggbggpyyyp0",
+      "0yyypbbgY00",
+      "00rrrYppg00",
+      "00bbbyy0000"
+    ]
+  },
+  {
+    "level": 471,
+    "level_type": "bomb_chameleon",
+    "target": 87,
+    "time_limit": 60,
+    "player": "pgyrbbprygrbpgybgyprbgy",
+    "bubble": [
+      "bbggrrbbpyy",
+      "gyyprybppr0",
+      "gbggpgygggr",
+      "0bgrpgrrr00",
+      "0bGrybbYyy0",
+      "00bRypp0000",
+      "0yybggpbg00",
+      "0gbrbrbpgr0",
+      "ggrrbryppgr",
+      "0ppggyybb00"
+    ]
+  },
+  {
+    "level": 472,
+    "level_type": "bomb_chameleon",
+    "target": 78,
+    "time_limit": 60,
+    "player": "pgrbybprygpyrgbybgprygp",
+    "bubble": [
+      "rpbbppbbbrr",
+      "rpgyyPrggp0",
+      "yyrg00rrpgp",
+      "ggry00gPp00",
+      "rrbbybpgbb0",
+      "0gppbrppg00",
+      "0gyygbrYgg0",
+      "00gpgyyb000",
+      "00gprrgrb00",
+      "000bbgr0000"
+    ]
+  },
+  {
+    "level": 473,
+    "level_type": "bomb_chameleon",
+    "target": 81,
+    "time_limit": 60,
+    "player": "rypgbrgybppyrgbpbrygy",
+    "bubble": [
+      "ypryygbbppb",
+      "ypryggrpbb0",
+      "pbP00br0Rrr",
+      "pbgrbrYbg00",
+      "0yygryypbg0",
+      "0rrG00prp00",
+      "0ggbrbbrpy0",
+      "ppbrgbpyy00",
+      "0pggygpbrr0",
+      "00ppyyb0000"
+    ]
+  },
+  {
+    "level": 474,
+    "level_type": "bomb_chameleon",
+    "target": 84,
+    "time_limit": 60,
+    "player": "rbpgygrpbypbygrygrbpr",
+    "bubble": [
+      "rrrgbyybbyr",
+      "bbgybgbryr0",
+      "0RrrygPyrY0",
+      "gbgppbygp00",
+      "0gbg00bgRp0",
+      "0bpy00yyr00",
+      "0yypyppbrp0",
+      "bbygbrybp00",
+      "rrbgbrygyy0",
+      "0yybppggy00"
+    ]
+  },
+  {
+    "level": 475,
+    "level_type": "bomb_chameleon",
+    "target": 79,
+    "time_limit": 60,
+    "player": "bygrpybpgrgpybrbrpy",
+    "bubble": [
+      "yrpgyrrpyyy",
+      "yrpgyygprr0",
+      "bbPgbbgprgg",
+      "0bppGrgbb00",
+      "00rrrpry000",
+      "0gyypybbp00",
+      "rrgrrbyrYp0",
+      "0grGbPryp00",
+      "00bgygppy00",
+      "00bgygg0000"
+    ]
+  },
+  {
+    "level": 476,
+    "level_type": "bomb_chameleon",
+    "target": 79,
+    "time_limit": 60,
+    "player": "bprgybypgrypgrbpgyrbgrbp",
+    "bubble": [
+      "rrybbggppbb",
+      "pgybrrpbrr0",
+      "pgrBr0ggbgo",
+      "prpp00prg00",
+      "bopgrrprpp0",
+      "bbgpyygyy00",
+      "0rrppGgbbB0",
+      "0gyo00Ryy00",
+      "0gyrprrybb0",
+      "00rpyyr0000"
+    ]
+  },
+  {
+    "level": 477,
+    "level_type": "bomb_chameleon",
+    "target": 78,
+    "time_limit": 60,
+    "player": "rbypgyrgbpbyrgprbgpyrpyg",
+    "bubble": [
+      "yryygbbpryy",
+      "yrrgpbrprg0",
+      "pYb0rpr0bbg",
+      "pbrrypbpy00",
+      "gRppPybpgy0",
+      "0ggborBgb00",
+      "0gybpyrpbg0",
+      "0pypoyopg00",
+      "00pbbpryy00",
+      "000yypr0000"
+    ]
+  },
+  {
+    "level": 478,
+    "level_type": "bomb_chameleon",
+    "target": 80,
+    "time_limit": 60,
+    "player": "rgbpygrybppgbrypbgrybp",
+    "bubble": [
+      "rbbggbbrrbb",
+      "rprppgbggr0",
+      "opprRgYppyr",
+      "yoy000ypy00",
+      "ygbyrBgybr0",
+      "0gbrrbgbr00",
+      "rryyYgbryy0",
+      "0gBbbgrbp00",
+      "0gppoypbpp0",
+      "00bbypp0000"
+    ]
+  },
+  {
+    "level": 479,
+    "level_type": "bomb_chameleon",
+    "target": 76,
+    "time_limit": 60,
+    "player": "ypbgrgybrpprgbygrpyb",
+    "bubble": [
+      "ypgyybbbyyy",
+      "ypgbyggogp0",
+      "0Ypbbpopgp0",
+      "0rPggpypG00",
+      "Rrpr00yRrr0",
+      "0prpgypyy00",
+      "pyybpgpobb0",
+      "ppob00gpy00",
+      "0rrggygbpy0",
+      "00ppgyb0000"
+    ]
+  },
+  {
+    "level": 480,
+    "level_type": "bomb_chameleon",
+    "target": 92,
+    "time_limit": 60,
+    "player": "bpyrgygprbgrpybpgrybbyprgb",
+    "bubble": [
+      "rrpygpprprr",
+      "ogpygbrpbp0",
+      "ggRp00bBybp",
+      "prrggrryg00",
+      "0pyygyypgg0",
+      "0gPp00gpP00",
+      "0bgpgrogyg0",
+      "bygpgrpyg00",
+      "rryobbypyr0",
+      "0YprpRyor00",
+      "00prpyggg00",
+      "00ggyrr0000"
+    ]
+  },
+  {
+    "level": 481,
+    "level_type": "bomb_chameleon",
+    "target": 83,
+    "time_limit": 60,
+    "player": "prbygrgbpygbprygrpybygrp",
+    "bubble": [
+      "rrbbggpgppg",
+      "yryygppgpg0",
+      "yPbboryybbg",
+      "0pprrorpG00",
+      "0yyybgrPpp0",
+      "00gbYgy0000",
+      "0bgyygygp00",
+      "0bporrgpbb0",
+      "gggpbbgybpg",
+      "0rrbrrypp00"
+    ]
+  },
+  {
+    "level": 482,
+    "level_type": "bomb_chameleon",
+    "target": 74,
+    "time_limit": 60,
+    "player": "yrbgpgrybprbgypgpyrbybgr",
+    "bubble": [
+      "ggpyyggpbby",
+      "bpobrrgpoy0",
+      "brbb00Brrbb",
+      "rppr00bpY00",
+      "oggyrpbpgg0",
+      "0yrypgyRg00",
+      "0yrbbgbyrr0",
+      "00ygppbY000",
+      "00ybgybpp00",
+      "000bygg0000"
+    ]
+  },
+  {
+    "level": 483,
+    "level_type": "bomb_chameleon",
+    "target": 77,
+    "time_limit": 60,
+    "player": "grypbrpgybrgypbbpygryr",
+    "bubble": [
+      "pbbyyypprgg",
+      "pgrrbbprop0",
+      "rrg00yr0rpp",
+      "gRppYyrGg00",
+      "0gryrrgryg0",
+      "0pry00gyg00",
+      "0gpbyBbboy0",
+      "gRybogrry00",
+      "0grypgbyry0",
+      "00rppby0000"
+    ]
+  },
+  {
+    "level": 484,
+    "level_type": "bomb_chameleon",
+    "target": 80,
+    "time_limit": 60,
+    "player": "rgpbygyrpbygbrpypgrbyg",
+    "bubble": [
+      "grryypggbpp",
+      "gbrboppybr0",
+      "0bPpbggyyr0",
+      "BggprrGrp00",
+      "0yyo00pprp0",
+      "0Pyr00bog00",
+      "0ypprRgbgb0",
+      "ybgbbgrpb00",
+      "ggbgbgrbpy0",
+      "0grryyyby00"
+    ]
+  },
+  {
+    "level": 485,
+    "level_type": "bomb_chameleon",
+    "target": 75,
+    "time_limit": 60,
+    "player": "pybgrgprybbrpgygbyrp",
+    "bubble": [
+      "rpygbggpbpp",
+      "rpygbbppbg0",
+      "yybroPrrRog",
+      "0bryypygg00",
+      "00Bppbpy000",
+      "0pgobrrgg00",
+      "PpygyypPyy0",
+      "0ybbppbbp00",
+      "00oggbyrp00",
+      "00ppbyr0000"
+    ]
+  },
+  {
+    "level": 486,
+    "level_type": "bomb_chameleon",
+    "target": 79,
+    "time_limit": 60,
+    "player": "grybpyrpgbgbyrprgypbgrby",
+    "bubble": [
+      "ggpggbbyypg",
+      "rppgbrpopg0",
+      "pryyR0rpbbG",
+      "pgyr00pgg00",
+      "bgbroyyByG0",
+      "bgbppgbyb00",
+      "0bygrrgbgb0",
+      "0ybg00pgy00",
+      "0orbgypgyy0",
+      "00ryybb0000"
+    ]
+  },
+  {
+    "level": 487,
+    "level_type": "bomb_chameleon",
+    "target": 78,
+    "time_limit": 60,
+    "player": "rgpbybgpryyrpbgygbprgbry",
+    "bubble": [
+      "rbbyrrbprrr",
+      "gyyggbpobp0",
+      "ogr0rrb0gbp",
+      "yrPbrggrg00",
+      "yybbgpgrYp0",
+      "0grrgppbp00",
+      "0Ggyybgbyb0",
+      "0rrBpbgyb00",
+      "00rbpyopp00",
+      "000bygg0000"
+    ]
+  },
+  {
+    "level": 488,
+    "level_type": "bomb_chameleon",
+    "target": 80,
+    "time_limit": 60,
+    "player": "ybpgrrbpyggrpbypbyrggy",
+    "bubble": [
+      "rgbbgbrpppg",
+      "rgrrgbryrg0",
+      "yyppGyybyrG",
+      "rbb000bry00",
+      "royggrrgrR0",
+      "0yrbbyygb00",
+      "ggYrgyopYb0",
+      "0yygpgpyr00",
+      "0obbpbgryr0",
+      "00yybgr0000"
+    ]
+  },
+  {
+    "level": 489,
+    "level_type": "bomb_chameleon",
+    "target": 76,
+    "time_limit": 60,
+    "player": "pygbrpbrgyrbpgyrbpgy",
+    "bubble": [
+      "ggyrbbgyybr",
+      "ryroyygrbr0",
+      "0rgbpbbrBg0",
+      "0pgbpggpg00",
+      "bbpY00rypP0",
+      "0yyrroryr00",
+      "oppRybbprb0",
+      "bbgy00pYb00",
+      "0ogrrbrryy0",
+      "00yybpp0000"
+    ]
+  },
+  {
+    "level": 490,
+    "level_type": "bomb_chameleon",
+    "target": 92,
+    "time_limit": 60,
+    "player": "ybrpgprgybyrbpgrygpbrgypbg",
+    "bubble": [
+      "rrgpyyrrgpp",
+      "pggpyppbgp0",
+      "pyyy00ggbrr",
+      "PgbbrRbpo00",
+      "0gppBrbbpg0",
+      "0yyb00gGg00",
+      "0bGgbygyyp0",
+      "byrgrybGp00",
+      "yyrporobbo0",
+      "0bpgggppg00",
+      "00bbrybbg00",
+      "00rryyb0000"
+    ]
+  },
+  {
+    "level": 491,
+    "level_type": "bomb_chameleon",
+    "target": 83,
+    "time_limit": 60,
+    "player": "rypbgpbgrygbrpygpbrybyrg",
+    "bubble": [
+      "ggrggyyppyy",
+      "yryrgprggg0",
+      "yobyrpBpRyo",
+      "0bgbrbpoy00",
+      "0rrgbgbgrr0",
+      "00gbgyg0000",
+      "0ppryybGb00",
+      "0brBpbpbrr0",
+      "bbrbbprpggg",
+      "0pppyyryy00"
+    ]
+  },
+  {
+    "level": 492,
+    "level_type": "bomb_chameleon",
+    "target": 74,
+    "time_limit": 60,
+    "player": "rybgpygbrpbpgyrgrbypprby",
+    "bubble": [
+      "rrpbpgrrygg",
+      "gypbpgbybr0",
+      "gyrg00bpbGr",
+      "orrg00pgb00",
+      "ppGbBrggGp0",
+      "0yybrpbyp00",
+      "0bbgbpbyyo0",
+      "00ygrogb000",
+      "00yrrygrb00",
+      "000bbyr0000"
+    ]
+  },
+  {
+    "level": 493,
+    "level_type": "bomb_chameleon",
+    "target": 77,
+    "time_limit": 60,
+    "player": "rgypbyrgbppbrgybgyprpy",
+    "bubble": [
+      "ppryppygppp",
+      "prrygoygyy0",
+      "rgb00gr0ogg",
+      "rgbgRrbrb00",
+      "0brrggbrpb0",
+      "0byo00Ppy00",
+      "0ryypRrryb0",
+      "yrbGpybYb00",
+      "0ybbggybgg0",
+      "00pppyb0000"
+    ]
+  },
+  {
+    "level": 494,
+    "level_type": "bomb_chameleon",
+    "target": 80,
+    "time_limit": 60,
+    "player": "pygbrrypbgprbgygpyrbgr",
+    "bubble": [
+      "rrprrbbggyy",
+      "rgpgyrryry0",
+      "0gygyRbbyr0",
+      "oyropprBy00",
+      "0prr00rypp0",
+      "0pgg00ybb00",
+      "0RrryyGggp0",
+      "bpbgbrrPp00",
+      "bopbgbpyyr0",
+      "0ggrrrpyr00"
+    ]
+  },
+  {
+    "level": 495,
+    "level_type": "bomb_chameleon",
+    "target": 75,
+    "time_limit": 60,
+    "player": "bprgybpgyrprbygpgybr",
+    "bubble": [
+      "rrbbggbppyy",
+      "royypbrror0",
+      "ppgYpyybryr",
+      "0rgbbrGby00",
+      "00rPgrbg000",
+      "0ppbgobgr00",
+      "rrgbrybRyr0",
+      "0bgrPyory00",
+      "00brypggr00",
+      "00byypp0000"
+    ]
+  },
+  {
+    "level": 496,
+    "level_type": "bomb_chameleon",
+    "target": 79,
+    "time_limit": 60,
+    "player": "bgpyrrpbygypbgrgprbyygbp",
+    "bubble": [
+      "bbbryybpprr",
+      "ygrpgbggbb0",
+      "pygpg0Gppgo",
+      "pbrg00byg00",
+      "BbryyBbybb0",
+      "ppGrygprr00",
+      "0yygrgpbbb0",
+      "0pbg00ggo00",
+      "0pgbrgporr0",
+      "00grggp0000"
+    ]
+  },
+  {
+    "level": 497,
+    "level_type": "bomb_chameleon",
+    "target": 78,
+    "time_limit": 60,
+    "player": "byprgbrygprbgpygybrpbgrp",
+    "bubble": [
+      "yybpbbypggg",
+      "ygbppybpry0",
+      "ogr0yBb0pry",
+      "poryggpgy00",
+      "ppbbrrpggy0",
+      "0rppYgyry00",
+      "0rbbrgyrbr0",
+      "0RgoryBbr00",
+      "00ggbbrrb00",
+      "000bppr0000"
+    ]
+  },
+  {
+    "level": 498,
+    "level_type": "bomb_chameleon",
+    "target": 80,
+    "time_limit": 60,
+    "player": "gyrpbbprygypgrbypgbryg",
+    "bubble": [
+      "rbbgrrybbgp",
+      "rogogbyrgp0",
+      "yyppgbggryy",
+      "rRb000pYr00",
+      "rbbgyBpypp0",
+      "0pggybyrr00",
+      "rrpbrbppbb0",
+      "0BbrrPrro00",
+      "0rrybyypbb0",
+      "00ybggp0000"
+    ]
+  },
+  {
+    "level": 499,
+    "level_type": "bomb_chameleon",
+    "target": 76,
+    "time_limit": 60,
+    "player": "rybpgrpygbgybrpypbrg",
+    "bubble": [
+      "ppybbggyygg",
+      "byppgporpr0",
+      "0bGgRpprpr0",
+      "0bpgrryyg00",
+      "Rrpp00prpg0",
+      "0rrogpyrp00",
+      "bboyrgyygG0",
+      "rryr00Pgb00",
+      "0bboppgygb0",
+      "00yypgy0000"
+    ]
+  },
+  {
+    "level": 500,
+    "level_type": "bomb_chameleon",
+    "target": 91,
+    "time_limit": 60,
+    "player": "yrbpgrbypgbgyrpgbpryygpbrpry",
+    "bubble": [
+      "rrggrrggypp",
+      "yopgbbgyry0",
+      "ybbp00rpYry",
+      "rrPyorbpg00",
+      "0ppyggbyYg0",
+      "0ybb00ybg00",
+      "0ypprrobrr0",
+      "rrBbggbyg00",
+      "roypbrrPyg0",
+      "0ygpyogpp00",
+      "00Ygrygrr00",
+      "00bbrbb0000"
+    ]
+  }
+]

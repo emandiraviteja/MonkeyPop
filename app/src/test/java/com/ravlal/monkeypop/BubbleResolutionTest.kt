@@ -142,6 +142,57 @@ class BubbleResolutionTest {
         assertNull(BubbleResolution.nearestAvailable(cells, 0f, 0f, { false }) { it.x to it.y })
     }
 
+    @Test fun nextGateOpenIndexSkipsDestroyedAndPlayerOccupiedCells() {
+        val intact = listOf(true, false, false, true, true)
+        assertEquals(0, BubbleResolution.nextGateOpenIndex(intact.size, -1) { intact[it] })
+        assertEquals(3, BubbleResolution.nextGateOpenIndex(intact.size, 0) { intact[it] })
+        assertEquals(4, BubbleResolution.nextGateOpenIndex(intact.size, 3) { intact[it] })
+        assertEquals(0, BubbleResolution.nextGateOpenIndex(intact.size, 4) { intact[it] })
+        assertNull(BubbleResolution.nextGateOpenIndex(intact.size, 0) { false })
+        assertNull(BubbleResolution.nextGateOpenIndex(0, -1) { true })
+    }
+
+    @Test fun bombingSupportBridgeOrOpeningGateDropsDisconnectedBubbles() {
+        // ceiling -> gate -> leftOrange1 -> leftOrange2
+        // ceiling -> rightSide
+        val ceiling = Cell(0, occupied = true)
+        val gate = Cell(1, occupied = true)
+        val leftOrange1 = Cell(2, occupied = true)
+        val leftOrange2 = Cell(3, occupied = true)
+        val rightSide = Cell(4, occupied = true)
+        val graph = mapOf(
+            ceiling to listOf(gate, rightSide),
+            gate to listOf(ceiling, leftOrange1),
+            leftOrange1 to listOf(gate, leftOrange2),
+            leftOrange2 to listOf(leftOrange1),
+            rightSide to listOf(ceiling)
+        )
+
+        val beforeOpen = BubbleResolution.connectedFrom(
+            roots = listOf(ceiling),
+            neighbors = { graph[it].orEmpty() },
+            isOccupied = { it.occupied }
+        )
+        assertTrue(leftOrange1 in beforeOpen && leftOrange2 in beforeOpen)
+
+        val openGate = gate.copy(occupied = false)
+        val afterGraph = mapOf(
+            ceiling to listOf(openGate, rightSide),
+            openGate to listOf(ceiling, leftOrange1),
+            leftOrange1 to listOf(openGate, leftOrange2),
+            leftOrange2 to listOf(leftOrange1),
+            rightSide to listOf(ceiling)
+        )
+        val afterOpen = BubbleResolution.connectedFrom(
+            roots = listOf(ceiling),
+            neighbors = { afterGraph[it].orEmpty() },
+            isOccupied = { it.occupied }
+        )
+        assertTrue(ceiling in afterOpen && rightSide in afterOpen)
+        assertFalse(leftOrange1 in afterOpen)
+        assertFalse(leftOrange2 in afterOpen)
+    }
+
     private data class Cell(val id: Int, val occupied: Boolean)
     private data class Slot(val id: String, val x: Float, val y: Float, val available: Boolean)
 }

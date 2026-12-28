@@ -21,6 +21,9 @@ interface LevelProgressDao {
     @Query("SELECT * FROM level_progress WHERE level > :after ORDER BY level LIMIT :limit")
     fun after(after: Int, limit: Int): List<LevelProgress>
 
+    @Query("SELECT COUNT(*) FROM level_progress WHERE stars >= 3")
+    fun countThreeStarLevels(): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun put(progress: LevelProgress)
 

@@ -48,12 +48,17 @@ import com.ravlal.monkeypop.services.sound.MySoundEvent
 import com.ravlal.monkeypop.services.sound.MySoundManager
 import com.ravlal.monkeypop.services.timer.LivesTimer
 import com.ravlal.monkeypop.services.timer.WheelTimer
+import com.ravlal.monkeypop.services.cloud.PlayGamesStats
 import com.ravlal.monkeypop.services.notifications.SmartNotificationScheduler
+import com.ravlal.monkeypop.services.update.AppUpdateUiState
 import com.ravlal.monkeypop.ui.components.CurtainTransitionOverlay
 import com.ravlal.monkeypop.ui.components.LocalGameHapticsEnabled
 import com.ravlal.monkeypop.ui.components.LocalReduceMotionEnabled
 import com.ravlal.monkeypop.ui.dialogs.ShopProductUi
 import com.ravlal.monkeypop.ui.dialogs.CloudRestoreDialogOverlay
+import com.ravlal.monkeypop.ui.dialogs.InAppUpdateDialogOverlay
+import com.ravlal.monkeypop.ui.dialogs.UpdateDownloadBanner
+import com.ravlal.monkeypop.ui.dialogs.WhatsNewDialogOverlay
 import com.ravlal.monkeypop.ui.screens.GameScreen
 import com.ravlal.monkeypop.ui.screens.GameScreenActions
 import com.ravlal.monkeypop.ui.screens.LevelDialogData
@@ -90,6 +95,8 @@ private object Routes {
 fun MonkeyPopNavHost(mainActivity: MainActivity) {
     val repository = mainActivity.userProfileRepository
     val cloudRestoreChoice by mainActivity.cloudRestoreChoice.collectAsState(initial = null)
+    val appUpdateState by mainActivity.appUpdateState.collectAsState()
+    val pendingWhatsNew by mainActivity.pendingWhatsNew.collectAsState()
     val hapticsEnabled by remember(repository) {
         repository.profileFlow.map { it.hapticsEnabled }.distinctUntilChanged()
     }.collectAsState(initial = repository.isHapticsEnabled)
@@ -233,6 +240,43 @@ fun MonkeyPopNavHost(mainActivity: MainActivity) {
                 onNotNow = mainActivity::dismissCloudRestorePrompt,
                 onLoadCloud = mainActivity::loadCloudRestorePrompt
             )
+        }
+
+        // Non-blocking top banner while a Flexible Play Store update downloads in the background
+        val downloadState = appUpdateState as? AppUpdateUiState.Downloading
+        UpdateDownloadBanner(
+            visible = downloadState != null,
+            progress = downloadState?.progress
+        )
+
+        // Show What's New / In-App Update dialogs only on safe non-gameplay screens (never stack!)
+        val onSafeOverlayRoute = currentRoute == Routes.MENU || currentRoute == Routes.MAP
+        if (onSafeOverlayRoute && cloudRestoreChoice == null) {
+            if (pendingWhatsNew != null) {
+                WhatsNewDialogOverlay(
+                    notes = pendingWhatsNew,
+                    onOk = {
+                        mainActivity.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+                        mainActivity.acknowledgeWhatsNew()
+                    }
+                )
+            } else {
+                InAppUpdateDialogOverlay(
+                    state = appUpdateState,
+                    onUpdateNow = {
+                        mainActivity.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+                        mainActivity.startFlexibleAppUpdate()
+                    },
+                    onRestartToInstall = {
+                        mainActivity.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+                        mainActivity.completeAppUpdate()
+                    },
+                    onLater = {
+                        mainActivity.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+                        mainActivity.dismissAppUpdatePrompt()
+                    }
+                )
+            }
         }
     }
     }
@@ -393,7 +437,9 @@ private fun MapRoute(
             initialWheelReady = wheelTimer.isWheelReady,
             initialPlayerName = repo.playerName,
             products = products
-        )
+        ).apply {
+            profileNameSet = repo.isProfileNameSet
+        }
     }
 
     LaunchedEffect(openProfile) {
@@ -425,6 +471,27 @@ private fun MapRoute(
     LaunchedEffect(mainActivity, state) {
         mainActivity.playGamesSignInFailed.collect { failed ->
             state.cloudSignInFailed = failed
+            if (!failed) {
+                PlayGamesStats.loadCurrentPlayerProfile(mainActivity) { gamer ->
+                    state.gamerDisplayName = gamer.displayName
+                    if (gamer.avatarBitmap != null) {
+                        state.gamerAvatarBitmap = gamer.avatarBitmap
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(state.showPlayerName) {
+        if (state.showPlayerName && !state.cloudSignInFailed &&
+            (state.gamerAvatarBitmap == null || state.gamerDisplayName == null)
+        ) {
+            PlayGamesStats.loadCurrentPlayerProfile(mainActivity) { gamer ->
+                state.gamerDisplayName = gamer.displayName
+                if (gamer.avatarBitmap != null) {
+                    state.gamerAvatarBitmap = gamer.avatarBitmap
+                }
+            }
         }
     }
 
@@ -461,9 +528,12 @@ private fun MapRoute(
     LaunchedEffect(repo, state) {
         repo.profileFlow.collect { profile ->
             state.completedLevels = profile.completedLevels
+            state.totalStars = profile.totalStars
+            state.threeStarLevels = repo.getThreeStarLevelCount()
             state.currentLevel = repo.currentLevel
             state.coin = profile.coins
             state.playerName = profile.playerName
+            state.profileNameSet = profile.profileNameSet
             state.dailyLoginStatus = repo.getDailyLoginStatus()
             val wheelStatus = repo.getWheelStatus()
             state.wheelStatus = wheelStatus

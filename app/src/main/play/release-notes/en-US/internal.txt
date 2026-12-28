@@ -1,7 +1,7 @@
-v1.0.0.12 (Internal Testing)
-- New L1-L100 variety curve & frosted Ice Shell mechanic
-- New L125-L150 Honey Sap mechanic with animations & HUD pill
-- Rebuilt L501-L600 Timber Fortress with small/large wood, locked, ice, bomb, chameleon & timed mixes
-- Fixed top-edge/corner shot matching & renamed PB label to Best
-- Shorter intro banners & smaller audio size (.m4a)
-- 3-tab Settings, smart reminders, haptics, combo juice, Play Games & In-App Review
+v1.0.0.13 (Internal Testing)
+- 3 Global Leaderboards: Highest Level, Total Stars, and 3-Star Mastery
+- 42 Play Games Medals: custom Level, Star, and 3-Star badges
+- Refreshed Profile & Map: Trophy HUD button, avatar, Next Badge goal & quick links
+- Smart In-App Updates: background Play Store updates with version transition dialog
+- What's New dialog on upgrade & reopenable from Settings > Help
+- Balanced Level 601 plus smoother shifting-ring and floater pops

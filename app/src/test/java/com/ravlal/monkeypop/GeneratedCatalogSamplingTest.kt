@@ -5,29 +5,21 @@ import com.ravlal.monkeypop.game.level.BoardConnectivity
 import com.ravlal.monkeypop.game.level.GeneratedLevels
 import com.ravlal.monkeypop.game.level.LevelType
 import com.ravlal.monkeypop.game.level.MyLevel
-import java.io.File
 import java.util.Random
-import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.w3c.dom.Element
 
 class GeneratedCatalogSamplingTest {
     @Test fun generatedCatalogSampleKeepsObjectivesConnectedAndVaried() {
-        val file = listOf(File("src/main/assets/data.xml"), File("app/src/main/assets/data.xml"))
-            .first(File::isFile)
-        val root = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).documentElement
-        val templates = (1..2230).map { number ->
-            val element = root.getElementsByTagName("level$number").item(0) as Element
-            fun field(name: String): String = element.getElementsByTagName(name).item(0)?.textContent?.trim() ?: ""
-            MyLevel(number).apply {
-                setLevelType(field("level_type"))
-                mTarget = field("target").toInt()
-                mPlayer = field("player")
-                mBubble = field("bubble")
-                mTimeLimitSeconds = field("time_limit").toIntOrNull() ?: 0
-                mAimPercent = field("aim_percent").toIntOrNull() ?: 100
+        val templates = LevelCatalogTestLoader.loadAll().map { raw ->
+            MyLevel(raw.number).apply {
+                setLevelType(raw.levelType)
+                mTarget = raw.target
+                mPlayer = raw.player
+                mBubble = raw.board
+                mTimeLimitSeconds = raw.timeLimitSeconds
+                mAimPercent = raw.aimPercent
             }
         }
         val silhouettes = HashSet<String>()

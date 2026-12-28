@@ -1,12 +1,9 @@
 package com.ravlal.monkeypop
 
 import com.ravlal.monkeypop.game.bubble.IceShellRules
-import java.io.File
-import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.w3c.dom.Element
 
 class IceShellRulesTest {
     private data class Cell(val row: Int, val col: Int)
@@ -52,19 +49,15 @@ class IceShellRulesTest {
 
     @Test
     fun levels1To100HaveDiverseMechanicsAndUniqueSilhouettes() {
-        val file = listOf(File("src/main/assets/data.xml"), File("app/src/main/assets/data.xml"))
-            .first(File::isFile)
-        val root = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).documentElement
+        val byNumber = LevelCatalogTestLoader.loadAll().associateBy { it.number }
         val types = HashSet<String>()
         val silhouettes = HashSet<String>()
         for (n in 1..100) {
-            val el = root.getElementsByTagName("level$n").item(0) as Element
-            fun field(name: String) = el.getElementsByTagName(name).item(0).textContent.trim()
-            val t = field("level_type")
-            types.add(t)
-            val board = field("bubble").filterNot(Char::isWhitespace)
+            val raw = byNumber.getValue(n)
+            types.add(raw.levelType)
+            val board = raw.board
             assertTrue("Unique silhouette for L$n", silhouettes.add(board.map { if (it == '0') '0' else '1' }.joinToString("")))
-            assertTrue("Queue colors present on board in L$n", field("player").all { it in board })
+            assertTrue("Queue colors present on board in L$n", raw.player.all { it in board })
         }
         assertTrue("Expected rich variety of level types in L1-100, got $types", types.size >= 6)
         assertTrue("ice_shell missing from L1-100", "ice_shell" in types)

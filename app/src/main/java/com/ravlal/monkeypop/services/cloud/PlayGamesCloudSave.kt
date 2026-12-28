@@ -144,7 +144,12 @@ internal class PlayGamesCloudSave(
                             mapOf(Parameter.SYNC_RESULT to "restored")
                         )
                         _syncState.value = SyncState.SYNCED
-                        PlayGamesStats.submitHighestLevel(activity, repository.snapshot.completedLevels)
+                        PlayGamesStats.submitHighestLevel(
+                            activity = activity,
+                            completedLevels = repository.snapshot.completedLevels,
+                            totalStars = repository.snapshot.totalStars,
+                            threeStarLevels = repository.getThreeStarLevelCount()
+                        )
                         return@withContext Result.Restored
                     }
                     CloudSavePolicy.Decision.CONFLICT -> {
@@ -161,7 +166,12 @@ internal class PlayGamesCloudSave(
                             mapOf(Parameter.SYNC_RESULT to "synced")
                         )
                         _syncState.value = SyncState.SYNCED
-                        PlayGamesStats.submitHighestLevel(activity, repository.snapshot.completedLevels)
+                        PlayGamesStats.submitHighestLevel(
+                            activity = activity,
+                            completedLevels = repository.snapshot.completedLevels,
+                            totalStars = repository.snapshot.totalStars,
+                            threeStarLevels = repository.getThreeStarLevelCount()
+                        )
                         return@withContext Result.Synced
                     }
                     CloudSavePolicy.Decision.UPLOAD_LOCAL -> Unit
@@ -187,7 +197,12 @@ internal class PlayGamesCloudSave(
                     mapOf(Parameter.SYNC_RESULT to "uploaded")
                 )
                 _syncState.value = SyncState.SYNCED
-                PlayGamesStats.submitHighestLevel(activity, repository.snapshot.completedLevels)
+                PlayGamesStats.submitHighestLevel(
+                    activity = activity,
+                    completedLevels = repository.snapshot.completedLevels,
+                    totalStars = repository.snapshot.totalStars,
+                    threeStarLevels = repository.getThreeStarLevelCount()
+                )
                 Result.Synced
             } finally {
                 if (!closed) {

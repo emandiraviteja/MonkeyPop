@@ -13,6 +13,7 @@ This README describes the checked-in implementation. Historical plans and previo
 - [Levels and authoring](#levels-and-authoring)
 - [Interface and dialogs](#interface-and-dialogs)
 - [Profile, persistence, and cloud saves](#profile-persistence-and-cloud-saves)
+- [Play Games Services (Leaderboards & Achievements)](#play-games-services-leaderboards--achievements)
 - [Advertising](#advertising)
 - [Smart local push notifications](#smart-local-push-notifications)
 - [Project structure](#project-structure)
@@ -26,7 +27,7 @@ This README describes the checked-in implementation. Historical plans and previo
 | Setting | Current implementation |
 |---|---|
 | Application ID | `com.ravlal.monkeypop` |
-| Version | `1.0.0.12`, version code `12` |
+| Version | `1.0.0.13`, version code `13` |
 | Android SDK | Minimum 24; target 36; compile 37 |
 | Language / UI | Kotlin, Jetpack Compose, custom RavLal game engine |
 | Levels | 2,230 authored XML levels; higher levels use deterministic generation |
@@ -311,6 +312,39 @@ Level definitions stay in assets, not in each player's profile. Room schema vers
 The profile dialog exposes reset only in a debuggable build. Confirm the destructive reset before proceeding. A reset requires online authenticated cloud access: write a fresh cloud profile first, then durably replace the unchanged local profile and update sync tracking. It returns to level 1, 50 bananas, zero boosters, no results/tutorial history, and default settings/name state. Subsequent gameplay saves normally.
 
 If reset fails, inspect the reported state; do not assume both copies were replaced. Another device with unsynced changes may produce a conflict instead of automatically adopting the reset.
+
+## Play Games Services (Leaderboards & Achievements)
+
+Configured in `app/src/main/res/values/games-ids.xml` (Project ID `995167710324`) and wired through `PlayGamesStats.kt` and `PlayGamesCloudSave.kt`. Scores and eligible achievements are submitted automatically on cloud sync / sign-in.
+
+### Leaderboards (3 active)
+
+Tapping **Scores**, **High Scores**, or the **Map Trophy** icon opens Play Games' multi-leaderboard picker (`allLeaderboardsIntent`) when 2+ IDs are configured.
+
+| Leaderboard | Resource Name | Play Console ID | Type & Sort | Icon Asset (`512×512`) |
+| --- | --- | --- | --- | --- |
+| **Highest Level** | `leaderboard_highest_level` | `CgkI9Nj4pPscEAIQAw` | Integer, Largest first | `play-console/leaderboards/leaderboard_highest_level.png` |
+| **Total Stars** | `leaderboard_total_stars` | `CgkI9Nj4pPscEAIQLg` | Integer, Largest first | `play-console/leaderboards/leaderboard_total_stars.png` |
+| **3-Star Levels** | `leaderboard_three_star_levels` | `CgkI9Nj4pPscEAIQLw` | Integer, Largest first | `play-console/leaderboards/leaderboard_three_star_levels.png` |
+
+### Achievements (42 published)
+
+| Category | Count | Milestone Range | Points Used |
+| --- | :---: | --- | :---: |
+| **Level Milestones** | 20 | Level `1` → `2,000` (`First Pop` → `Eternal Jungle Master`) | **415 pts** |
+| **Total Stars** | 12 | `50` → `6,000` stars (`Star Spark` → `Galaxy of Stars`) | **400 pts** |
+| **3-Star Mastery** | 10 | `10` → `2,000` three-star levels (`Perfectionist` → `Supreme Perfection`) | **360 pts** |
+| **Total** | **42 / 400** | — | **1,175 / 2,000 pts** (**825 pts free**) |
+
+Star & 3-Star achievement medallions were imported via `play-console/star_achievements_import.zip`.
+
+### Where players see it in the app
+
+| Screen | Controls |
+| --- | --- |
+| **Map Screen** | Round gold **Trophy** button under the Daily Wheel → opens **All Leaderboards** |
+| **Player Profile Dialog** | Play Games avatar/name + rank title, **Current Level** & **Total Stars** (`earned / max`) tiles, **3-Star Levels** mastery bar, **Chapter** progress bar, **Next Star Badge** goal hint, and **Medals** / **Scores** buttons |
+| **Settings → Leaderboards Tab** | **Medals** (all 42 achievements) & **High Scores** (all 3 leaderboards) |
 
 ## Advertising
 
@@ -769,12 +803,39 @@ Targets, shots, rows, colors, and pattern labels below are read from the bundled
   - Compressed bundled audio assets in `res/raw/` to `.m4a` and added notification deep-linking.
 - **Verification:** `182` unit tests passed (`0` skipped, `0` failed); deployed & verified on Samsung S23 (`RZCW217QQZH`); ready for internal testing on `release/1.0.0.12`.
 
+## v1.0.0.13 changelog
+
+- **Play Games Services (Leaderboards & Achievements):**
+  - Expanded to **3 published leaderboards** (`games-ids.xml` + `PlayGamesStats`): **Highest Level** (`CgkI9Nj4pPscEAIQAw`), **Total Stars** (`CgkI9Nj4pPscEAIQLg`), and **3-Star Levels** (`CgkI9Nj4pPscEAIQLw`), with matching `512×512` PNG icons under `play-console/leaderboards/`.
+  - Wired **42 published Play Games achievements** (`20` Level = `415 pts`, `12` Total Stars = `400 pts`, `10` 3-Star Mastery = `360 pts`; `1,175 / 2,000 pts` used, `825 pts` reserved for future roadmap).
+  - Refreshed Profile & Map UI: added carved-wood gold **Trophy HUD button** on `MapScreen`, **Medals** & **Scores** buttons and **Next Star Badge** goal pill (`PlayGamesStats.nextStarGoal(...)`) inside `PlayerNameDialogOverlay`, and multi-leaderboard intent switching (`allLeaderboardsIntent`).
+- **Google Play In-App Updates & What's New dialog:**
+  - Added `com.google.android.play:app-update-ktx:2.1.0` (`InAppUpdateManager.kt`, `UpdatePromptPolicy` with 24h dismissal cooldown & version bypass) for silent-fallback Flexible background updates on Play-installed builds.
+  - Added custom MonkeyPop **`InAppUpdateDialogOverlay`**, slim **`UpdateDownloadBanner`**, and **`VersionTransitionBadge`** showing **`v1.0.0.13 → v1.0.0.14`** right under the heading (swaps trailing `.<versionCode>` or safely falls back to `v<code>` when remote `versionName` differs).
+  - Added local **`WhatsNewManager.kt`** (`last_seen_version_code` in `SharedPreferences`, zero network) + **`WhatsNewDialogOverlay`** (`ReleaseNotesCatalog`): stays silent on brand-new fresh installs, shows once for upgrading players (`v12 → v13` and every future version), and is reopenable anytime from **Settings → Help → What's New** (`SettingDialog.kt`).
+- **Levels & gameplay polish:**
+  - Split authored levels `L1–L600` into chunked JSON files under `app/levels/` (`levels_0001_0050.json`..`levels_0551_0600.json`) with `LevelCatalogTestLoader.kt` and `app/level-index.gradle` loading support; balanced Level 601 and smoothed shifting-ring & floater bubble pops (`ObstacleBubble`, `BubbleResolution`, `BubbleSystem`).
+- **Release & verification:**
+  - Added `UpdatePolicyTest.kt` and `PlayGamesStatsTitleTest.kt`; full suite `:app:testDebugUnitTest` passed (**`197 passed, 0 skipped, 0 failed`**).
+  - Updated `app/src/main/play/release-notes/en-US/internal.txt` (`v1.0.0.13`, 461 chars) and published signed R8 AAB (`25M`, `versionCode 13`) to Google Play **Internal Testing** (`COMPLETED`).
+  - Deployed & verified on Samsung S23 (`RZCW217QQZH`) on `release/1.0.0.13`.
+
 ## Parked for future releases (Google Play Games Services)
 
-Free Play Games Services additions saved for upcoming releases (after `v1.0.0.12`):
+Paused plan for the remaining **`825 / 2,000` achievement points** (358 / 400 slots free):
 
-- **Extra Leaderboards** (via `allLeaderboardsIntent`): `Total Stars` and `High Score` (total or best single-level score).
-- **Skill-based Achievements** (`665 / 2,000` points remaining): incremental (*Pop 1,000 / 10,000 bubbles*, *Play 7 days in a row*, *Spin Daily Wheel 10 times*) and one-shot (*First 3-Star level*, *10 levels with 3 stars*, *Win without using a booster*).
+| Planned Batch | Source Field / Status | Suggested Milestones | Points |
+| --- | --- | --- | :---: |
+| **Total Score** | `UserProfileEntity.totalScore` *(ready now — sum of best score per level; `+10`/bubble + `+100` challenge bonus, anti-farm)* | 8 badges: `10K` → `50K` → `100K` → `250K` → `500K` → `750K` → `1M` → `1.5M` *(~`1.5M–2M` realistic for 2,000 levels)* | **225 pts** |
+| **Banana Hoarder** | `UserProfileEntity.coins` *(ready now)* | 5 badges: hold `100`, `250`, `500`, `1,000`, `2,500` bananas | **100 pts** |
+| **Daily Login Loyalty** | `dailyClaimedMask`, `dailyCycle` *(ready now)* | 5 badges: Day `1`, `7`, `14`, `30` (Full Cycle), `60` (2 Cycles) | **100 pts** |
+| **Skill & Win Streaks** | *needs tiny counter* | 6 badges: `3` / `5` / `10` / `25` win streak, No-Booster Win, Timed 3★ Win | **150 pts** |
+| **Quick Fun & Daily Wheel** | *small trigger* | 5 badges: First Spin, `10` / `50` Spins, First Booster Used, Custom Name | **75 pts** |
+| **Future Reserve** | Keep free | For `L2,500–L5,000`, new chapters, or seasonal events | **175 pts** |
+| **Total Planned** | — | **29 new badges** (`71 / 400` total) | **825 pts** |
+
+Other parked Play Games items (use **0** achievement points):
+- **Extra Leaderboard:** `Total Score` (via `allLeaderboardsIntent`; *`Highest Level`, `Total Stars`, and `3-Star Levels` are already active above*).
 - **Friends Leaderboards:** verify the built-in `All / Friends` toggle once published.
 - **Events:** aggregate Play Console gameplay counters (bubbles popped, boosters used).
 - **Play Games Recall API** *(optional)*: cross-device continuity even without manual sign-in.

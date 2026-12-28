@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -47,6 +48,10 @@ import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Parameter
 import com.ravlal.monkeypop.services.sound.MySoundManager
 import com.ravlal.monkeypop.services.timer.LivesTimer
 import com.ravlal.monkeypop.services.notifications.SmartNotificationScheduler
+import com.ravlal.monkeypop.services.update.AppUpdateUiState
+import com.ravlal.monkeypop.services.update.InAppUpdateManager
+import com.ravlal.monkeypop.services.update.ReleaseNotes
+import com.ravlal.monkeypop.services.update.WhatsNewManager
 import com.ravlal.monkeypop.ui.navigation.MonkeyPopNavHost
 import com.ravlal.monkeypop.ui.theme.MonkeyPopTheme
 import com.ravlal.ravlal_gameengine.ui.GameActivity
@@ -92,6 +97,48 @@ class MainActivity : GameActivity() {
     private val cloudSyncWakeup = Channel<Unit>(Channel.CONFLATED)
     private val _playGamesSignInFailed = MutableStateFlow(false)
     internal val playGamesSignInFailed = _playGamesSignInFailed.asStateFlow()
+
+    private lateinit var inAppUpdateManager: InAppUpdateManager
+    private lateinit var whatsNewManager: WhatsNewManager
+    private val _appUpdateState = MutableStateFlow<AppUpdateUiState>(AppUpdateUiState.Idle)
+    internal val appUpdateState = _appUpdateState.asStateFlow()
+    private val _pendingWhatsNew = MutableStateFlow<ReleaseNotes?>(null)
+    internal val pendingWhatsNew = _pendingWhatsNew.asStateFlow()
+
+    private val inAppUpdateLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (::inAppUpdateManager.isInitialized) {
+            inAppUpdateManager.onUpdateFlowResult(result.resultCode)
+        }
+    }
+
+    internal fun startFlexibleAppUpdate() {
+        if (::inAppUpdateManager.isInitialized) {
+            inAppUpdateManager.startFlexibleUpdate(this)
+        }
+    }
+
+    internal fun dismissAppUpdatePrompt() {
+        if (::inAppUpdateManager.isInitialized) {
+            inAppUpdateManager.dismissPrompt()
+        }
+    }
+
+    internal fun completeAppUpdate() {
+        if (::inAppUpdateManager.isInitialized) {
+            inAppUpdateManager.completeUpdate()
+        }
+    }
+
+    internal fun acknowledgeWhatsNew() {
+        val notes = _pendingWhatsNew.value ?: return
+        _pendingWhatsNew.value = null
+        if (::whatsNewManager.isInitialized) {
+            whatsNewManager.markSeen(notes.versionCode)
+        }
+    }
+
     private var signInFailureReported = false
     private var restorePromptShown = false
     private var conflictToastShown = false
@@ -186,6 +233,13 @@ class MainActivity : GameActivity() {
             AnalyticsTracker.log(Event.SESSION_STARTED)
         }
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+        inAppUpdateManager = InAppUpdateManager(this).also { manager ->
+            manager.attachLauncher(inAppUpdateLauncher)
+            lifecycleScope.launch {
+                manager.uiState.collect { _appUpdateState.value = it }
+            }
+        }
+        whatsNewManager = WhatsNewManager(this)
         setTheme(R.style.Theme_MonkeyPop)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             splashScreen.setOnExitAnimationListener { it.remove() }
@@ -254,7 +308,11 @@ class MainActivity : GameActivity() {
                 UserProfileRepository.getInstance(applicationContext)
             }
             userProfileRepository.recoverInterruptedRecoveryPurchases()
+            _pendingWhatsNew.value = whatsNewManager.resolvePendingNotes(userProfileRepository.snapshot)
             startGameServices(savedInstanceState)
+            if (::inAppUpdateManager.isInitialized) {
+                inAppUpdateManager.checkForUpdate()
+            }
         }
     }
 
@@ -552,6 +610,9 @@ class MainActivity : GameActivity() {
                 if (!isFinishing && !isDestroyed) initializeMobileAdsOnce()
             }
         }
+        if (::inAppUpdateManager.isInitialized) {
+            inAppUpdateManager.checkForUpdate()
+        }
     }
 
     override fun onPause() {
@@ -562,6 +623,7 @@ class MainActivity : GameActivity() {
     }
 
     override fun onDestroy() {
+        if (::inAppUpdateManager.isInitialized) inAppUpdateManager.release()
         if (::adManager.isInitialized) adManager.destroy()
         super.onDestroy()
     }

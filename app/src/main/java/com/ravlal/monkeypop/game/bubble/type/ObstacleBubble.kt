@@ -24,10 +24,17 @@ class ObstacleBubble(game: Game) : Bubble(game, BubbleColor.OBSTACLE) {
     @JvmField
     var mIsObstacle: Boolean = true
 
-    fun restoreCheckpoint(obstacle: Boolean) { mIsObstacle = obstacle }
+    @JvmField
+    var mIsGateDestroyed: Boolean = false
+
+    fun restoreCheckpoint(obstacle: Boolean, destroyed: Boolean = false) {
+        mIsObstacle = obstacle
+        mIsGateDestroyed = !obstacle && destroyed
+    }
 
     fun setGateOpen(open: Boolean) {
-        // Preserve a shot attached while this gate was open.
+        // Preserve a shot attached while this gate was open or a permanently broken gate cell.
+        if (mIsGateDestroyed) return
         if (mBubbleColor != BubbleColor.BLANK && mBubbleColor != BubbleColor.OBSTACLE) return
         mIsObstacle = !open
         setBubbleColor(if (open) BubbleColor.BLANK else BubbleColor.OBSTACLE)
@@ -54,6 +61,7 @@ class ObstacleBubble(game: Game) : Bubble(game, BubbleColor.OBSTACLE) {
         setBubbleColor(BubbleColor.BLANK)
         mGame.soundManager.playSound(MySoundEvent.WOOD_EXPLODE)
         mIsObstacle = false
+        mIsGateDestroyed = true
     }
 
     companion object {

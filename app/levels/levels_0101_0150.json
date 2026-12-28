@@ -1,0 +1,858 @@
+[
+  {
+    "level": 101,
+    "level_type": "collect",
+    "level_tutorial": "collect_items",
+    "target": 5,
+    "player": "byrbyrbyrbybryrb",
+    "bubble": [
+      "bryybbryyb0",
+      "brrbrybxyr0",
+      "000rxybrrry",
+      "00yrybxby00",
+      "yrrxyyry000",
+      "bbrybxr0000",
+      "yryybbyy000"
+    ]
+  },
+  {
+    "level": 102,
+    "level_type": "collect",
+    "target": 5,
+    "player": "rrybbyrbrybyrybr",
+    "bubble": [
+      "0bbrrbyyrb0",
+      "0bbyxrbyy00",
+      "0yrbbrxryy0",
+      "yyybybrrry0",
+      "0yyxbbbxrr0",
+      "0rbyyxbbr00",
+      "000yryrb000"
+    ]
+  },
+  {
+    "level": 103,
+    "level_type": "collect",
+    "target": 5,
+    "player": "ryrbrybyrbyrbybr",
+    "bubble": [
+      "0rryyrbbyr0",
+      "brrbyxrbb00",
+      "byrrrybxbbb",
+      "bbyrxryyyb0",
+      "0yrbrrxyy00",
+      "00bxbrrr000",
+      "000bbbr0000"
+    ]
+  },
+  {
+    "level": 104,
+    "level_type": "collect",
+    "target": 5,
+    "player": "yrbybryrbyrbyryb",
+    "bubble": [
+      "0yrryrryyb0",
+      "0rrbbxbrr00",
+      "0ybbryrbrr0",
+      "rrbxyyxbry0",
+      "brbbyyrbrr0",
+      "yrrbxbyxr00",
+      "00yrrrrry00"
+    ]
+  },
+  {
+    "level": 105,
+    "level_type": "collect",
+    "target": 5,
+    "player": "bybrybrbyryrbyrb",
+    "bubble": [
+      "0rryyrbbyr0",
+      "rbyxrbbyrr0",
+      "0y00bxb0ry0",
+      "yy0byb00r00",
+      "0ybbxrrryy0",
+      "ybbyrrrbr00",
+      "0byx00yxyb0",
+      "bbrrryyyb00"
+    ]
+  },
+  {
+    "level": 106,
+    "level_type": "collect",
+    "target": 6,
+    "player": "byrbyrbbyryrbyrb",
+    "bubble": [
+      "0yybbyrrby0",
+      "yybbyxrxyy0",
+      "0bb0rbr0yy0",
+      "bb0yxr0yr00",
+      "0br0rxy0bb0",
+      "br0bxy0bb00",
+      "0yr0rxr0br0",
+      "rr0yyb0br00"
+    ]
+  },
+  {
+    "level": 107,
+    "level_type": "collect",
+    "target": 6,
+    "player": "rrbyyrbrybyrbrby",
+    "bubble": [
+      "0rrbbrbrrb0",
+      "ybbrxybbr00",
+      "000yybxy000",
+      "00yxrrb0000",
+      "000yrxr0000",
+      "00ryyyyb000",
+      "0rbbxrbxy00",
+      "yrrybbrrr00"
+    ]
+  },
+  {
+    "level": 108,
+    "level_type": "collect",
+    "target": 6,
+    "player": "rgyrbrgybgrybbry",
+    "bubble": [
+      "0ggrrbyygb0",
+      "bggbrrbxyr0",
+      "brggxbrrgy0",
+      "bbbgggxrby0",
+      "ybbxg0grrr0",
+      "yybr0rxgrr0",
+      "0yyb00gxgy0",
+      "ryy000bgg00"
+    ]
+  },
+  {
+    "level": 109,
+    "level_type": "collect",
+    "target": 6,
+    "player": "bygrbgrbyyrgbybg",
+    "bubble": [
+      "0bbggbrrgy0",
+      "byrgyrrxy00",
+      "0ggxrrgyyy0",
+      "00yrrrxy000",
+      "000rxyyy000",
+      "0rrgyyyb000",
+      "rrrxyrxbbg0",
+      "0rygybbbg00"
+    ]
+  },
+  {
+    "level": 110,
+    "level_type": "collect",
+    "target": 6,
+    "player": "gbgyrbyrgyrbgbgy",
+    "bubble": [
+      "0ggrrbyyrb0",
+      "ggrbgyygb00",
+      "0rrxybxbbb0",
+      "0rryyyrby00",
+      "00yyxbbxg00",
+      "0yyrbbrg000",
+      "00yxbbxg000",
+      "00bbbgg0000"
+    ]
+  },
+  {
+    "level": 111,
+    "level_type": "collect",
+    "target": 7,
+    "player": "rgrybrygbgyrbbyg",
+    "bubble": [
+      "0yybbrggbr0",
+      "rbyxbbyxg00",
+      "0ryyyxbbr00",
+      "rrryrybbb00",
+      "0rrxyyxgb00",
+      "ggrrryyy000",
+      "gygrxbyxy00",
+      "bgygrrry000"
+    ]
+  },
+  {
+    "level": 112,
+    "level_type": "collect",
+    "target": 7,
+    "player": "byrgbbrgygyrbgby",
+    "bubble": [
+      "0bbggbrrby0",
+      "brgxyrrxyr0",
+      "bgggrxryyy0",
+      "gg0bxr0yg00",
+      "0gr0rxy0by0",
+      "yr0rxb00b00",
+      "0r00yx00b00",
+      "0r00yb00000"
+    ]
+  },
+  {
+    "level": 113,
+    "level_type": "collect",
+    "target": 7,
+    "player": "ybrgyrybgbrgygb",
+    "bubble": [
+      "yrrggrgrrg0",
+      "bggybxgxrr0",
+      "0ggxrbbbgb0",
+      "ggby00gxg00",
+      "0gbr00yrgg0",
+      "rgbb00xgg00",
+      "0bgx00yxgr0",
+      "yrrr00ryr00"
+    ]
+  },
+  {
+    "level": 114,
+    "level_type": "collect",
+    "target": 7,
+    "player": "rgyrbrbgyrbgybr",
+    "bubble": [
+      "0bbggyrrby0",
+      "ybbxggbrr00",
+      "000bbyxy000",
+      "00ygxrg0000",
+      "000ybbyg000",
+      "00yyyxb0000",
+      "00ryxybb000",
+      "0yrxyyxbb00",
+      "0grrryyryb0"
+    ]
+  },
+  {
+    "level": 115,
+    "level_type": "collect",
+    "target": 7,
+    "player": "brybgbyrgrybgyr",
+    "bubble": [
+      "0grryybbgg0",
+      "bybrryrxyg0",
+      "00gxrryyb00",
+      "00bygrxy000",
+      "00bbxgrr000",
+      "00ybbgy0000",
+      "00yxbbgxr00",
+      "0bryyxbgg00",
+      "ggrrbrbygg0"
+    ]
+  },
+  {
+    "level": 116,
+    "level_type": "collect",
+    "target": 8,
+    "player": "byrbgrybgbrgyrb",
+    "bubble": [
+      "0ybbggrryy0",
+      "ybbggrrxy00",
+      "0bggrxbybb0",
+      "0ggxbyyb000",
+      "00rryyxrg00",
+      "grrgxbygy00",
+      "0bgxrbgxrr0",
+      "0yybyxbr000",
+      "00brggrry00"
+    ]
+  },
+  {
+    "level": 117,
+    "level_type": "collect",
+    "target": 8,
+    "player": "rbrygrbyrybgyrg",
+    "bubble": [
+      "0bgyggyrrg0",
+      "bgybryyxg00",
+      "0rbbxrrbbb0",
+      "0rgggyxgg00",
+      "0bbxbbyrr00",
+      "0bgryxyb000",
+      "00ggrygxb00",
+      "00bbxgxr000",
+      "000yybbr000"
+    ]
+  },
+  {
+    "level": 118,
+    "level_type": "collect",
+    "target": 8,
+    "player": "gbrygyrbgybrbrg",
+    "bubble": [
+      "ggrryybbgg0",
+      "bgyrxgyxbg0",
+      "rbg0rr00bb0",
+      "yb00by0yyb0",
+      "0yb0gxrrgy0",
+      "rygxbg0xr00",
+      "0ry0gxrgbr0",
+      "gbryxb0xg00",
+      "0gr0gybbgg0"
+    ]
+  },
+  {
+    "level": 119,
+    "level_type": "collect",
+    "target": 8,
+    "player": "yrpgbygrpbypbgr",
+    "bubble": [
+      "yrrbrrbrry0",
+      "rrpxbppbgr0",
+      "000gggxpprr",
+      "000gxbygpr0",
+      "000gbbbxpp0",
+      "0pgxbxgp000",
+      "rrypggxp000",
+      "rrgpxpy0000",
+      "yyrrrrb0000"
+    ]
+  },
+  {
+    "level": 120,
+    "level_type": "collect",
+    "target": 8,
+    "player": "bgrpybrgypbpryg",
+    "bubble": [
+      "0ggppbrrby0",
+      "bggbpxbyr00",
+      "00gggppxr00",
+      "00bgxbrp000",
+      "000bgggp000",
+      "00bybxb0000",
+      "00yxbbxgg00",
+      "0yyyxbpxg00",
+      "rryyybbbgg0"
+    ]
+  },
+  {
+    "level": 121,
+    "level_type": "collect",
+    "target": 9,
+    "player": "gbpyrgrbpgyrgpb",
+    "bubble": [
+      "0bbggrppbr0",
+      "bbgxyppygr0",
+      "0gggpppxry0",
+      "gggpxbrrr00",
+      "0gpxprxryy0",
+      "gpbyxrryy00",
+      "0ppxrryxr00",
+      "00gprxyy000",
+      "000ryyyb000"
+    ]
+  },
+  {
+    "level": 122,
+    "level_type": "collect",
+    "target": 9,
+    "player": "pgybprbygprgybr",
+    "bubble": [
+      "0pprpprppr0",
+      "bpggxggbyp0",
+      "0r0bbbxggp0",
+      "ggbxyyb0g00",
+      "0g0byyyxgg0",
+      "ggbxyxb0g00",
+      "0pgpxbbyg00",
+      "00gxggxp000",
+      "000ypppp000"
+    ]
+  },
+  {
+    "level": 123,
+    "level_type": "collect",
+    "target": 9,
+    "player": "pgrbybgyrprybgy",
+    "bubble": [
+      "0ggppyrrpy0",
+      "ggpxgryxyy0",
+      "0p00rxr0yp0",
+      "pp0rrb00y00",
+      "0prrxypybb0",
+      "pgrxyyxbb00",
+      "0rrb00bbbg0",
+      "rrgxyxbxg00",
+      "0yyybbbggg0"
+    ]
+  },
+  {
+    "level": 124,
+    "level_type": "collect",
+    "target": 9,
+    "player": "rpgybrbrpgygybp",
+    "bubble": [
+      "rrbyygbbrg0",
+      "pgrxxyxbby0",
+      "pprxr0yxbb0",
+      "pppr00yxyb0",
+      "yppx000yyy0",
+      "ggr000bxpy0",
+      "gggp000yry0",
+      "bgg000pxrb0",
+      "bbgggprprr0"
+    ]
+  },
+  {
+    "level": 125,
+    "level_type": "spreading_sap",
+    "target": 9,
+    "player": "rgbyrgbyrgbyrgbyrg",
+    "bubble": [
+      "000rrbbb000",
+      "00rrggbb000",
+      "0yyxxxxxgg0",
+      "0yyxxxxbb00",
+      "00yyggbbr00",
+      "00rrggyy000",
+      "000bbyyy000",
+      "000bbgg0000",
+      "0000rrr0000"
+    ]
+  },
+  {
+    "level": 126,
+    "level_type": "spreading_sap",
+    "target": 10,
+    "player": "prgbyprgbyprgbyprg",
+    "bubble": [
+      "yyypbyppryy",
+      "ggpbgybrrg0",
+      "0ryxggbxgg0",
+      "0ryyxxppy00",
+      "00rxgyyxy00",
+      "00ggxxyr000",
+      "0bbxyggxrg0",
+      "0ggyprgbg00",
+      "000gpprb000"
+    ]
+  },
+  {
+    "level": 127,
+    "level_type": "spreading_sap",
+    "target": 10,
+    "player": "yrbgbrgybrgygrbyry",
+    "bubble": [
+      "ggryybgrryb",
+      "0rgrbgyyyb0",
+      "00gbrggxr00",
+      "00byxbbx000",
+      "000xxxxg000",
+      "000rxxx0000",
+      "000rybgr000",
+      "00yybbgr000",
+      "0ggyrrbyyb0"
+    ]
+  },
+  {
+    "level": 128,
+    "level_type": "spreading_sap",
+    "target": 10,
+    "player": "grybpybgrpgpbyrbyg",
+    "bubble": [
+      "gprr000yybg",
+      "gppp00rybb0",
+      "ggpryyxrybb",
+      "0gprxxxpr00",
+      "00gyxbxxp00",
+      "00yxbgpr000",
+      "0yyxxbgprg0",
+      "00prbybb000",
+      "000prygg000"
+    ]
+  },
+  {
+    "level": 129,
+    "level_type": "spreading_sap",
+    "target": 10,
+    "player": "brgypgpbyrbrypgrpy",
+    "bubble": [
+      "000prybb000",
+      "0gppryrry00",
+      "bbgpgprxyyy",
+      "0bggppxxr00",
+      "00bgpxyyr00",
+      "0bgxxxxppr0",
+      "00bxybbx000",
+      "000gypp0000",
+      "000rgyyb000",
+      "00grpprb000"
+    ]
+  },
+  {
+    "level": 130,
+    "level_type": "spreading_sap",
+    "target": 10,
+    "player": "pbgyrgrybprgpybpbr",
+    "bubble": [
+      "0rybgppryy0",
+      "rbybggprry0",
+      "0bbgprgpyr0",
+      "00gprbbyg00",
+      "00pxrxxxg00",
+      "0ypxxxxbg00",
+      "0yppryxbgb0",
+      "00gprxrr000",
+      "000gpyyb000",
+      "0000gg00000"
+    ]
+  },
+  {
+    "level": 131,
+    "level_type": "spreading_sap",
+    "target": 11,
+    "player": "gpybrpbygrrygbpybrp",
+    "bubble": [
+      "yybgp0rrybb",
+      "gbgp00pyrr0",
+      "ygbgpprpybb",
+      "ygbg00rpyr0",
+      "yygx0xxxpr0",
+      "0bgx00xxp00",
+      "00bgxxrxp00",
+      "00yyxbrg000",
+      "000prbyg000",
+      "000pryb0000"
+    ]
+  },
+  {
+    "level": 132,
+    "level_type": "spreading_sap",
+    "target": 11,
+    "player": "rgbyprygpbpgbrypygb",
+    "bubble": [
+      "bbgppryybgg",
+      "prgybrgpbr0",
+      "0prybyxgpr0",
+      "00bxyggx000",
+      "000bxxxp000",
+      "00rybxxx000",
+      "0grxybxprr0",
+      "0gybgprpy00",
+      "00ybbgpry00",
+      "00gbpprr000"
+    ]
+  },
+  {
+    "level": 133,
+    "level_type": "spreading_sap",
+    "target": 11,
+    "player": "byprggbrpyprgybrgpy",
+    "bubble": [
+      "00ggppryy00",
+      "0bgpprryb00",
+      "ggbgprryybb",
+      "ggpprryxyb0",
+      "0bpxgrxxpy0",
+      "00rxxyxx000",
+      "000xxbyg000",
+      "000xbpg0000",
+      "0000rrp0000",
+      "0000yy00000"
+    ]
+  },
+  {
+    "level": 134,
+    "level_type": "spreading_sap",
+    "target": 11,
+    "player": "prybgbgyprgbrpyrpgb",
+    "bubble": [
+      "pprrybbgppr",
+      "yybygppgrr0",
+      "ybgbxgpprry",
+      "ybg0000bgr0",
+      "pprr0xxxbg0",
+      "0ybx00xxg00",
+      "0ybprxxxyg0",
+      "0bbprgxyp00",
+      "00rrygbgp00",
+      "000pyrbg000"
+    ]
+  },
+  {
+    "level": 135,
+    "level_type": "spreading_sap",
+    "target": 11,
+    "player": "gyrpbprgbygpyrbrgbp",
+    "bubble": [
+      "000rybbg000",
+      "00pryryg000",
+      "0bgpppryry0",
+      "bbgxxxxgry0",
+      "pbrxybxxggp",
+      "0rrxyxybg00",
+      "00rxgxpyb00",
+      "00rgypbg000",
+      "000ryprb000",
+      "000ypbr0000"
+    ]
+  },
+  {
+    "level": 136,
+    "level_type": "spreading_sap",
+    "target": 12,
+    "player": "bgryppbgyrrbgyppybgr",
+    "bubble": [
+      "yyb0ggp0rry",
+      "bbg0prp0yy0",
+      "bbggpprryyb",
+      "0bggppryr00",
+      "0yyxxxxxbr0",
+      "00gxxpxx000",
+      "00rgxpybg00",
+      "00rxxybg000",
+      "000ppryb000",
+      "0000rgy0000"
+    ]
+  },
+  {
+    "level": 137,
+    "level_type": "spreading_sap",
+    "target": 12,
+    "player": "rgybpyrgpbybrgprbygp",
+    "bubble": [
+      "bbggprybbgg",
+      "prypbryggp0",
+      "prryxbybbgp",
+      "0rpxryyxbg0",
+      "0gpxxrpybr0",
+      "0gyxxxpxr00",
+      "00ybxgxpr00",
+      "00bygbpr000",
+      "000ygbxp000",
+      "0000grp0000"
+    ]
+  },
+  {
+    "level": 138,
+    "level_type": "spreading_sap",
+    "target": 12,
+    "player": "gyprbgbrypybrpgrgpby",
+    "bubble": [
+      "000gpprr000",
+      "000gybb0000",
+      "00ggypprr00",
+      "0yybbxgxp00",
+      "rryxxbxxpgp",
+      "rryyxxxxbg0",
+      "0ggpyxrryb0",
+      "0bpgxpryy00",
+      "00bbggpry00",
+      "000bgppr000"
+    ]
+  },
+  {
+    "level": 139,
+    "level_type": "spreading_sap",
+    "target": 12,
+    "player": "pbygrbrpgyrgypbbrygp",
+    "bubble": [
+      "prrybggpryb",
+      "pgyb00ppry0",
+      "rgybgxpxppr",
+      "0ybxgyybg00",
+      "0ppxxrxxbg0",
+      "0ybxxxgpr00",
+      "00ybyygxp00",
+      "0bggxppry00",
+      "00bbggpry00",
+      "000brpyy000"
+    ]
+  },
+  {
+    "level": 140,
+    "level_type": "spreading_sap",
+    "target": 12,
+    "player": "gbprygbryppybrgrpbgy",
+    "bubble": [
+      "rr0yybgg0pr",
+      "yy0bbgpr0p0",
+      "yybbbgprggp",
+      "rybxxxgxpp0",
+      "ryrbxyxgbpg",
+      "0prxxyrxb00",
+      "00pybxxxg00",
+      "0pybrybgg00",
+      "00pprrybg00",
+      "000pryyb000"
+    ]
+  },
+  {
+    "level": 141,
+    "level_type": "spreading_sap",
+    "target": 13,
+    "player": "pgyrbkygprkbbpkygrrpg",
+    "bubble": [
+      "g0pkk0ryb0g",
+      "gp0pk0ry0g0",
+      "ryybpkgppkr",
+      "rybxbbggpk0",
+      "0ykxxxxxgp0",
+      "0kryxxxxbb0",
+      "00rxygpx000",
+      "00krgxpyy00",
+      "00kbrgpp000",
+      "000bkgrr000"
+    ]
+  },
+  {
+    "level": 142,
+    "level_type": "spreading_sap",
+    "target": 13,
+    "player": "ykrgpbybgkrpybrkgpgby",
+    "bubble": [
+      "00pkkryyb00",
+      "0pgpprkbr00",
+      "0ygxxbbkrg0",
+      "ypkxrrxygb0",
+      "gppkxxxxybk",
+      "gprrxxyxbk0",
+      "0gppkxyrby0",
+      "0gbxkgrpy00",
+      "00bkkgrpy00",
+      "000bbrgy000"
+    ]
+  },
+  {
+    "level": 143,
+    "level_type": "spreading_sap",
+    "target": 13,
+    "player": "bkyrgpyrgkbpkgprbyrgk",
+    "bubble": [
+      "00kkr0yyb00",
+      "0gpr00kbr00",
+      "ygbpgpxkrkr",
+      "yybgxxbbgk0",
+      "0pyxkxxxgr0",
+      "00yxxxxb000",
+      "0gyxpkrxby0",
+      "0gbpgkrpy00",
+      "00kbrgypb00",
+      "000grypb000"
+    ]
+  },
+  {
+    "level": 144,
+    "level_type": "spreading_sap",
+    "target": 13,
+    "player": "gbkprykpgrbypkrybgbgy",
+    "bubble": [
+      "r00yybgg00p",
+      "rk0rbyy0bp0",
+      "ggkprkrrbyb",
+      "gpppxkxkry0",
+      "gyyxxbxkrgg",
+      "0ppxxxxxk00",
+      "00rrxyxxk00",
+      "00bgypkr000",
+      "0ybgbpkgrp0",
+      "000kbrgy000"
+    ]
+  },
+  {
+    "level": 145,
+    "level_type": "spreading_sap",
+    "target": 13,
+    "player": "pbrgkyrkbygpkygrpbbpy",
+    "bubble": [
+      "0y0bbgpp0k0",
+      "0yr0gyy0kb0",
+      "gpkrrybbgbp",
+      "gpkryxxkgp0",
+      "0ryxxbbxkg0",
+      "rpyxxkxrgy0",
+      "0pbxxkgxry0",
+      "0pbxkxgry00",
+      "00pbgkpry00",
+      "000bgkpr000"
+    ]
+  },
+  {
+    "level": 146,
+    "level_type": "spreading_sap",
+    "target": 14,
+    "player": "brypgkyrgpkbbkygprkyp",
+    "bubble": [
+      "0000bgg0000",
+      "000pbkk0000",
+      "00rxpyxbg00",
+      "0prxyxkbg00",
+      "rpyxxxxkbgp",
+      "rykxrxxbyg0",
+      "bbkxxrxgypp",
+      "0krryygbg00",
+      "00kppkrrb00",
+      "000yykbb000"
+    ]
+  },
+  {
+    "level": 147,
+    "level_type": "spreading_sap",
+    "target": 14,
+    "player": "rbykgpkypgbrybgprkprk",
+    "bubble": [
+      "gpk0rry0bbg",
+      "gpkppykkrg0",
+      "ybgxxpkxrry",
+      "ybg0pkb0gr0",
+      "ppkxxxxbrgy",
+      "bkgppxxxry0",
+      "0bkgxrryyb0",
+      "0kggxxxpb00",
+      "00kkrybgp00",
+      "000rybpg000"
+    ]
+  },
+  {
+    "level": 148,
+    "level_type": "spreading_sap",
+    "target": 14,
+    "player": "gypbrkpygrkbyrkgbypkr",
+    "bubble": [
+      "0rrkkrggyp0",
+      "ppkxrrxyp00",
+      "00pyyxbx000",
+      "0ybbxgbpp00",
+      "0pybggxbpb0",
+      "pgyxpprxb00",
+      "00gkkxbrg00",
+      "00yyxbxg000",
+      "0bbxgxrxpk0",
+      "ggkkgrrpkk0"
+    ]
+  },
+  {
+    "level": 149,
+    "level_type": "spreading_sap",
+    "target": 14,
+    "player": "byrpgkbrgpykkgpbyrykp",
+    "bubble": [
+      "kkryybbggpk",
+      "rrr0000ybp0",
+      "gpkr0yxbyb0",
+      "gpkxyxxxgp0",
+      "kryxxbxggpp",
+      "krykxxxxpr0",
+      "yybkgxxpkrr",
+      "0ybbggpkr00",
+      "00ypbgkry00",
+      "000pbbkr000"
+    ]
+  },
+  {
+    "level": 150,
+    "level_type": "spreading_sap",
+    "target": 14,
+    "player": "rgbypkrgbypkrgbypkrgby",
+    "bubble": [
+      "rr0ggggg0bb",
+      "rrggyyyybb0",
+      "pppxxxxxkkp",
+      "pp0xxxxx0k0",
+      "yypxxxxrryy",
+      "yyppggkkrr0",
+      "0bbppggkky0",
+      "0bbppggy000",
+      "00rrbbppr00",
+      "00rryybb000"
+    ]
+  }
+]

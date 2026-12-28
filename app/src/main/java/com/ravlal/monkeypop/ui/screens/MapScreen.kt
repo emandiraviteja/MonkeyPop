@@ -12,15 +12,19 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -69,7 +73,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -98,11 +104,15 @@ import com.ravlal.monkeypop.data.repository.OneShotTokenGate
 import com.ravlal.monkeypop.ui.components.BounceImageButton
 import com.ravlal.monkeypop.ui.components.JungleBackButton
 import com.ravlal.monkeypop.ui.components.SampledImage
+import android.graphics.Bitmap
 import com.ravlal.monkeypop.data.repository.DailyLoginPolicy
+import com.ravlal.monkeypop.services.ads.findActivity
+import com.ravlal.monkeypop.services.cloud.PlayGamesStats
 import com.ravlal.monkeypop.data.repository.WheelDailyPolicy
 import com.ravlal.monkeypop.data.repository.WheelSpinClaimResult
 import com.ravlal.monkeypop.data.repository.WheelStatus
 import com.ravlal.monkeypop.game.mission.DailyMissionGenerator
+import com.ravlal.monkeypop.ui.components.LocalReduceMotionEnabled
 import com.ravlal.monkeypop.ui.dialogs.AdCoinDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.AdLivesDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.ConfirmDialogOverlay
@@ -118,6 +128,7 @@ import com.ravlal.monkeypop.ui.dialogs.PlayerNameDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.SettingDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.ShopDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.ShopProductUi
+import com.ravlal.monkeypop.ui.dialogs.TrophyTabIcon
 import com.ravlal.monkeypop.ui.dialogs.WheelDialogOverlay
 import com.ravlal.monkeypop.ui.theme.BalooFontFamily
 import com.ravlal.monkeypop.ui.theme.Brown
@@ -166,6 +177,8 @@ class MapScreenState(
     var playerName by mutableStateOf(initialPlayerName)
     var levelStars by mutableStateOf(initialLevelStars)
     var completedLevels by mutableIntStateOf(0)
+    var totalStars by mutableIntStateOf(0)
+    var threeStarLevels by mutableIntStateOf(0)
     var currentLevel by mutableIntStateOf(initialCurrentLevel)
     var coin by mutableIntStateOf(initialCoin)
     var lives by mutableIntStateOf(initialLives)
@@ -210,6 +223,9 @@ class MapScreenState(
     var showAdCoin by mutableStateOf(false)
     var showError by mutableStateOf(false)
     var cloudSignInFailed by mutableStateOf(false)
+    var profileNameSet by mutableStateOf(false)
+    var gamerDisplayName by mutableStateOf<String?>(null)
+    var gamerAvatarBitmap by mutableStateOf<Bitmap?>(null)
     var pendingRetryAction by mutableStateOf<(() -> Unit)?>(null)
 
     fun showReward(
@@ -589,26 +605,43 @@ fun MapScreen(
                             vertical = dimens.spacing.sm)
                 )
 
-                // Wheel and shop sit on opposite ends at the same top inset; daily login sits below shop.
-                BounceImageButton(
-                    drawableRes = R.drawable.btn_wheel,
-                    contentDescription = "Daily wheel",
-                    enablePulse = state.wheelReady,
-                    onClick = {
-                        actions.onButtonClick()
-                        actions.onRefreshWheelStatus()
-                        state.wheelOpenLevelAfterPrize = false
-                        state.showWheel = true
-                        actions.onDialogShow()
-                    },
+                // Wheel and Trophy sit on the left; Shop and Daily Login mirror them on the right.
+                Column(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(
                             start = dimens.spacing.sm,
                             top = dimens.image.stateBarHeight + dimens.spacing.lg + dimens.spacing.sm
-                        )
-                        .size(dimens.button.wheel)
-                )
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(dimens.spacing.lg),
+                    horizontalAlignment = Alignment.Start
+                ) {
+                    BounceImageButton(
+                        drawableRes = R.drawable.btn_wheel,
+                        contentDescription = "Daily wheel",
+                        enablePulse = state.wheelReady,
+                        onClick = {
+                            actions.onButtonClick()
+                            actions.onRefreshWheelStatus()
+                            state.wheelOpenLevelAfterPrize = false
+                            state.showWheel = true
+                            actions.onDialogShow()
+                        },
+                        modifier = Modifier.size(dimens.button.wheel)
+                    )
+                    JungleTrophyHudButton(
+                        onClick = {
+                            actions.onButtonClick()
+                            val activity = mapContext.findActivity()
+                            if (activity != null) {
+                                PlayGamesStats.openLeaderboard(activity)
+                            } else {
+                                Toast.makeText(mapContext, "High Scores unavailable", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.size(dimens.button.round)
+                    )
+                }
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -984,8 +1017,15 @@ fun MapScreen(
 
         PlayerNameDialogOverlay(
             visible = state.showPlayerName,
-            playerName = state.playerName,
+            playerName = PlayGamesStats.resolveDisplayPlayerName(
+                savedName = state.playerName,
+                hasCustomName = state.profileNameSet,
+                gamerDisplayName = state.gamerDisplayName
+            ),
+            avatarBitmap = state.gamerAvatarBitmap,
             completedLevels = state.completedLevels,
+            totalStars = state.totalStars,
+            threeStarLevels = state.threeStarLevels,
             currentLevel = state.currentLevel,
             totalLevels = MAP_TOTAL_LEVELS,
             allowTestReset = actions.canResetTestProgress(),
@@ -1001,10 +1041,29 @@ fun MapScreen(
                 actions.onButtonClick()
                 actions.onRetryCloudSignIn()
             },
+            onOpenMedals = {
+                actions.onButtonClick()
+                val activity = mapContext.findActivity()
+                if (activity != null) {
+                    PlayGamesStats.openAchievements(activity)
+                } else {
+                    Toast.makeText(mapContext, "Medals unavailable", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onOpenHighScores = {
+                actions.onButtonClick()
+                val activity = mapContext.findActivity()
+                if (activity != null) {
+                    PlayGamesStats.openLeaderboard(activity)
+                } else {
+                    Toast.makeText(mapContext, "High Scores unavailable", Toast.LENGTH_SHORT).show()
+                }
+            },
             onSaveName = { newName ->
                 val saved = actions.onSavePlayerName(newName)
                 if (saved) {
                     state.playerName = newName
+                    state.profileNameSet = true
                 }
                 saved
             },
@@ -1013,6 +1072,112 @@ fun MapScreen(
                 state.showPlayerName = false
                 actions.onDialogDismiss()
             }
+        )
+    }
+}
+
+@Composable
+private fun JungleTrophyHudButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val reduceMotion = LocalReduceMotionEnabled.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed && !reduceMotion) 0.90f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "trophyPressScale"
+    )
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .semantics { contentDescription = "High Scores" }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val minDim = minOf(size.width, size.height)
+            val cx = size.width * 0.5f
+            val cy = size.height * 0.5f
+            val outerR = minDim * 0.45f
+            val innerR = outerR * 0.80f
+
+            // Soft drop shadow
+            drawCircle(
+                color = Color.Black.copy(alpha = 0.34f),
+                radius = outerR * 1.02f,
+                center = Offset(cx, cy + minDim * 0.06f)
+            )
+            // Outer carved wooden rim + 3D bottom lip
+            drawCircle(
+                color = Color(0xFF6B3209),
+                radius = outerR,
+                center = Offset(cx, cy + minDim * 0.035f)
+            )
+            drawCircle(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0xFFE08C34), Color(0xFFA85A18), Color(0xFF6B3209)),
+                    startY = cy - outerR,
+                    endY = cy + outerR
+                ),
+                radius = outerR,
+                center = Offset(cx, cy)
+            )
+            drawCircle(
+                color = Color(0xFF2D1203),
+                radius = outerR,
+                center = Offset(cx, cy),
+                style = Stroke(width = minDim * 0.032f)
+            )
+            // Inner glossy golden face
+            drawCircle(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0xFFFFEA8A), Color(0xFFFFB92E), Color(0xFFD9790B)),
+                    startY = cy - innerR,
+                    endY = cy + innerR
+                ),
+                radius = innerR,
+                center = Offset(cx, cy)
+            )
+            drawCircle(
+                color = Color(0xFF7B3B05),
+                radius = innerR,
+                center = Offset(cx, cy),
+                style = Stroke(width = minDim * 0.022f)
+            )
+            // Upper gloss highlight arc
+            drawArc(
+                color = Color.White.copy(alpha = 0.55f),
+                startAngle = 212f,
+                sweepAngle = 116f,
+                useCenter = false,
+                topLeft = Offset(cx - innerR * 0.78f, cy - innerR * 0.78f),
+                size = androidx.compose.ui.geometry.Size(innerR * 1.56f, innerR * 1.56f),
+                style = Stroke(width = minDim * 0.055f, cap = StrokeCap.Round)
+            )
+        }
+        // Subtle dark brown shadow offset behind white trophy icon for crisp contrast on gold
+        TrophyTabIcon(
+            color = Color(0xFF6B3209).copy(alpha = 0.65f),
+            modifier = Modifier
+                .fillMaxSize(0.54f)
+                .offset(y = 1.5.dp)
+        )
+        TrophyTabIcon(
+            color = Color.White,
+            modifier = Modifier.fillMaxSize(0.54f)
         )
     }
 }

@@ -845,7 +845,10 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
         when (this) {
             is com.ravlal.monkeypop.game.bubble.type.KeyPieceBubble -> restoreCheckpoint(state.flags and 1 != 0)
             is com.ravlal.monkeypop.game.bubble.type.LockedBubble -> restoreCheckpoint(state.flags and 1 != 0)
-            is com.ravlal.monkeypop.game.bubble.type.ObstacleBubble -> restoreCheckpoint(state.flags and 1 != 0)
+            is com.ravlal.monkeypop.game.bubble.type.ObstacleBubble -> restoreCheckpoint(
+                obstacle = state.flags and 1 != 0,
+                destroyed = state.flags and 2 != 0
+            )
             is com.ravlal.monkeypop.game.bubble.type.LargeObstacleBubble -> restoreCheckpoint(state.flags)
             is com.ravlal.monkeypop.game.bubble.type.LargeItemBubble -> restoreCheckpoint(state.flags)
             is com.ravlal.monkeypop.game.bubble.type.ItemBubble -> restoreCheckpoint(state.flags and 1 != 0)
@@ -862,7 +865,10 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
         when (this) {
             is com.ravlal.monkeypop.game.bubble.type.KeyPieceBubble -> { kind = 6; flags = (if (checkpointActive()) 1 else 0) or (if (gate) 2 else 0) }
             is com.ravlal.monkeypop.game.bubble.type.LockedBubble -> { kind = 5; flags = if (mIsLocked) 1 else 0 }
-            is com.ravlal.monkeypop.game.bubble.type.ObstacleBubble -> { kind = 3; flags = if (mIsObstacle) 1 else 0 }
+            is com.ravlal.monkeypop.game.bubble.type.ObstacleBubble -> {
+                kind = 3
+                flags = (if (mIsObstacle) 1 else 0) or (if (mIsGateDestroyed) 2 else 0)
+            }
             is com.ravlal.monkeypop.game.bubble.type.LargeObstacleBubble -> { kind = 4; flags = checkpointFlags() }
             is com.ravlal.monkeypop.game.bubble.type.LargeItemBubble -> { kind = 2; flags = checkpointFlags() }
             is com.ravlal.monkeypop.game.bubble.type.ItemBubble -> { kind = 1; flags = if (checkpointIsItem()) 1 else 0 }

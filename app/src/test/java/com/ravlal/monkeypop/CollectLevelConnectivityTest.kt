@@ -1,24 +1,18 @@
 package com.ravlal.monkeypop
 
-import java.io.File
 import java.util.ArrayDeque
-import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.w3c.dom.Element
 
 class CollectLevelConnectivityTest {
     @Test fun levels101To150KeepTheirTargetsAndHaveDistinctAnchoredBoards() {
-        val file = listOf(File("src/main/assets/data.xml"), File("app/src/main/assets/data.xml"))
-            .first(File::isFile)
-        val root = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).documentElement
+        val byNumber = LevelCatalogTestLoader.loadAll().associateBy { it.number }
         val silhouettes = HashSet<String>()
         for (number in 101..150) {
-            val element = root.getElementsByTagName("level$number").item(0) as Element
-            fun field(name: String) = element.getElementsByTagName(name).item(0).textContent.trim()
-            val rows = field("bubble").split(Regex("\\s+"))
-            val board = rows.joinToString("")
+            val raw = byNumber.getValue(number)
+            val rows = raw.rows
+            val board = raw.board
             val occupied = board.indices.filterTo(HashSet()) { board[it] != '0' }
             val reached = HashSet<Int>()
             val pending = ArrayDeque<Int>()
@@ -45,8 +39,8 @@ class CollectLevelConnectivityTest {
             assertEquals("Floating cells in level $number", occupied.size, reached.size)
             assertTrue("Duplicate layout in level $number",
                 silhouettes.add(board.map { if (it == '0') '0' else '1' }.joinToString("")))
-            assertEquals(5 + (number - 101) / 5, field("target").toInt())
-            assertEquals(field("target").toInt(), board.count { it == 'x' })
+            assertEquals(5 + (number - 101) / 5, raw.target)
+            assertEquals(raw.target, board.count { it == 'x' })
             val expectedMoves = when {
                 number == 126 -> 18
                 number == 148 -> 21
@@ -58,11 +52,11 @@ class CollectLevelConnectivityTest {
                 else -> 16 - (number - 101) / 12
             }
             if (number in 125..150) {
-                assertEquals("Level $number should be spreading_sap", "spreading_sap", field("level_type"))
+                assertEquals("Level $number should be spreading_sap", "spreading_sap", raw.levelType)
             }
-            assertEquals("Unexpected move count in level $number", expectedMoves, field("player").length)
+            assertEquals("Unexpected move count in level $number", expectedMoves, raw.player.length)
             assertTrue(rows.all { it.length == 11 })
-            assertTrue(field("player").all { it in board })
+            assertTrue(raw.player.all { it in board })
             assertTrue(board.indices.filter { board[it] == 'x' }.all { it % 11 in 3..7 })
         }
     }
