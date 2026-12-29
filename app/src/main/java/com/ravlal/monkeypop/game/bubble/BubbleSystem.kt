@@ -818,7 +818,7 @@ class BubbleSystem(private val mGame: Game) {
             }
             LevelType.RISING_TIDE -> if (mechanicShots % 2 == 0 && mRoot > 0) {
                 mRoot--
-                shift(gridHeight * 0.35f)
+                shift(gridHeight)
             }
             LevelType.MOVING_GATE -> moveGate()
             LevelType.DECOY_GATE_TIMED -> moveGate()

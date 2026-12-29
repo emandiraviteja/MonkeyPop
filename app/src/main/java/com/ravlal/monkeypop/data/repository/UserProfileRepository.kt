@@ -400,6 +400,10 @@ class UserProfileRepository private constructor(context: Context) {
             dailyClaimedMask = profile.dailyClaimedMask and DailyLoginPolicy.FULL_MASK,
             dailyRecoveriesUsed = profile.dailyRecoveriesUsed.coerceIn(0, DailyLoginPolicy.MAX_RECOVERIES_PER_CYCLE),
             dailyLastSeenDay = profile.dailyLastSeenDay.coerceAtLeast(0L),
+            missionActiveDay = profile.missionActiveDay.coerceAtLeast(0L),
+            missionLastSeenDay = profile.missionLastSeenDay.coerceAtLeast(0L),
+            missionProgressJson = profile.missionProgressJson.ifBlank { "{}" },
+            missionClaimedMask = profile.missionClaimedMask and UserProfileEntity.MISSION_FULL_MASK,
             currentLevel = next,
             completedLevels = profile.completedLevels.coerceAtLeast(0),
             totalStars = profile.totalStars.coerceAtLeast(0),
@@ -1020,6 +1024,14 @@ class UserProfileRepository private constructor(context: Context) {
 
     fun getDailyLoginStatus(nowMillis: Long = System.currentTimeMillis()): DailyLoginStatus =
         DailyLoginPolicy.evaluate(snapshot, nowMillis)
+
+    /** Atomically updates synced Daily Mission state inside the encrypted Room profile. */
+    internal fun updateDailyMissions(
+        transform: (UserProfileEntity) -> UserProfileEntity
+    ): UserProfileEntity = update { current ->
+        val next = transform(current)
+        sanitizeLoadedProfile(next)
+    }
 
     /** Atomically claims today's reward (1x or 2x via ad) or recovers 1 missed day (via ad). */
     suspend fun claimDailyLoginDurably(

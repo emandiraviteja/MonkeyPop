@@ -34,6 +34,7 @@ class ComboCounter(game: Game) : GameObject(game) {
                     )
                 )
                 comboText.activate(combo)
+                (mGame as? com.ravlal.monkeypop.game.MyGame)?.gameController?.recordMissionCombo()
                 comboHaveChanged = false
                 consecutiveHits = 0
                 totalTime = 0L

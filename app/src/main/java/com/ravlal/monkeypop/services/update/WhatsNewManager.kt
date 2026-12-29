@@ -62,6 +62,23 @@ internal object WhatsNewPolicy {
  */
 object ReleaseNotesCatalog {
     private val notesByVersion: Map<Int, List<ReleaseNoteItem>> = mapOf(
+        14 to listOf(
+            ReleaseNoteItem(
+                icon = ReleaseNoteIcon.SPARKLE,
+                title = "Daily Missions & Bonus Chest",
+                description = "Complete 5 daily goals to unlock a bonus reward chest, synced safely with cloud save."
+            ),
+            ReleaseNoteItem(
+                icon = ReleaseNoteIcon.STAR,
+                title = "Refreshed Jungle Map",
+                description = "New Day & Night wide-road maps, wooden HUD booths, and a cleaner banana coin pill."
+            ),
+            ReleaseNoteItem(
+                icon = ReleaseNoteIcon.UPDATE,
+                title = "Level 67 & Rising Tide Fix",
+                description = "Fixed bubbles drifting off-screen on Rising Tide levels (38, 40, 67, 80, 86, 92, 99)."
+            )
+        ),
         13 to listOf(
             ReleaseNoteItem(
                 icon = ReleaseNoteIcon.TROPHY,

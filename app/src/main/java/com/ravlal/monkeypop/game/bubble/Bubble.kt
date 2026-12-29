@@ -151,7 +151,7 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
             hasIceShell = false
             iceShatterMillis = 0L
             // A popped cell stops receiving updates before a delayed shift ends.
-            if (isShifting) {
+            if (mShiftDown || mShiftUp) {
                 mY = mShiftPosition
                 mShiftDown = false
                 mShiftUp = false
@@ -624,6 +624,7 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
         lastBubbleColor = mBubbleColor
         mBubbleColor = BubbleColor.BLANK
         setCollisionTypeForColor(BubbleColor.BLANK)
+        (mGame as? com.ravlal.monkeypop.game.MyGame)?.gameController?.recordMissionColorPop(lastBubbleColor)
         gameEvent(MyGameEvent.BUBBLE_POP)
         mPopTotalTime = 0L
         mPop = true
@@ -633,8 +634,10 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
         if (mBubbleColor == BubbleColor.BLANK) {
             return
         }
-        mFloaterEffect.setSpriteBitmap(mBubbleColor.drawableId)
+        val poppedColor = mBubbleColor
+        mFloaterEffect.setSpriteBitmap(poppedColor.drawableId)
         mFloaterEffect.activate(mX + mWidth / 2f, mY + mHeight / 2f)
+        (mGame as? com.ravlal.monkeypop.game.MyGame)?.gameController?.recordMissionColorPop(poppedColor)
         gameEvent(MyGameEvent.BUBBLE_POP)
         // FloaterEffect is its own Sprite, so clear and deactivate this cell immediately.
         hinted = false
@@ -709,12 +712,12 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
             mShiftPosition = 0f
             return
         }
-        if (shiftDistance > 0f) {
-            mShiftDown = true
-        } else {
-            mShiftUp = true
-        }
-        mShiftPosition = mY + shiftDistance
+        val basePosition = if (mShiftDown || mShiftUp) mShiftPosition else mY
+        val targetPosition = basePosition + shiftDistance
+        mShiftPosition = targetPosition
+        mShiftDown = targetPosition > mY
+        mShiftUp = targetPosition < mY
+        if (!mShiftDown && !mShiftUp) mShiftPosition = 0f
         mShiftTotalTime = 0L
     }
 

@@ -85,6 +85,56 @@ class GameController(
     @Volatile private var checkpointSaveRequested = false
     private val checkpointGeneration = AtomicInteger(0)
     @Volatile private var checkpointWriteToken = 0L
+    // In-memory daily mission counters flushed once per level outcome (zero per-pop disk I/O).
+    private val missionBubblesPopped = AtomicInteger(0)
+    private val missionColorPops = IntArray(com.ravlal.monkeypop.game.bubble.BubbleColor.entries.size)
+    private val missionCombos = AtomicInteger(0)
+    private val missionBoostersUsed = AtomicInteger(0)
+    private val missionBananasCollected = AtomicInteger(0)
+    private val missionShotsUsed = AtomicInteger(0)
+    @Volatile private var missionDeltaFlushed = false
+
+    fun recordMissionColorPop(color: com.ravlal.monkeypop.game.bubble.BubbleColor) {
+        if (mState == GameControllerState.BONUS_TIME || winStarted || lossLifeCharged) return
+        val idx = color.ordinal
+        if (idx in missionColorPops.indices) {
+            synchronized(missionColorPops) { missionColorPops[idx]++ }
+        }
+    }
+
+    fun recordMissionCombo() {
+        if (mState == GameControllerState.BONUS_TIME || winStarted || lossLifeCharged) return
+        missionCombos.incrementAndGet()
+    }
+
+    private fun flushMissionDelta(won: Boolean, starsEarned: Int = 0, bonusCoinsEarned: Int = 0) {
+        if (missionDeltaFlushed) return
+        missionDeltaFlushed = true
+        val colorMap = synchronized(missionColorPops) {
+            buildMap<com.ravlal.monkeypop.game.bubble.BubbleColor, Int> {
+                val values = com.ravlal.monkeypop.game.bubble.BubbleColor.entries
+                for (i in missionColorPops.indices) {
+                    val count = missionColorPops[i]
+                    if (count > 0 && i < values.size) put(values[i], count)
+                }
+            }
+        }
+        val delta = com.ravlal.monkeypop.data.repository.MissionLevelDelta(
+            bubblesPopped = missionBubblesPopped.get(),
+            colorPops = colorMap,
+            combos = missionCombos.get(),
+            boostersUsed = missionBoostersUsed.get(),
+            bananasCollected = missionBananasCollected.get() + bonusCoinsEarned.coerceAtLeast(0),
+            levelFinished = true,
+            won = won,
+            starsEarned = if (won) starsEarned.coerceAtLeast(0) else 0,
+            shotsUsed = missionShotsUsed.get()
+        )
+        val appContext = (mParent as? MainActivity)?.applicationContext ?: return
+        (mParent as MainActivity).lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            com.ravlal.monkeypop.data.repository.DailyMissionStore.getInstance(appContext).recordLevelDelta(delta)
+        }
+    }
 
     init {
         val confettiId = intArrayOf(
@@ -484,14 +534,25 @@ class GameController(
             // Give the target counter an update to award a simultaneous win first.
             MyGameEvent.BOARD_BLOCKED -> blockedCheckFrames = 2
             MyGameEvent.BUBBLE_SHOT, MyGameEvent.BOOSTER_SHOT -> {
-                // Bonus fireworks also emit BUBBLE_SHOT; keep accuracy limited to player play.
-                if (mState != GameControllerState.BONUS_TIME) offlineMetrics.shotStarted()
+                // Bonus fireworks fire after mState flips back to WAITING; guard with !winStarted/!lossLifeCharged.
+                if (mState != GameControllerState.BONUS_TIME && !winStarted && !lossLifeCharged) {
+                    offlineMetrics.shotStarted()
+                    missionShotsUsed.incrementAndGet()
+                }
                 launcherTurnPending = true
                 (mGame as MyGame).inputController.shotInFlight = true
                 (mGame as MyGame).comboJuice.onNewShot()
             }
             MyGameEvent.BUBBLE_POP -> {
-                if (mState != GameControllerState.BONUS_TIME) offlineMetrics.bubblePopped()
+                if (mState != GameControllerState.BONUS_TIME && !winStarted && !lossLifeCharged) {
+                    offlineMetrics.bubblePopped()
+                    missionBubblesPopped.incrementAndGet()
+                }
+            }
+            MyGameEvent.COLLECT_ITEM -> {
+                if (mState != GameControllerState.BONUS_TIME && !winStarted && !lossLifeCharged) {
+                    missionBananasCollected.incrementAndGet()
+                }
             }
             MyGameEvent.BUBBLE_RETURNED -> {
                 offlineMetrics.shotSettled()
@@ -505,7 +566,10 @@ class GameController(
                 launcherTurnPending = false
                 mBubbleSystem.finishBalanceTurn()
                 (mGame as MyGame).inputController.shotInFlight = false
-                if (gameEvent == MyGameEvent.BOOSTER_CONSUMED) boosterManager.consumeBooster()
+                if (gameEvent == MyGameEvent.BOOSTER_CONSUMED) {
+                    boosterManager.consumeBooster()
+                    missionBoostersUsed.incrementAndGet()
+                }
                 if (gameEvent == MyGameEvent.BUBBLE_CONSUMED ||
                     (gameEvent == MyGameEvent.BOOSTER_CONSUMED && recoveryTransactionIsTime)) {
                     settleRecoveryPurchaseAfterUse()
@@ -920,6 +984,7 @@ class GameController(
                 return@launch
             }
             val reward = maxOf(earlyReceipt.coinReward, finalReceipt.coinReward)
+            flushMissionDelta(won = true, starsEarned = stars, bonusCoinsEarned = reward)
             val milestoneReached = earlyReceipt.milestoneReached || finalReceipt.milestoneReached
             val bonusAdAmount = WinBonusAdPolicy.bonusAmount(reward)
             if (reward > 0 && AdManager.ADS_ENABLED && !activity.adManager.hasRewardAd(AdManager.Reward.BANANAS)) {
@@ -1145,6 +1210,7 @@ class GameController(
         lossLifeCharged = true
         clearCheckpoint()
         finishOfflineAttempt(won = false)
+        flushMissionDelta(won = false)
         mBasicBubble.completeLevel(false, activePlayMillis)
         val failReason = when {
             bombBlasted -> "bomb_blasted"

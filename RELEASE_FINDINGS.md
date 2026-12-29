@@ -5,6 +5,55 @@ Add each new release section below (newest at the top).
 
 ---
 
+## v1.0.0.15 (`versionCode 15`) — Planned / Tracking
+
+**Build / Branch:** `dev` (starting from `release/1.0.0.14`)  
+**Status Legend:** ✅ Done · 🔵 Progress · 🟠 Hold · ⚪ Not started
+
+| # | Status | Area | Item | Source Doc | Priority / Note |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 🔵 Progress | **QA / Play Console** | **Verify AdMob UMP GDPR form** (`code=3` in `ConsentManager`) & confirm no spam | `RELEASE_FINDINGS.md` (#3) | Code dedupe done; AdMob console check open |
+| 2 | 🟠 Hold | **QA / Monetization** | **AdMob `app-ads.txt` & Play Store app link** once live in production | `FEATURE_UPDATES.md` (#13) | Waiting for production launch |
+| 3 | 🔵 Progress | **Play Store ASO** | Upload the **5 localized listings, graphics & 24s preview video** (`app/build/outputs/monkeypop_preview.mp4`) | `FEATURE_UPDATES.md` (#17) | Assets ✅ ready; upload via `:app:publishReleaseListing` + video |
+| 4 | 🔵 Progress | **Device QA** | Check **Combo Juice**, **Near-Miss "Almost There!"**, **In-App Review**, **Win Bonus 2× Ad**, **corner shot attachment** on Play build | `FEATURE_UPDATES.md` (#9–#12), `RELEASE_FINDINGS.md` (#2) | Code & tests ✅ done; real Play build check left |
+| 5 | 🟠 Hold | **Play Games (`825 pts` free)** | Optional **29 new achievements** (Total Score `225`, Banana Hoarder `100`, Daily Login `100`, Win Streaks `150`, Wheel/Quick Fun `75`, Reserve `175`) + **`Total Score` leaderboard** + **Friends** toggle + **Events** | `README.md` (Parked) | Parked intentionally (`42` medals & `3` LBs already ✅ Done) |
+| 6 | ⚪ Not started | **Retention** | **Win-Streak Chest / Starting Boosters** (consecutive wins grant free boosters) | `FEATURE_UPDATES.md` (#2) | High-impact casual-game staple |
+| 7 | ⚪ Not started | **Growth** | **Weekly Star Chest** (collect e.g. 20 stars → Jungle Chest) | `FEATURE_UPDATES.md` (#11) | Encourages replaying 1–2★ levels |
+| 8 | ⚪ Not started | **Growth** | **Share / Challenge Link** (*"I beat Level 50 — can you?"*) | `FEATURE_UPDATES.md` (#10) | Lightweight viral loop |
+| 9 | ⚪ Not started | **Game Modes** | **Endless / Classic / Arcade Mode** | `FEATURE_UPDATES.md` (#4) | Optional extra mode beside the map |
+| 10 | ⚪ Not started | **Monetization** | **Google Play Billing** — one-time **"Remove Ads"** / **Starter Pack** | `FEATURE_UPDATES.md` (#12) | Optional IAP revenue stream |
+| 11 | 🔵 Progress | **Accessibility & Perf** | **Phase 15:** low-end device profiling, full **TalkBack** walkthrough, broad frame-time/memory check | `PREMIUM_GAME_IMPLEMENTATION_PLAN.md` (Phase 15) | Reduced-motion & color-labels ✅ done; profiling left |
+| 12 | ⚪ Not started | **Pre-Production Cleanup** | Reset Room DB to `version = 1` *(if pre-prod)*, add `android:appCategory="game"`, verify `hapticsEnabled` cloud mapping, review Firebase Analytics/Crashlytics funnel | `RELEASE_FINDINGS.md` (`v1.0.0.11`) | Before Internal Testing → Production |
+| 13 | 🔵 Progress | **Repo Hygiene** | Commit **`RELEASE_PROCESS.md`** & sync stale `v1.0.0.12` status in **`FEATURE_UPDATES.md`** / **`RELEASE_FINDINGS.md`** | Docs | `RELEASE_PROCESS.md` created; commit/sync pending |
+| 14 | ⚪ Not started | **Branding / LiveOps (`v1.0.0.15+`)** | **Seasonal / Occasion App Icon Switching** (no new release needed after icons are bundled) | `FEATURE_UPDATES.md` (#15) | Pre-bundle `<activity-alias>` icons + switch via Firebase Remote Config |
+| L | 🔵 Progress | **Levels** (`v1.0.0.15`) | **JSON-Only Level Catalog (`600` verified levels — NO `data.xml` read)**; future levels added in `app/levels/*.json` only | `README.md`, `FEATURE_UPDATES.md` (#14) | Drop `data.xml` read in `v15` so only verified JSON levels ship |
+
+---
+
+## v1.0.0.14 (`versionCode 14`) — Released (Internal Testing)
+
+**Build / Branch:** `release/1.0.0.14` (published to Google Play `internal` track `[completed]`; `202/202` unit tests passed)
+
+| # | Status | Area | Item | Source / Notes |
+| --- | --- | --- | --- | --- |
+| 1 | ✅ Done | **Retention (#7)** | **Daily Missions UI & Rewards** (`5` daily goals, `5/5` Bonus Chest after 5th claim, green jungle UI polish, `AllMissionsDoneCard`, bonus-shot guard, **Room `v11` + HMAC + Play Games Cloud Save**) | `FEATURE_UPDATES.md` (#1), `DailyMissionPolicyTest`, `CloudSavePolicyTest` |
+| 2 | ✅ Done | **Map & HUD Refresh** | **Day/Night fullscreen wide-road maps**, 5 pinned wooden jungle HUD booths (`Wheel`, `Shop`, `Missions`, `Leaderboard`, `Daily Login`), refreshed **banana coin pill** (`board_state_field.webp` + `banana_coin.webp`), uniform `BounceImageButton` pulse | Verified live on `RZCW217QQZH` (`1080×2340`) |
+| 3 | ✅ Done | **Core Gameplay Fix** | **Level 67 & all `rising_tide` soft-lock fix** (`38, 40, 67, 80, 86, 92, 99` + generated templates): `mRoot--` paired with `shift(gridHeight)`, `Bubble.shiftBubble()` accumulates same-frame shifts, `setBubbleColor(BLANK)` checks `mShiftDown \|\| mShiftUp` | See `v1.0.0.13` Finding #1 below |
+| 4 | ✅ Done | **Release & QA** | **`v1.0.0.14` published & verified** on Google Play Internal Testing (`26M` R8 AAB, Crashlytics mapping uploaded, `WhatsNewManager` + `internal.txt` updated) | All QA checks passed |
+
+---
+
+## v1.0.0.13 (`versionCode 13`)
+
+**Build / Branch:** `release/1.0.0.13` (`c753a40`; fix shipped in `release/1.0.0.14`)  
+**Reported by:** Family testing (screenshot of Level 67)
+
+| # | Area | Severity | Status | Finding | Root Cause / Fix Plan |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Core Gameplay — `RISING_TIDE` Soft-Lock (Level 67 & all `rising_tide` levels) | High | **Shipped in `v1.0.0.14`** | On **Level 67** (`rising_tide`), the entire board appeared **100% empty** (0 visible bubbles) while the top-right target still showed **`29` remaining**, score **`1.6K`** (3 stars lit), and **`5` shots left** — soft-locking the player with nothing to hit. Affects all **7** authored `rising_tide` levels (**38, 40, 67, 80, 86, 92, 99**) plus generated levels templated from them. | **(1)** `BubbleSystem.kt`: `LevelType.RISING_TIDE` decremented `mRoot--` (1 full row) every 2 shots while only calling `shift(gridHeight * 0.35f)`, losing `0.65` row per trigger until `mRoot` hit `0` and all remaining bubbles sat culled above `-mHeight * 0.72f`. Fixed to `shift(gridHeight)` so `mRoot` and `mY` stay locked (`(row - mRoot) * gridHeight + gravityOffset`). **(2)** `Bubble.kt`: `shiftBubble()` overwrote `mShiftPosition = mY + shiftDistance` instead of accumulating onto an active shift (dropping pending row scrolls when `shiftBubble()` and `applyLevelMechanicShot()` ran in the same frame for `RISING_TIDE`/`GRAVITY_FLIP`), and `setBubbleColor(BLANK)` checked `isShifting` (which includes `SHIFTING_HEX` `ringMillis > 0L` when `mShiftPosition == 0f`) instead of `mShiftDown \|\| mShiftUp`. **Verified:** `0` analyzer errors, `:app:testDebugUnitTest` (`202 passed, 0 skipped, 0 failed`). |
+
+---
+
 ## v1.0.0.12 (`versionCode 12`)
 
 **Build / Branch:** `dev` (uncommitted local edits)

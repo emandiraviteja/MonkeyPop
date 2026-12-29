@@ -161,26 +161,17 @@ fun BounceImageButton(
     val pulseScaleY: Float
     if (enablePulse && enabled && !reduceMotion) {
         val infinite = rememberInfiniteTransition(label = "btnPulse")
-        val sx by infinite.animateFloat(
+        val pulse by infinite.animateFloat(
             initialValue = 1f,
-            targetValue = 1.07f,
+            targetValue = 1.035f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
-            label = "btnPulseX"
+            label = "btnPulseUniform"
         )
-        val sy by infinite.animateFloat(
-            initialValue = 1f,
-            targetValue = 1.045f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 820, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "btnPulseY"
-        )
-        pulseScaleX = sx
-        pulseScaleY = sy
+        pulseScaleX = pulse
+        pulseScaleY = pulse
     } else {
         pulseScaleX = 1f
         pulseScaleY = 1f

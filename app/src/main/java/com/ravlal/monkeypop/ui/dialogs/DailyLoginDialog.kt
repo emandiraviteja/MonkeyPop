@@ -594,11 +594,11 @@ private fun DailyDayTile(
 }
 
 private fun rewardDrawableRes(item: String): Int = when (item) {
-    Item.COIN -> R.drawable.coin
+    Item.COIN -> R.drawable.banana_plus
     Item.COLOR_BALL -> R.drawable.product_color_ball
     Item.FIREBALL -> R.drawable.product_fireball
     Item.BOMB -> R.drawable.product_bomb
-    else -> R.drawable.coin
+    else -> R.drawable.banana_plus
 }
 
 private fun sampleDailyStatus(): DailyLoginStatus {

@@ -29,6 +29,10 @@ internal object CloudProfileCodec {
         .put("dailyClaimedMask", p.dailyClaimedMask)
         .put("dailyRecoveriesUsed", p.dailyRecoveriesUsed)
         .put("dailyLastSeenDay", p.dailyLastSeenDay)
+        .put("missionActiveDay", p.missionActiveDay)
+        .put("missionLastSeenDay", p.missionLastSeenDay)
+        .put("missionProgress", runCatching { JSONObject(p.missionProgressJson) }.getOrElse { JSONObject() })
+        .put("missionClaimedMask", p.missionClaimedMask)
         .put("currentLevel", p.currentLevel)
         .put("levelStars", if (p.levelStarsJson.startsWith(PackedProgress.PREFIX)) null else JSONObject(p.levelStarsJson))
         .put("progress", if (p.levelStarsJson.startsWith(PackedProgress.PREFIX)) p.levelStarsJson.removePrefix(PackedProgress.PREFIX) else null)
@@ -69,6 +73,10 @@ internal object CloudProfileCodec {
             dailyClaimedMask = json.optInt("dailyClaimedMask", 0) and DailyLoginPolicy.FULL_MASK,
             dailyRecoveriesUsed = json.optInt("dailyRecoveriesUsed", 0).coerceIn(0, DailyLoginPolicy.MAX_RECOVERIES_PER_CYCLE),
             dailyLastSeenDay = json.optLong("dailyLastSeenDay", 0L).coerceAtLeast(0L),
+            missionActiveDay = json.optLong("missionActiveDay", 0L).coerceAtLeast(0L),
+            missionLastSeenDay = json.optLong("missionLastSeenDay", 0L).coerceAtLeast(0L),
+            missionProgressJson = json.optJSONObject("missionProgress")?.toString() ?: "{}",
+            missionClaimedMask = json.optInt("missionClaimedMask", 0) and UserProfileEntity.MISSION_FULL_MASK,
             currentLevel = json.getInt("currentLevel"),
             levelStarsJson = if (version == 2) PackedProgress.PREFIX + json.getString("progress")
                 else json.getJSONObject("levelStars").toString(),

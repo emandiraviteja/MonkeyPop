@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
@@ -38,7 +37,6 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
@@ -78,11 +76,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -91,10 +87,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import com.google.android.gms.ads.AdRequest
-import com.google.android.gms.ads.AdSize
-import com.google.android.gms.ads.AdView
 import com.ravlal.monkeypop.R
 import com.ravlal.monkeypop.ui.compactCount
 import com.ravlal.monkeypop.ui.components.rememberIsNight
@@ -106,6 +98,7 @@ import com.ravlal.monkeypop.ui.components.JungleBackButton
 import com.ravlal.monkeypop.ui.components.SampledImage
 import android.graphics.Bitmap
 import com.ravlal.monkeypop.data.repository.DailyLoginPolicy
+import com.ravlal.monkeypop.data.repository.DailyMissionPolicy
 import com.ravlal.monkeypop.services.ads.findActivity
 import com.ravlal.monkeypop.services.cloud.PlayGamesStats
 import com.ravlal.monkeypop.data.repository.WheelDailyPolicy
@@ -114,12 +107,11 @@ import com.ravlal.monkeypop.data.repository.WheelStatus
 import com.ravlal.monkeypop.game.mission.DailyMissionGenerator
 import com.ravlal.monkeypop.ui.components.LocalReduceMotionEnabled
 import com.ravlal.monkeypop.ui.dialogs.AdCoinDialogOverlay
-import com.ravlal.monkeypop.ui.dialogs.AdLivesDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.ConfirmDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.DailyLoginDialogOverlay
+import com.ravlal.monkeypop.ui.dialogs.DailyMissionsDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.ErrorDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.JungleButtonStyle
-import com.ravlal.monkeypop.ui.dialogs.JunglePalette
 import com.ravlal.monkeypop.ui.dialogs.JunglePillFace
 import com.ravlal.monkeypop.ui.dialogs.OutlinedBalooText
 import com.ravlal.monkeypop.ui.dialogs.LevelDialogOverlay
@@ -130,7 +122,6 @@ import com.ravlal.monkeypop.ui.dialogs.ShopDialogOverlay
 import com.ravlal.monkeypop.ui.dialogs.ShopProductUi
 import com.ravlal.monkeypop.ui.dialogs.TrophyTabIcon
 import com.ravlal.monkeypop.ui.dialogs.WheelDialogOverlay
-import com.ravlal.monkeypop.ui.theme.BalooFontFamily
 import com.ravlal.monkeypop.ui.theme.Brown
 import com.ravlal.monkeypop.ui.theme.MonkeyPopTheme
 import com.ravlal.monkeypop.ui.theme.White
@@ -138,7 +129,6 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import kotlin.random.Random
 import java.util.Calendar
@@ -205,6 +195,17 @@ class MapScreenState(
     var dailyLoginInFlight by mutableStateOf(false)
     var dailyLoginStatus by mutableStateOf(
         DailyLoginPolicy.evaluate(UserProfileEntity(), System.currentTimeMillis())
+    )
+    var showDailyMissions by mutableStateOf(false)
+    var dailyMissionsInFlight by mutableStateOf(false)
+    var dailyMissionStatus by mutableStateOf(
+        DailyMissionPolicy.evaluate(
+            effectiveDay = DailyMissionPolicy.effectiveDay(System.currentTimeMillis(), 0L),
+            progressById = emptyMap(),
+            claimedIds = emptySet(),
+            chestClaimed = false,
+            nowMillis = System.currentTimeMillis()
+        )
     )
     var wheelOpenLevelAfterPrize by mutableStateOf(false)
     var wheelSpinToken by mutableIntStateOf(0)
@@ -283,6 +284,9 @@ interface MapScreenActions {
     fun onClaimDailyLoginToday() {}
     fun onRequestDailyLogin2xAd() {}
     fun onRequestDailyLoginRecoverAd(dayIndex: Int) {}
+    fun onRefreshDailyMissions() {}
+    fun onClaimDailyMission(missionId: String) {}
+    fun onClaimDailyMissionChest() {}
     fun onRetryCloudSignIn() {}
     suspend fun onPurchaseProduct(product: ShopProductUi, transactionId: String): Boolean // false if insufficient coins or persistence failed
     fun hasEnoughLives(): Boolean
@@ -290,32 +294,23 @@ interface MapScreenActions {
     fun onNavigateBackToMenu()
 }
 
-// Bottom to top in the 941 x 1672 artwork. At bends, use the nearest
-// road edges above and below each disc as well as the width at its center.
-private val compactRoad = listOf(
-    488 to 1440, 676 to 1312, 532 to 1136, 489 to 892, 680 to 792,
-    584 to 568, 408 to 516, 242 to 404, 341 to 240, 496 to 112
-)
-private val phoneRoad = listOf(
-    471 to 1448, 668 to 1324, 534 to 1136, 421 to 944, 620 to 828,
-    650 to 602, 425 to 520, 227 to 392, 334 to 244, 498 to 112
-)
-private val tallRoad = listOf(
-    501 to 1428, 673 to 1280, 514 to 1124, 438 to 936, 643 to 816,
-    674 to 616, 438 to 524, 220 to 392, 333 to 244, 498 to 112
+// Bottom to top in the 941 x 1672 uniform wide-road artwork (FillBounds keeps exact ratios on all screens).
+private val scenicRoad = listOf(
+    315 to 1430, 495 to 1310, 643 to 1190, 502 to 1085, 356 to 975,
+    518 to 855, 651 to 740, 464 to 630, 335 to 530, 576 to 410
 )
 private val levelsPerPage = LevelMapPaging.LEVELS_PER_PAGE
 
-private fun roadCenters(heightToWidth: Float): List<Pair<Float, Float>> {
-    val compact = heightToWidth < 1.85f
-    val from = if (compact) compactRoad else phoneRoad
-    val to = if (compact) phoneRoad else tallRoad
-    val fraction = if (compact) (heightToWidth - 1.30f) / 0.55f else (heightToWidth - 1.85f) / 0.50f
-    val t = fraction.coerceIn(0f, 1f)
-    return from.zip(to) { (x, y), (nextX, nextY) ->
-        (x + (nextX - x) * t) to (y + (nextY - y) * t)
-    }
-}
+// All 5 cliff ledge surface centers (x, y of grass top in 941 x 1672 artwork).
+private val LEDGE_WHEEL = 113f to 492f
+private val LEDGE_LEADERBOARD = 118f to 722f
+private val LEDGE_SHOP = 798f to 382f
+private val LEDGE_DAILY_LOGIN = 800f to 582f
+private val LEDGE_MISSIONS = 804f to 842f
+
+@Suppress("UNUSED_PARAMETER")
+private fun roadCenters(heightToWidth: Float): List<Pair<Float, Float>> =
+    scenicRoad.map { (x, y) -> x.toFloat() to y.toFloat() }
 
 // Visual center of the 3D disc inside btn_level.png / btn_level_lock.png (400x400)
 private const val LEVEL_DISC_CENTER_X = 0.499f
@@ -412,6 +407,7 @@ fun MapScreen(
             state.showAdCoin -> { state.showAdCoin = false; actions.onDialogDismiss() }
             state.showShop -> { state.showShop = false; actions.onDialogDismiss() }
             state.showDailyLogin -> { state.showDailyLogin = false; actions.onDialogDismiss() }
+            state.showDailyMissions -> { state.showDailyMissions = false; actions.onDialogDismiss() }
             state.showWheel -> { state.showWheel = false; actions.onDialogDismiss() }
             state.levelDialog != null -> { state.levelDialog = null; actions.onDialogDismiss() }
             state.showSettings -> { state.showSettings = false; actions.onDialogDismiss() }
@@ -510,8 +506,8 @@ fun MapScreen(
     // Match original 1200ms auto-prompt: Daily Wheel if ready, else current level dialog
     LaunchedEffect(Unit) {
         delay(1200L)
-        val anyOpen = state.showWheel || state.showDailyLogin || state.levelDialog != null ||
-            state.showShop || state.showSettings || state.showPlayerName
+        val anyOpen = state.showWheel || state.showDailyLogin || state.showDailyMissions ||
+            state.levelDialog != null || state.showShop || state.showSettings || state.showPlayerName
         if (!anyOpen && savedPage == LevelMapPaging.pageFor(state.currentLevel)) {
             if (actions.isWheelReady()) {
                 actions.onRefreshWheelStatus()
@@ -605,17 +601,21 @@ fun MapScreen(
                             vertical = dimens.spacing.sm)
                 )
 
-                // Wheel and Trophy sit on the left; Shop and Daily Login mirror them on the right.
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(
-                            start = dimens.spacing.sm,
-                            top = dimens.image.stateBarHeight + dimens.spacing.lg + dimens.spacing.sm
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(dimens.spacing.lg),
-                    horizontalAlignment = Alignment.Start
+                // Anchor all 5 interactive HUD buttons directly onto the 5 flat grassy cliff ledges (941 x 1672).
+                BoxWithConstraints(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = androidx.compose.ui.AbsoluteAlignment.TopLeft
                 ) {
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val widthPx = constraints.maxWidth.toFloat()
+                    val heightPx = constraints.maxHeight.toFloat()
+                    val ledgeBtnDp = minOf(maxWidth * 0.215f, maxHeight * 0.11f, dimens.button.wheel * 1.08f)
+                    val ledgeBtnPx = with(density) { ledgeBtnDp.toPx() }
+                    fun ledgeOffset(anchor: Pair<Float, Float>, sinkFraction: Float = 0.88f): IntOffset = IntOffset(
+                        (widthPx * (anchor.first / 941f) - ledgeBtnPx / 2f).roundToInt(),
+                        (heightPx * (anchor.second / 1672f) - ledgeBtnPx * sinkFraction).roundToInt()
+                    )
+
                     BounceImageButton(
                         drawableRes = R.drawable.btn_wheel,
                         contentDescription = "Daily wheel",
@@ -627,9 +627,13 @@ fun MapScreen(
                             state.showWheel = true
                             actions.onDialogShow()
                         },
-                        modifier = Modifier.size(dimens.button.wheel)
+                        modifier = Modifier
+                            .absoluteOffset { ledgeOffset(LEDGE_WHEEL, sinkFraction = 0.88f) }
+                            .size(ledgeBtnDp)
                     )
-                    JungleTrophyHudButton(
+                    BounceImageButton(
+                        drawableRes = R.drawable.btn_leaderboard,
+                        contentDescription = "High Scores",
                         onClick = {
                             actions.onButtonClick()
                             val activity = mapContext.findActivity()
@@ -639,19 +643,11 @@ fun MapScreen(
                                 Toast.makeText(mapContext, "High Scores unavailable", Toast.LENGTH_SHORT).show()
                             }
                         },
-                        modifier = Modifier.size(dimens.button.round)
+                        modifier = Modifier
+                            // Compensate for 1312x1199 Fit letterbox so base sits flush on grass ledge.
+                            .absoluteOffset { ledgeOffset(LEDGE_LEADERBOARD, sinkFraction = 0.83f) }
+                            .size(ledgeBtnDp)
                     )
-                }
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(
-                            end = dimens.spacing.sm,
-                            top = dimens.image.stateBarHeight + dimens.spacing.lg + dimens.spacing.sm
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(dimens.spacing.lg),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
                     BounceImageButton(
                         drawableRes = R.drawable.btn_shop,
                         contentDescription = "Shop",
@@ -660,9 +656,16 @@ fun MapScreen(
                             state.showShop = true
                             actions.onDialogShow()
                         },
-                        modifier = Modifier.size(dimens.button.wheel)
+                        modifier = Modifier
+                            .absoluteOffset { ledgeOffset(LEDGE_SHOP, sinkFraction = 0.88f) }
+                            .size(ledgeBtnDp)
                     )
-                    Box(modifier = Modifier.size(dimens.button.wheel)) {
+                    Box(
+                        modifier = Modifier
+                            // Compensate for 1278x1230 Fit letterbox + bottom margin so base sits flush on grass ledge.
+                            .absoluteOffset { ledgeOffset(LEDGE_DAILY_LOGIN, sinkFraction = 0.825f) }
+                            .size(ledgeBtnDp)
+                    ) {
                         BounceImageButton(
                             drawableRes = R.drawable.btn_daily_login,
                             contentDescription = "Daily login",
@@ -679,12 +682,53 @@ fun MapScreen(
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .padding(2.dp)
+                                    .padding(top = 6.dp, end = 6.dp)
                                     .size(14.dp)
                                     .clip(CircleShape)
                                     .background(Color(0xFFE53935))
                                     .border(2.dp, Color.White, CircleShape)
                             )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .absoluteOffset { ledgeOffset(LEDGE_MISSIONS, sinkFraction = 0.88f) }
+                            .size(ledgeBtnDp)
+                    ) {
+                        BounceImageButton(
+                            drawableRes = R.drawable.btn_missions,
+                            contentDescription = "Daily missions",
+                            enablePulse = state.dailyMissionStatus.hasClaimableReward,
+                            onClick = {
+                                actions.onButtonClick()
+                                actions.onRefreshDailyMissions()
+                                state.showDailyMissions = true
+                                actions.onDialogShow()
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        if (state.dailyMissionStatus.hasClaimableReward) {
+                            val badgeCount = state.dailyMissionStatus.totalClaimableCount
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 6.dp, end = 6.dp)
+                                    .size(if (badgeCount > 1) 18.dp else 14.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFE53935))
+                                    .border(2.dp, Color.White, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (badgeCount > 1) {
+                                    Text(
+                                        text = badgeCount.toString(),
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        lineHeight = 10.sp
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -926,6 +970,28 @@ fun MapScreen(
             }
         )
 
+        DailyMissionsDialogOverlay(
+            visible = state.showDailyMissions,
+            status = state.dailyMissionStatus,
+            claimInFlight = state.dailyMissionsInFlight,
+            onClaimMission = { missionId ->
+                actions.onButtonClick()
+                actions.onClaimDailyMission(missionId)
+            },
+            onClaimChest = {
+                actions.onButtonClick()
+                actions.onClaimDailyMissionChest()
+            },
+            onCountdownFinished = {
+                actions.onRefreshDailyMissions()
+            },
+            onDismiss = {
+                actions.onButtonClick()
+                state.showDailyMissions = false
+                actions.onDialogDismiss()
+            }
+        )
+
 
         AdCoinDialogOverlay(
             visible = state.showAdCoin,
@@ -1111,20 +1177,20 @@ private fun JungleTrophyHudButton(
             val minDim = minOf(size.width, size.height)
             val cx = size.width * 0.5f
             val cy = size.height * 0.5f
-            val outerR = minDim * 0.45f
+            val outerR = minDim * 0.465f
             val innerR = outerR * 0.80f
 
             // Soft drop shadow
             drawCircle(
                 color = Color.Black.copy(alpha = 0.34f),
-                radius = outerR * 1.02f,
-                center = Offset(cx, cy + minDim * 0.06f)
+                radius = outerR * 0.98f,
+                center = Offset(cx, cy + minDim * 0.038f)
             )
             // Outer carved wooden rim + 3D bottom lip
             drawCircle(
                 color = Color(0xFF6B3209),
                 radius = outerR,
-                center = Offset(cx, cy + minDim * 0.035f)
+                center = Offset(cx, cy + minDim * 0.022f)
             )
             drawCircle(
                 brush = Brush.verticalGradient(
@@ -1139,7 +1205,7 @@ private fun JungleTrophyHudButton(
                 color = Color(0xFF2D1203),
                 radius = outerR,
                 center = Offset(cx, cy),
-                style = Stroke(width = minDim * 0.032f)
+                style = Stroke(width = minDim * 0.030f)
             )
             // Inner glossy golden face
             drawCircle(
@@ -1191,7 +1257,10 @@ private fun MapStateBar(
 ) {
     val dimens = MonkeyPopTheme.dimens
     val barHeight = dimens.image.stateBarHeight
-    val fieldHeight = dimens.image.stateBoardHeight
+    val backSize = dimens.button.round.coerceAtMost(barHeight)
+    val pillHeight = (dimens.image.stateBoardHeight * 0.62f).coerceIn(28.dp, 32.dp)
+    val pillWidth = pillHeight * 3.476f
+    val bananaSize = pillHeight * 1.24f
 
     Box(
         modifier = modifier
@@ -1209,59 +1278,77 @@ private fun MapStateBar(
         */
         Row(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .height(backSize + 4.dp)
                 .padding(horizontal = dimens.spacing.sm, vertical = 2.dp),
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             JungleBackButton(
                 onClick = onBackClick,
-                size = dimens.button.round.coerceAtMost(barHeight),
+                size = backSize,
                 contentDescription = "Back to home"
             )
 
-            // Keep the existing balance pill at the far right of the header.
+            // Compact balance pill vertically centered with the back button, full 48dp touch height.
             Box(
                 modifier = Modifier
-                    .height(fieldHeight)
-                    .aspectRatio(2.1f / 1f)
+                    .height(backSize.coerceAtLeast(48.dp))
                     .clickable(
                         role = Role.Button,
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = onShopClick
                     ),
-                contentAlignment = Alignment.CenterStart
+                contentAlignment = Alignment.CenterEnd
             ) {
-                SampledImage(
-                    drawableRes = R.drawable.board_state_field,
-                    contentDescription = null,
-                    contentScale = ContentScale.FillBounds,
-                    maxWidthPx = 420,
-                    maxHeightPx = 200,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Image(
-                    painter = painterResource(id = R.drawable.coin),
-                    contentDescription = "Banana balance",
-                    contentScale = ContentScale.Fit,
+                Box(
                     modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .offset(x = -fieldHeight * 0.18f)
-                        .size(fieldHeight * 0.92f)
-                )
-                Row(
-                    modifier = Modifier.fillMaxSize().padding(start = fieldHeight * 0.34f, end = dimens.spacing.xs),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                        .width(pillWidth + bananaSize * 0.22f)
+                        .height(bananaSize.coerceAtLeast(pillHeight)),
+                    contentAlignment = Alignment.CenterEnd
                 ) {
-                    Text(
-                        text = compactCount(coin),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = JunglePalette.TextDark,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1
+                    Box(
+                        modifier = Modifier
+                            .width(pillWidth)
+                            .height(pillHeight),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        SampledImage(
+                            drawableRes = R.drawable.board_state_field,
+                            contentDescription = null,
+                            contentScale = ContentScale.FillBounds,
+                            maxWidthPx = 420,
+                            maxHeightPx = 120,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(start = pillHeight * 0.80f, end = pillHeight * 0.84f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = compactCount(coin),
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 15.sp,
+                                    lineHeight = 16.sp
+                                ),
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    Image(
+                        painter = painterResource(id = R.drawable.banana_coin),
+                        contentDescription = "Banana balance",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .size(bananaSize)
                     )
                 }
             }

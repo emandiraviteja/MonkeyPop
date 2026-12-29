@@ -49,6 +49,16 @@ data class UserProfileEntity(
     @ColumnInfo(defaultValue = "0")
     val dailyLastSeenDay: Long = 0L,
 
+    // Daily Missions (synced via Play Games Cloud Save alongside Daily Login)
+    @ColumnInfo(defaultValue = "0")
+    val missionActiveDay: Long = 0L,
+    @ColumnInfo(defaultValue = "0")
+    val missionLastSeenDay: Long = 0L,
+    @ColumnInfo(defaultValue = "'{}'")
+    val missionProgressJson: String = "{}",
+    @ColumnInfo(defaultValue = "0")
+    val missionClaimedMask: Int = 0,
+
     // Levels & progress (JSON-encoded inside the single user row)
     val currentLevel: Int = STARTING_LEVEL,
     val levelStarsJson: String = "{}",
@@ -76,7 +86,8 @@ data class UserProfileEntity(
 ) {
     companion object {
         const val SINGLETON_ID = 1
-        const val CURRENT_SCHEMA_VERSION = 10
+        const val CURRENT_SCHEMA_VERSION = 11
+        const val MISSION_FULL_MASK = 0x3F
         const val DEFAULT_PLAYER_NAME = "Player"
         const val MAX_PLAYER_NAME_LENGTH = 8
         const val INITIAL_COINS = 50

@@ -50,7 +50,10 @@ internal object CloudRestoreGuard {
             p.wheelAdSpinsUsed == 0 &&
             p.wheelAdSpinsDay == 0L &&
             p.dailyClaimedMask == 0 &&
-            p.dailyStartDay == 0L
+            p.dailyStartDay == 0L &&
+            p.missionActiveDay == 0L &&
+            p.missionClaimedMask == 0 &&
+            p.missionProgressJson == "{}"
 
     /**
      * Protects against overwriting concurrent progression, currency, daily login, or
@@ -73,7 +76,11 @@ internal object CloudRestoreGuard {
             expected.dailyStartDay == current.dailyStartDay &&
             expected.dailyClaimedMask == current.dailyClaimedMask &&
             expected.dailyRecoveriesUsed == current.dailyRecoveriesUsed &&
-            expected.dailyLastSeenDay == current.dailyLastSeenDay
+            expected.dailyLastSeenDay == current.dailyLastSeenDay &&
+            expected.missionActiveDay == current.missionActiveDay &&
+            expected.missionLastSeenDay == current.missionLastSeenDay &&
+            expected.missionProgressJson == current.missionProgressJson &&
+            expected.missionClaimedMask == current.missionClaimedMask
 }
 
 /** Computes exponential backoff intervals for background cloud sync polling. */

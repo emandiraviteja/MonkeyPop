@@ -9,7 +9,7 @@
 Developed by **Emandi Raviteja**
 
 [![Get it on Google Play](https://img.shields.io/badge/Google_Play-Download_Now-414141?style=for-the-badge&logo=google-play&logoColor=white)](https://play.google.com/store/apps/details?id=com.ravlal.monkeypop)
-![Version](https://img.shields.io/badge/Version-1.0.0.13_(13)-2E9B12?style=for-the-badge)
+![Version](https://img.shields.io/badge/Version-1.0.0.14_(14)-2E9B12?style=for-the-badge)
 ![Android](https://img.shields.io/badge/Android-7.0%2B_(API_24--37)-3DDC84?style=for-the-badge&logo=android&logoColor=white)
 ![Levels](https://img.shields.io/badge/Levels-2%2C230%2B-F5A623?style=for-the-badge)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack_Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
@@ -40,7 +40,7 @@ Developed by **Emandi Raviteja**
 | --- | --- |
 | **Google Play Store** | [play.google.com/store/apps/details?id=com.ravlal.monkeypop](https://play.google.com/store/apps/details?id=com.ravlal.monkeypop) |
 | **Application ID** | `com.ravlal.monkeypop` |
-| **Version** | **`1.0.0.13`** (`versionCode 13`) |
+| **Version** | **`1.0.0.14`** (`versionCode 14`) |
 | **Android SDK** | Min `24` (Android 7.0) · Target `36` · Compile `37` |
 | **Tech Stack** | Kotlin, Jetpack Compose, Material 3, custom `RavLal-GameEngine` |
 | **Levels** | **2,230 authored levels** (`L1–L600` tuned JSON chunks + `L601–L2230` XML) + procedural fallback |
@@ -213,8 +213,9 @@ No Remote Config or custom backend required — powered directly by Google Play 
 ## Levels & Authoring
 
 Level loading is unified by [`app/level-index.gradle`](app/level-index.gradle) and `MyLevelManager`:
-- **`L1–L600` (tuned & verified):** Editable chunked JSON files under [`app/levels/`](app/levels/) (`levels_0001_0050.json` … `levels_0551_0600.json`).
-- **`L601–L2230`:** Bundled in [`app/src/main/assets/data.xml`](app/src/main/assets/data.xml) *(Level `601` balanced in `v1.0.0.13`; `data copy.xml` is unused)*.
+- **`L1–L600` (checked & verified — JSON only):** Editable chunked JSON files under [`app/levels/`](app/levels/) (`levels_0001_0050.json` … `levels_0551_0600.json`).
+- **Policy (effective `v1.0.0.15`):** **Only JSON reads are allowed (`app/levels/*.json`) — NO `data.xml` read.** The app will ship **only the `600` verified JSON levels** for now; any new levels must be authored and verified in JSON.
+- *(Legacy note: `v1.0.0.14` and earlier still bundle `L601–L2230` from [`app/src/main/assets/data.xml`](app/src/main/assets/data.xml); removal is tracked in `FEATURE_UPDATES.md` #14.)*
 
 ### Board Symbols
 
@@ -423,11 +424,13 @@ MonkeyPop publishes **directly from Gradle to Google Play Store** — no manual 
 | **Store Listings** | `app/src/main/play/listings/` (`en-US`, `pt-BR`, `es-419`, `hi-IN`, `id-ID` + icon, feature graphic, 6 screenshots) |
 | **Credentials Order** | `PLAY_SERVICE_ACCOUNT_JSON` env var → `-PplayServiceAccountFile=...` → root `play-service-account.json` *(git-ignored)* |
 
-**One-command Internal Testing release flow:**
-1. Bump `versionCode` & `versionName` in [`app/build.gradle`](app/build.gradle).
-2. Add release notes in [`WhatsNewManager.kt`](app/src/main/java/com/ravlal/monkeypop/services/update/WhatsNewManager.kt) (in-app dialog) and [`internal.txt`](app/src/main/play/release-notes/en-US/internal.txt) (Play Store, ≤ 500 chars).
-3. Run `./gradlew :app:testDebugUnitTest` to verify all unit tests pass.
-4. Run `./gradlew :app:publishReleaseBundle` to build, R8-minify, sign, and upload directly to Play Store **Internal Testing** *(or `./gradlew :app:publishReleaseListing` to push store text/graphics updates only)*.
+**Locked Internal Testing release flow** *(full guide: [`RELEASE_PROCESS.md`](RELEASE_PROCESS.md))* — follow for every release:
+1. Do all new work on `dev` (levels, features, bug fixes).
+2. Bump `versionCode` & `versionName` in [`app/build.gradle`](app/build.gradle).
+3. Update release notes in **both** [`WhatsNewManager.kt`](app/src/main/java/com/ravlal/monkeypop/services/update/WhatsNewManager.kt) (`ReleaseNotesCatalog` in-app dialog) and [`internal.txt`](app/src/main/play/release-notes/en-US/internal.txt) (Play Store, ≤ 500 chars), and update [`README.md`](README.md).
+4. Run `./gradlew :app:testDebugUnitTest` to verify all unit tests pass.
+5. Run `./gradlew :app:publishReleaseBundle` to build, R8-minify, sign, and upload directly to Play Store **Internal Testing** *(or `./gradlew :app:publishReleaseListing` for store text/graphics only)*. Once live, open the previous Play-installed build to verify the In-App Update dialog (`v1.0.0.<N-1> → v1.0.0.<N>`).
+6. Commit on `dev`, create `release/<versionName>` from `dev`, fast-forward `master` from `release/<versionName>`, and push `dev`, `release/<versionName>`, and `master` to `origin`.
 
 > Keep signing keys, passwords, and `play-service-account.json` out of Git — all are listed in `.gitignore`.
 
@@ -435,12 +438,22 @@ MonkeyPop publishes **directly from Gradle to Google Play Store** — no manual 
 
 ## Release History
 
-### `v1.0.0.13` (`versionCode 13`) — Latest Internal Testing
+### `v1.0.0.14` (`versionCode 14`) — Internal Testing Candidate
+
+- **Daily Missions & Cloud Save:** Added Daily Missions dialog with 5 daily goals, `5/5` Bonus Chest (unlocks after claiming all 5), green jungle UI polish, and **Room `v11` + HMAC + Play Games Cloud Save** persistence.
+- **Map Artwork & HUD:** Upgraded Day/Night fullscreen wide-road maps, pinned 5 matching wooden HUD booths (`Wheel`, `Shop`, `Missions`, `Leaderboard`, `Daily Login`), and refreshed the top-right banana coin pill.
+- **Critical Gameplay Fix (`v1.0.0.13` family QA):** Fixed **Level 67** and all **7** `rising_tide` levels (`38, 40, 67, 80, 86, 92, 99` + generated templates) where `mRoot--` drifted against `shift(gridHeight * 0.35f)` and hid remaining bubbles above the ceiling; fixed `Bubble.shiftBubble()` to accumulate same-frame shift distances and stopped `SHIFTING_HEX` ring clears from snapping `mY` to `0f`.
+- **Verified:** **`202` unit tests passed (`0` failed)**; release AAB built for Internal Testing.
+
+<details>
+<summary><strong>v1.0.0.13</strong> — 3 Leaderboards, 42 Medals, In-App Updates & What's New</summary>
 
 - **Play Games Services:** Added **3 live leaderboards** (`Highest Level`, `Total Stars`, `3-Star Levels`) with custom `512×512` icons + **42 published achievements** (`1,175 / 2,000 pts`). Added Map **Trophy** button, Profile **Medals / Scores / Next Star Badge** UI, and multi-leaderboard picker.
 - **In-App Updates & What's New:** Added Google Play Flexible Updates (`app-update-ktx:2.1.0`) with custom `v1.0.0.13 → v1.0.0.14` pill + slim background download banner, plus one-time **What's New** dialog on upgrade (silent for fresh installs) and **Settings → Help → What's New** entry.
 - **Levels & Polish:** Split `L1–L600` into chunked JSONs under `app/levels/`, balanced **Level 601**, and smoothed shifting-ring & floater bubble pops.
 - **Verified & Published:** **`197` unit tests passed (`0` failed)**; R8 release AAB (`25M`) published to Google Play **Internal Testing** (`COMPLETED`); verified on Samsung S23 (`RZCW217QQZH`).
+
+</details>
 
 <details>
 <summary><strong>v1.0.0.12</strong> — L1–L600, Ice Shell, Honey Sap, Settings 2×2, Smart Reminders & ASO</summary>

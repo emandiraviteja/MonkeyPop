@@ -29,8 +29,8 @@ android {
         resValue "string", "game_services_project_id", (project.findProperty("playGamesProjectId") ?: "")
         minSdk 24
         targetSdk 36
-        versionCode 13
-        versionName "1.0.0.13"
+        versionCode 14
+        versionName "1.0.0.14"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }

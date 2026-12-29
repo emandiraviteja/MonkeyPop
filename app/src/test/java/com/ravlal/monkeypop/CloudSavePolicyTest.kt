@@ -115,5 +115,7 @@ class CloudSavePolicyTest {
         assertFalse(CloudRestoreGuard.hasSameRestoreState(base, base.copy(colorBalls = 1)))
         assertFalse(CloudRestoreGuard.hasSameRestoreState(base, base.copy(dailyClaimedMask = 1)))
         assertFalse(CloudRestoreGuard.hasSameRestoreState(base, base.copy(wheelAdSpinsUsed = 1)))
+        assertFalse(CloudRestoreGuard.hasSameRestoreState(base, base.copy(missionClaimedMask = 1)))
+        assertFalse(CloudRestoreGuard.hasSameRestoreState(base, base.copy(missionActiveDay = 20_815L)))
     }
 }

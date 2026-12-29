@@ -1,7 +1,5 @@
-v1.0.0.13 (Internal Testing)
-- 3 Global Leaderboards: Highest Level, Total Stars, and 3-Star Mastery
-- 42 Play Games Medals: custom Level, Star, and 3-Star badges
-- Refreshed Profile & Map: Trophy HUD button, avatar, Next Badge goal & quick links
-- Smart In-App Updates: background Play Store updates with version transition dialog
-- What's New dialog on upgrade & reopenable from Settings > Help
-- Balanced Level 601 plus smoother shifting-ring and floater pops
+v1.0.0.14 (Internal Testing)
+- Fixed Level 67 & all Rising Tide levels (38, 40, 67, 80, 86, 92, 99) where bubbles could drift off-screen
+- Fixed dropped row-scroll shifts on same-frame Rising Tide / Gravity Flip shots
+- Added Daily Missions with 5/5 Bonus Chest, Room v11 & Play Games Cloud Save sync
+- Refreshed Day/Night wide-road maps, wooden HUD booths & banana coin pill

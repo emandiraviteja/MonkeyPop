@@ -49,6 +49,8 @@ Add each new version at the top.
 | 11 | Growth & Acquisition | **Pending** | Weekly Events / Star Chest | Collect e.g. 20 stars to open a free Jungle Chest (encourages replaying 1–2 star levels). |
 | 12 | Monetization & Trust | **Pending** | Optional "Remove Ads" / Starter Pack | Google Play Billing one-time Remove Ads / starter bundle. |
 | 13 | Monetization & Trust | **Pending** | `app-ads.txt` & AdMob Store Link | Verify once live on Play Store for optimal fill rate & eCPM. |
+| 14 | Levels & Architecture | **Pending (`v1.0.0.15`)** | **JSON-Only Levels (600 Verified — No `data.xml` Read)** | Enforce JSON-only reads via `app/levels/*.json` (`app/level-index.gradle`); remove `app/src/main/assets/data.xml` read so the app ships only checked & verified levels (**600** for now). |
+| 15 | Branding / LiveOps | **Pending (`v1.0.0.15+`)** | **Occasional / Seasonal App Icon Switching (No New Release)** | Pre-bundle seasonal launcher icons as disabled `<activity-alias>` entries in `AndroidManifest.xml` (default + festival/event themes like Diwali, Christmas, New Year, Summer) and switch automatically via **Firebase Remote Config** (`PackageManager.setComponentEnabledSetting`) without shipping a new build. |
 
 ---
 

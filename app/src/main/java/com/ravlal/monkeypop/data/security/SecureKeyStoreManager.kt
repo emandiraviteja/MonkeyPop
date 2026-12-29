@@ -65,9 +65,13 @@ object SecureKeyStoreManager {
     }
 
     fun computeIntegrityHash(profile: UserProfileEntity): String =
-        computeHash(profile, includeWheelAdSpins = true)
+        computeHash(profile, includeWheelAdSpins = true, includeDailyMissions = true)
 
-    private fun computeHash(profile: UserProfileEntity, includeWheelAdSpins: Boolean): String {
+    private fun computeHash(
+        profile: UserProfileEntity,
+        includeWheelAdSpins: Boolean,
+        includeDailyMissions: Boolean
+    ): String {
         val payload = buildString {
             append(profile.id).append('|')
             append(profile.coins).append('|')
@@ -86,6 +90,12 @@ object SecureKeyStoreManager {
             append(profile.dailyClaimedMask).append('|')
             append(profile.dailyRecoveriesUsed).append('|')
             append(profile.dailyLastSeenDay).append('|')
+            if (includeDailyMissions) {
+                append(profile.missionActiveDay).append('|')
+                append(profile.missionLastSeenDay).append('|')
+                append(profile.missionProgressJson).append('|')
+                append(profile.missionClaimedMask).append('|')
+            }
             append(profile.currentLevel).append('|')
             append(profile.levelStarsJson).append('|')
             append(profile.highScoresJson).append('|')
@@ -112,9 +122,20 @@ object SecureKeyStoreManager {
         val expected = computeIntegrityHash(profile)
         if (expected.isEmpty()) return IntegrityStatus.KEYSTORE_UNAVAILABLE
         if (constantTimeEquals(expected, profile.integrityHash)) return IntegrityStatus.VALID
+        val missionsDefault = profile.missionActiveDay == 0L &&
+            profile.missionLastSeenDay == 0L &&
+            profile.missionProgressJson == "{}" &&
+            profile.missionClaimedMask == 0
+        // Allow seamless one-time upgrade from schema v10 profiles without false tamper alerts.
+        if (missionsDefault) {
+            val legacyV10 = computeHash(profile, includeWheelAdSpins = true, includeDailyMissions = false)
+            if (legacyV10.isNotEmpty() && constantTimeEquals(legacyV10, profile.integrityHash)) {
+                return IntegrityStatus.LEGACY_VALID
+            }
+        }
         // Allow seamless one-time upgrade from schema v9 profiles without false tamper alerts.
-        if (profile.wheelAdSpinsUsed == 0 && profile.wheelAdSpinsDay == 0L) {
-            val legacyV9 = computeHash(profile, includeWheelAdSpins = false)
+        if (missionsDefault && profile.wheelAdSpinsUsed == 0 && profile.wheelAdSpinsDay == 0L) {
+            val legacyV9 = computeHash(profile, includeWheelAdSpins = false, includeDailyMissions = false)
             if (legacyV9.isNotEmpty() && constantTimeEquals(legacyV9, profile.integrityHash)) {
                 return IntegrityStatus.LEGACY_VALID
             }
