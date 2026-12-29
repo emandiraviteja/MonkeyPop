@@ -6,9 +6,9 @@ Add each new version at the top.
 
 ---
 
-## v1.0.0.12 (`versionCode 12`) — In Progress
+## v1.0.0.12 (`versionCode 12`) — Shipped *(superseded by `v1.0.0.14` / `v1.0.0.15`)*
 
-**Branch:** `dev` (uncommitted local edits; `README.md` pushed at `9e48087`)
+**Branch:** `dev` (latest shipped: `v1.0.0.14` at `a0dc38a`; `v1.0.0.15` in progress locally)
 
 | # | Area | Status | Update / Feature | Files / Notes |
 | --- | --- | --- | --- | --- |
@@ -28,29 +28,28 @@ Add each new version at the top.
 | 14 | UI Polish — App-Wide Button Color & Label Consistency | ✅ **Done locally** *(accepted)* | Standardized button semantics across all dialogs: **`GREEN`** = primary/confirm (`ENTER` moved from `RED` → `GREEN` in `ProfileNameDialog`), **`ORANGE`** = safe cancel/dismiss (`Cancel` in `DailyLoginDialog` moved from `CREAM` → `ORANGE`; `Stay` in `ExitDialog` and `Not Now` in `CloudRestoreDialog` moved from `BLUE` → `ORANGE`), **`BLUE`** = Watch Ad everywhere (`2× Claim (Ad)` renamed to `Watch Ad 2×` to match `Watch Ad`, `Watch Ad +5`, `Watch Ad +2`), **`RED`** = destructive/exit only. | `ProfileNameDialog.kt`, `ExitDialog.kt`, `MapDialogs.kt`, `DailyLoginDialog.kt`. |
 | 15 | Retention — Smart Local Push Notifications | ✅ **Done locally** *(verified on device)* | Added `WorkManager` (`work-runtime-ktx:2.12.0`) + `POST_NOTIFICATIONS` + monochrome `ic_stat_monkeypop.xml` for **Daily Login / Streak**, **Daily Wheel Ready**, and **48h Comeback Nudge**. Prompts right after `ProfileNameDialog` on first install; **OFF cancels all**. 3-layer quiet-hours guard (**`22:00–07:59` → `09:00 AM` local** in Policy, Scheduler, and Worker), **max 1/day**, anti-spam 2-stage flow. Compressed `btn_bell_on/off.png` → `.webp` (`1.7M→45K`, `1.7M→32K`, removed PNGs) and redesigned Settings Tab 1 into a **premium 2×2 control grid** (`Music` / `Sound`, `Haptics` / `Reminders`) with status dots, `ON`/`OFF` micro-badges, divider, and full-width golden **`★ Rate MonkeyPop`** button. Debug-only test receiver removed after QA so `debug` == `release`. Verified all 4 reminders + fresh install + `7/7` `NotificationPolicyTest` on `RZCW217QQZH`. | `app/build.gradle`, `AndroidManifest.xml`, `ic_stat_monkeypop.xml`, `btn_bell_on/off.webp`, `NotificationPolicy.kt`, `NotificationPreferences.kt`, `SmartNotificationScheduler.kt`, `SmartNotificationWorker.kt`, `MainActivity.kt`, `MenuScreen.kt`, `MapScreen.kt`, `SettingDialog.kt`, `MonkeyPopNavHost.kt`, `NotificationPolicyTest.kt`. |
 | 16 | Docs — `README.md` Updated on `dev` | ✅ **Pushed to `dev`** (`9e48087`) | Updated version to `1.0.0.12`, added `v1.0.0.12` changelog summary, and added **Smart local push notifications** timing, exact copy, and guardrail tables. Remaining local files untouched. | `README.md` |
-| 17 | Growth — Play Store ASO, Graphics & Preview Video | ✅ **Done locally** *(ready to upload)* | Created **5 localized Play Store listings** (`en-US`, `pt-BR`, `es-419`, `hi-IN`, `id-ID` — all `15/15` files verified within `30`/`80`/`4,000` char limits), `512×512` RGB `icon.png`, `1024×500` RGB `feature-graphic.png` (from real game art + `Baloo` font), **6 framed `1080×1920` ad-free story screenshots** (`01_gameplay`, `02_map`, `05_daily_wheel`, `05b_daily_login`, `06_leaderboards`, `08_home`), and recorded 24s ad-free gameplay video (`app/build/outputs/monkeypop_preview.mp4`). Also removed `12dp` green gap above Map banner ad. | `app/src/main/play/listings/**`, `MapScreen.kt`, `app/build/outputs/monkeypop_preview.mp4` |
+| 17 | Growth — Play Store ASO & Graphics | ✅ **Uploaded** *(text-only live)* | Uploaded **5 localized Play Store text listings** (`en-US`, `pt-BR`, `es-419`, `hi-IN`, `id` — renamed from `id-ID`; `15/15` files verified within `30`/`80`/`4,000` char limits; updated to `600+` levels, `42` achievements, `3` leaderboards, Daily Missions; `edit 09268978195145877938`). Graphics already uploaded in Play Console (untouched). | `app/src/main/play/listings/**`, `MapScreen.kt` |
 
 ---
 
-## Planned / Backlog (Post-`v1.0.0.12`)
+## Planned / Backlog (Current: `v1.0.0.15`)
 
 | # | Category | Status | Feature / Improvement | Notes |
 | --- | --- | --- | --- | --- |
-| 1 | Retention | **Pending** | Daily Missions UI & Rewards | Generator already exists; add UI + banana/booster chests for D1/D7 retention. |
-| 2 | Retention | **Pending** | Win-Streak Chest / Starting Boosters | Consecutive wins grant free starting boosters; resets on loss. |
-| 3 | Retention | ✅ **Done locally** *(in `v1.0.0.12` #15)* | Smart Local Push Notifications | Daily Login/Streak, Daily Wheel Ready & 48h Comeback Nudge; prompted after `ProfileNameDialog`, `Reminders` (`btn_bell_on/off.webp`) in Settings 2×2 grid, 3-layer quiet hours `22:00–07:59` → `09:00 AM`, max 1/day. Verified on device. |
-| 4 | Retention | **Pending** | Endless / Classic / Arcade Mode | Quick stress-free mode alongside the 2,000+ levels map. |
-| 5 | Game Feel & Polish | ✅ **Done locally** *(in `v1.0.0.12` #9)* | Combo / Cascade Feedback ("Juice") | Screen shake, floating `+30`/`GREAT!`/`AMAZING!`/`POPTASTIC!` popups, escalating pop pitch + staggered drop pops, sparkle burst + monkey cheer bounce. Ready for device test. |
-| 6 | Game Feel & Polish | ✅ **Done locally** *(in `v1.0.0.12` #10)* | Near-Miss "Almost There!" Save Flow | Pulsing golden highlight on 1–2 remaining targets + `"Almost There!"` badge + explicit `"+5 Moves"` / `"Watch Ad +5"` prompt. Ready for device test. |
-| 7 | Game Feel & Polish | ✅ **Done locally** *(in `v1.0.0.12` #13)* | Haptics & Aim-Assist Polish | Throttled micro-vibration on shoot/swap/pop/drop/blast with `btn_haptic_on/off.webp` toggle (default OFF) in Settings 2×2 grid & Pause dialog. *(Aim-assist ring optional later.)* |
-| 8 | Growth & Acquisition | ✅ **Done locally** *(in `v1.0.0.12` #11)* | Google Play In-App Review Prompt | `review-ktx:2.0.2`, 3-star milestone trigger (Lvl 10, 30d/+20lvl cooldown, max 3), plus `★ Rate MonkeyPop` fallback above `Privacy Policy`. |
-| 9 | Growth & Acquisition | ✅ **Done locally** *(in `v1.0.0.12` #17)* | Play Store ASO & Preview Video | 5 localized listings (`en-US`, `pt-BR`, `es-419`, `hi-IN`, `id-ID`), `1024×500` feature graphic, 6 framed `1080×1920` screenshots (ad-free), and 24s preview MP4 ready for YouTube/Play Console. |
-| 10 | Growth & Acquisition | **Pending** | Share / Challenge Link | Milestone share button (*"I beat Level 50 — can you?"*). |
-| 11 | Growth & Acquisition | **Pending** | Weekly Events / Star Chest | Collect e.g. 20 stars to open a free Jungle Chest (encourages replaying 1–2 star levels). |
-| 12 | Monetization & Trust | **Pending** | Optional "Remove Ads" / Starter Pack | Google Play Billing one-time Remove Ads / starter bundle. |
+| 1 | Retention | ✅ **Shipped (`v1.0.0.14`)** | Daily Missions UI & Rewards | 5 daily goals, `5/5` Bonus Chest, Room `v11` + HMAC + Cloud Save; claimed `Done` UI polish in `v1.0.0.15`. |
+| 2 | Retention | **Parked (v2)** | Win-Streak Chest / Starting Boosters | Parked for Play Store **v2** to avoid over-rewarding alongside Daily Login/Wheel/Missions. |
+| 3 | Retention | ✅ **Shipped** *(in `v1.0.0.12` #15)* | Smart Local Push Notifications | Daily Login/Streak, Daily Wheel Ready & 48h Comeback Nudge; prompted after `ProfileNameDialog`, `Reminders` (`btn_bell_on/off.webp`) in Settings 2×2 grid, 3-layer quiet hours `22:00–07:59` → `09:00 AM`, max 1/day. Verified on device. |
+| 4 | Retention | **Parked (v2)** | Endless / Classic / Arcade Mode | Parked for Play Store **v2** (optional mode beside the `600+` levels map). |
+| 5 | Game Feel & Polish | ✅ **Shipped & QA passed** | Combo / Cascade Feedback ("Juice") | Screen shake, floating `+30`/`GREAT!`/`AMAZING!`/`POPTASTIC!` popups, escalating pop pitch + staggered drop pops, sparkle burst + monkey cheer bounce. Verified on Play build. |
+| 6 | Game Feel & Polish | ✅ **Shipped & QA passed** | Near-Miss "Almost There!" Save Flow | Pulsing golden highlight on 1–2 remaining targets + `"Almost There!"` badge + explicit `"+5 Moves"` / `"Watch Ad +5"` prompt. Verified on Play build. |
+| 7 | Game Feel & Polish | ✅ **Shipped** *(in `v1.0.0.12` #13)* | Haptics & Aim-Assist Polish | Throttled micro-vibration on shoot/swap/pop/drop/blast with `btn_haptic_on/off.webp` toggle (default OFF) in Settings 2×2 grid & Pause dialog. *(Aim-assist ring optional later.)* |
+| 8 | Growth & Acquisition | ✅ **Shipped & QA passed** | Google Play In-App Review Prompt | `review-ktx:2.0.2`, 3-star milestone trigger (Lvl 10, 30d/+20lvl cooldown, max 3), plus `★ Rate MonkeyPop` fallback above `Privacy Policy`. Verified on Play build. |
+| 9 | Growth & Acquisition | ✅ **Uploaded** *(in `v1.0.0.12` #17)* | Play Store ASO & Graphics | 5 localized text listings (`en-US`, `pt-BR`, `es-419`, `hi-IN`, `id`) uploaded to Play Console (`600+` levels, `42` achievements, `3` LBs, Daily Missions); graphics untouched. |
+| 10 | Growth & Acquisition | ✅ **Done locally (`v1.0.0.15`)** | Share / Challenge Link | `ShareChallenge.kt` + vector `JungleShareIcon` button on **Win** (`[Home] [Share] [Next]`) & **Profile** (`[Medals] [Scores] [Share]`); verified on `RZCW217QQZH` + `ShareChallengeTest` (`2/2`). |
+| 11 | Growth & Acquisition | **Parked (v2)** | Weekly Events / Star Chest | Parked for Play Store **v2** (overlaps Daily Missions/Login/Wheel). |
 | 13 | Monetization & Trust | **Pending** | `app-ads.txt` & AdMob Store Link | Verify once live on Play Store for optimal fill rate & eCPM. |
-| 14 | Levels & Architecture | **Pending (`v1.0.0.15`)** | **JSON-Only Levels (600 Verified — No `data.xml` Read)** | Enforce JSON-only reads via `app/levels/*.json` (`app/level-index.gradle`); remove `app/src/main/assets/data.xml` read so the app ships only checked & verified levels (**600** for now). |
-| 15 | Branding / LiveOps | **Pending (`v1.0.0.15+`)** | **Occasional / Seasonal App Icon Switching (No New Release)** | Pre-bundle seasonal launcher icons as disabled `<activity-alias>` entries in `AndroidManifest.xml` (default + festival/event themes like Diwali, Christmas, New Year, Summer) and switch automatically via **Firebase Remote Config** (`PackageManager.setComponentEnabledSetting`) without shipping a new build. |
+| 14 | Levels & Architecture | ✅ **Done locally (`v1.0.0.15`)** | **JSON-Only Levels (600 Verified — No `data.xml` Read)** | `app/level-index.gradle` reads only `app/levels/*.json` (`COUNT = 600`, excludes `data.xml`/`data copy.xml`). Stops players at final level after playing the interstitial ad (`"More levels coming soon!"` + `Done`), preserves legacy `601+` cloud saves, and auto-unlocks new levels when more JSON files are added. |
+| 15 | Branding / LiveOps | **Parked (v2)** | **Occasional / Seasonal App Icon Switching (No New Release)** | Parked for Play Store **v2** (`<activity-alias>` icons + free Firebase Remote Config). |
 
 ---
 

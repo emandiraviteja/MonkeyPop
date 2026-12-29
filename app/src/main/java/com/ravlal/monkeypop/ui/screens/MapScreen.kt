@@ -373,13 +373,15 @@ fun MapScreen(
     }
 
     var dialogRequest by remember { mutableStateOf<Job?>(null) }
-    val openLevelDialog: (Int) -> Unit = { level ->
-        if (level in 1..MAP_TOTAL_LEVELS) {
-            dialogRequest?.cancel()
-            dialogRequest = scope.launch {
-                actions.getLevelDialogData(level)?.let {
-                    state.levelDialog = it
-                    actions.onDialogShow()
+    val openLevelDialog: (Int) -> Unit = remember(state, actions, scope) {
+        { level ->
+            if (level in 1..MAP_TOTAL_LEVELS) {
+                dialogRequest?.cancel()
+                dialogRequest = scope.launch {
+                    actions.getLevelDialogData(level)?.let {
+                        state.levelDialog = it
+                        actions.onDialogShow()
+                    }
                 }
             }
         }
@@ -509,12 +511,14 @@ fun MapScreen(
         val anyOpen = state.showWheel || state.showDailyLogin || state.showDailyMissions ||
             state.levelDialog != null || state.showShop || state.showSettings || state.showPlayerName
         if (!anyOpen && savedPage == LevelMapPaging.pageFor(state.currentLevel)) {
+            val isLastLevelCleared = state.currentLevel >= MAP_TOTAL_LEVELS &&
+                state.levelStars.containsKey(MAP_TOTAL_LEVELS)
             if (actions.isWheelReady()) {
                 actions.onRefreshWheelStatus()
-                state.wheelOpenLevelAfterPrize = state.currentLevel < MAP_TOTAL_LEVELS
+                state.wheelOpenLevelAfterPrize = !isLastLevelCleared
                 state.showWheel = true
                 actions.onDialogShow()
-            } else if (state.currentLevel < MAP_TOTAL_LEVELS) {
+            } else if (!isLastLevelCleared) {
                 openLevelDialog(state.currentLevel)
             }
         }
@@ -552,9 +556,11 @@ fun MapScreen(
                         if (level > MAP_TOTAL_LEVELS) return@forEachIndexed
                         val stars = state.levelStars[level] ?: 0
                         val current = level == state.currentLevel
-                        val selectLevel = {
-                            actions.onButtonClick()
-                            openLevelDialog(level)
+                        val selectLevel = remember(level, actions, openLevelDialog) {
+                            {
+                                actions.onButtonClick()
+                                openLevelDialog(level)
+                            }
                         }
                         if (current) {
                             val marker = button * 0.92f
@@ -1018,7 +1024,9 @@ fun MapScreen(
                 val showLvl = state.showLevelAfterNewBooster
                 state.clearReward()
                 actions.onDialogDismiss()
-                if (showLvl && state.currentLevel < MAP_TOTAL_LEVELS) {
+                val isLastLevelCleared = state.currentLevel >= MAP_TOTAL_LEVELS &&
+                    state.levelStars.containsKey(MAP_TOTAL_LEVELS)
+                if (showLvl && !isLastLevelCleared) {
                     openLevelDialog(state.currentLevel)
                 }
             }

@@ -84,7 +84,7 @@ object GameAttemptCheckpointCodec {
     fun decode(payload: String, expectedLevel: Int): GameAttemptCheckpoint {
         require(payload.length <= MAX_BYTES * 2) { "Checkpoint exceeds size limit" }
         val bytes = Base64.getDecoder().decode(payload)
-        require(bytes.size <= MAX_BYTES)
+        require(bytes.isNotEmpty() && bytes.size <= MAX_BYTES)
         return DataInputStream(ByteArrayInputStream(bytes)).use { input ->
             require(input.readInt() == VERSION) { "Unsupported checkpoint version" }
             val level = input.readInt()

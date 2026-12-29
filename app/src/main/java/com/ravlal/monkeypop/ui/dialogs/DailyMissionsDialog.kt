@@ -244,7 +244,7 @@ fun DailyMissionsDialogOverlay(
                     ) {
                         LegendDot(color = Color(0xFFD9B27A), border = Color(0xFFA8834E), label = "Active", scale = scale)
                         LegendDot(color = Color(0xFFFFC107), border = Color(0xFFB26A00), label = "Claim", scale = scale)
-                        LegendDot(color = JungleButtonStyle.GREEN.mid, border = JungleButtonStyle.GREEN.border, label = "Done", scale = scale)
+                        LegendDot(color = Color(0xFFC4B59A), border = Color(0xFF8F7F66), label = "Done", scale = scale)
                     }
                 }
             }
@@ -371,12 +371,12 @@ private fun MissionStatusBanner(
         ) {
             status.entries.forEach { entry ->
                 val fill = when (entry.state) {
-                    DailyMissionState.CLAIMED -> JungleButtonStyle.GREEN.mid
+                    DailyMissionState.CLAIMED -> Color(0xFFC4B59A)
                     DailyMissionState.READY_TO_CLAIM -> Color(0xFFFFC107)
                     DailyMissionState.IN_PROGRESS -> Color(0xFFE3D2B2)
                 }
                 val ring = when (entry.state) {
-                    DailyMissionState.CLAIMED -> JungleButtonStyle.GREEN.border
+                    DailyMissionState.CLAIMED -> Color(0xFF8F7F66)
                     DailyMissionState.READY_TO_CLAIM -> Color(0xFFB26A00)
                     DailyMissionState.IN_PROGRESS -> Color(0xFFB59462)
                 }
@@ -542,7 +542,7 @@ private fun MissionBonusChestCard(
             when {
                 chestClaimed -> StatusPill(
                     text = "Done",
-                    textColor = Color.White,
+                    textColor = Color(0xFF726149),
                     scale = scale,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -595,7 +595,7 @@ private fun DailyMissionRow(
 
     val bgColor by animateColorAsState(
         targetValue = when (entry.state) {
-            DailyMissionState.CLAIMED -> Color(0xFFE7F3E2)
+            DailyMissionState.CLAIMED -> Color(0xFFEFE6D5)
             DailyMissionState.READY_TO_CLAIM -> Color(0xFFFFF0AE)
             DailyMissionState.IN_PROGRESS -> Color(0xFFFFFBF2)
         },
@@ -604,7 +604,7 @@ private fun DailyMissionRow(
     )
     val borderColor by animateColorAsState(
         targetValue = when (entry.state) {
-            DailyMissionState.CLAIMED -> Color(0xFF8FC17D)
+            DailyMissionState.CLAIMED -> Color(0xFFCFC0A6)
             DailyMissionState.READY_TO_CLAIM -> Color(0xFFD48800)
             DailyMissionState.IN_PROGRESS -> Color(0xFFD9BE94)
         },
@@ -620,7 +620,7 @@ private fun DailyMissionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (isClaimed) 0.90f else 1f)
+            .alpha(if (isClaimed) 0.78f else 1f)
             .clip(shape)
             .background(bgColor)
             .border(width = if (isReady) 1.8.dp else 1.2.dp, color = borderColor, shape = shape)
@@ -639,7 +639,7 @@ private fun DailyMissionRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MissionTightStyle.copy(
-                    color = if (isClaimed) Color(0xFF3E6837) else JunglePalette.TextDark,
+                    color = if (isClaimed) Color(0xFF7B6B54) else JunglePalette.TextDark,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = (11.5f * scale).coerceIn(10.2f, 13f).sp,
                     textDecoration = if (isClaimed) TextDecoration.LineThrough else TextDecoration.None
@@ -655,7 +655,7 @@ private fun DailyMissionRow(
                 overflow = TextOverflow.Ellipsis,
                 style = MissionTightStyle.copy(
                     color = when (entry.state) {
-                        DailyMissionState.CLAIMED -> Color(0xFF4A7D41)
+                        DailyMissionState.CLAIMED -> Color(0xFF8B7B62)
                         DailyMissionState.READY_TO_CLAIM -> Color(0xFF9A5B00)
                         DailyMissionState.IN_PROGRESS -> JunglePalette.TextDark.copy(alpha = 0.65f)
                     },
@@ -712,7 +712,7 @@ private fun DailyMissionRow(
                 )
                 DailyMissionState.CLAIMED -> StatusPill(
                     text = "Done",
-                    textColor = Color.White,
+                    textColor = Color(0xFF726149),
                     scale = scale,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -731,19 +731,11 @@ private fun MissionKindBadge(
             modifier = Modifier
                 .size(sizeDp)
                 .clip(CircleShape)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            JungleButtonStyle.GREEN.top,
-                            JungleButtonStyle.GREEN.mid,
-                            JungleButtonStyle.GREEN.bottom
-                        )
-                    )
-                )
-                .border(1.6.dp, JungleButtonStyle.GREEN.border, CircleShape),
+                .background(Color(0xFFC9BA9F))
+                .border(1.4.dp, Color(0xFF9E8E75), CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            CheckGlyph(color = Color.White, modifier = Modifier.size(sizeDp * 0.50f))
+            CheckGlyph(color = Color(0xFFFFFBF2), modifier = Modifier.size(sizeDp * 0.50f))
         }
         return
     }
@@ -975,24 +967,27 @@ private fun StatusPill(
     scale: Float,
     modifier: Modifier = Modifier
 ) {
+    val pillShape = RoundedCornerShape(50)
     Box(
         modifier = modifier
-            .height((28f * scale).coerceIn(25f, 32f).dp),
+            .height((28f * scale).coerceIn(25f, 32f).dp)
+            .clip(pillShape)
+            .background(Color(0xFFDDD2BE))
+            .border(1.dp, Color(0xFFB8A98F), pillShape),
         contentAlignment = Alignment.Center
     ) {
-        JunglePillFace(JungleButtonStyle.GREEN)
         Row(
-            modifier = Modifier.padding(bottom = (1.5f * scale).dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally)
         ) {
             CheckGlyph(color = textColor, modifier = Modifier.size((9.5f * scale).dp))
-            OutlinedBalooText(
+            Text(
                 text = text,
-                fontSize = (10f * scale).coerceIn(9f, 11.5f).sp,
-                fillColor = textColor,
-                outlineColor = JungleButtonStyle.GREEN.textOutline,
-                outlineWidthDp = 1.dp
+                style = MissionTightStyle.copy(
+                    color = textColor,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = (10f * scale).coerceIn(9f, 11.5f).sp
+                )
             )
         }
     }

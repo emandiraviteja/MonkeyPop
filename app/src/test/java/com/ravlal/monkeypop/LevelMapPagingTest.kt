@@ -31,7 +31,8 @@ class LevelMapPagingTest {
         val last = LevelMapPaging.pageFor(UserProfileEntity.TOTAL_LEVELS)
         val range = LevelMapPaging.range(last)
         assertEquals(UserProfileEntity.TOTAL_LEVELS, range.last)
-        assertEquals(7, range.count())
+        val expectedCount = ((UserProfileEntity.TOTAL_LEVELS - 1) % LevelMapPaging.LEVELS_PER_PAGE) + 1
+        assertEquals(expectedCount, range.count())
         assertEquals(range, LevelMapPaging.range(Int.MAX_VALUE))
     }
 

@@ -81,6 +81,29 @@ abstract class PlayerBubble protected constructor(
         }
         mRotation += mRotationSpeed * elapsedMillis
         mPlayerBubbleBg.setPosition(mX + mWidth / 2f, mY + mHeight / 2f)
+        if (bounceSquashMs > 0L) {
+            bounceSquashMs = (bounceSquashMs - elapsedMillis).coerceAtLeast(0L)
+        }
+    }
+
+    private var bounceSquashMs = 0L
+    private var prevFlightDx = 0f
+
+    override fun draw(canvas: android.graphics.Canvas) {
+        if (bounceSquashMs > 0L) {
+            val t = bounceSquashMs / 90f
+            val amt = kotlin.math.sin(t * Math.PI).toFloat()
+            val sx = 1f - 0.22f * amt
+            val sy = 1f + 0.20f * amt
+            val cx = mX + mWidth / 2f
+            val cy = mY + mHeight / 2f
+            canvas.save()
+            canvas.scale(sx, sy, cx, cy)
+            super.draw(canvas)
+            canvas.restore()
+            return
+        }
+        super.draw(canvas)
     }
 
     private fun checkShooting(touchController: TouchController) {
@@ -273,8 +296,17 @@ abstract class PlayerBubble protected constructor(
                 d = dNext
             }
         }
+        val pPrev = path.positionAt(traveled)
         traveled = next
         val (x, y) = path.positionAt(next)
+        val stepDx = x - pPrev.first
+        if (kotlin.math.abs(stepDx) > 0.01f) {
+            val reducedMotion = (mGame as? com.ravlal.monkeypop.game.MyGame)?.hudState?.reducedMotionEnabled == true
+            if (!reducedMotion && prevFlightDx != 0f && (prevFlightDx > 0f) != (stepDx > 0f)) {
+                bounceSquashMs = 90L
+            }
+            prevFlightDx = stepDx
+        }
         mX = x - mWidth / 2f
         mY = y - mHeight / 2f
         if (next < path.length) return
@@ -299,6 +331,8 @@ abstract class PlayerBubble protected constructor(
 
     fun reset() {
         flight = null
+        prevFlightDx = 0f
+        bounceSquashMs = 0L
         mRotation = 0f
         mRotationSpeed = 0f
         enable = true

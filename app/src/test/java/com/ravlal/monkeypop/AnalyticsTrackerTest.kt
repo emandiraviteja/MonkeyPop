@@ -59,8 +59,9 @@ class AnalyticsTrackerTest {
     }
 
     @Test
-    fun analyticsDisabledByDefaultInDebugUnitTests() {
-        assertFalse(BuildConfig.ANALYTICS_ENABLED)
-        assertFalse(AnalyticsTracker.isEnabled)
+    fun analyticsDefaultMatchesBuildVariant() {
+        val expectedEnabled = !BuildConfig.DEBUG
+        assertEquals(expectedEnabled, BuildConfig.ANALYTICS_ENABLED)
+        assertEquals(expectedEnabled, AnalyticsTracker.isEnabled)
     }
 }

@@ -1492,6 +1492,27 @@ internal fun JungleHomeIcon(
 }
 
 @Composable
+internal fun JungleShareIcon(
+    color: Color = Color.White,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val r = w * 0.135f
+        val left = Offset(w * 0.24f, h * 0.50f)
+        val topRight = Offset(w * 0.74f, h * 0.22f)
+        val bottomRight = Offset(w * 0.74f, h * 0.78f)
+        val stroke = w * 0.095f
+        drawLine(color = color, start = left, end = topRight, strokeWidth = stroke)
+        drawLine(color = color, start = left, end = bottomRight, strokeWidth = stroke)
+        drawCircle(color = color, radius = r, center = left)
+        drawCircle(color = color, radius = r, center = topRight)
+        drawCircle(color = color, radius = r, center = bottomRight)
+    }
+}
+
+@Composable
 internal fun JunglePlayIcon(
     color: Color = Color.White,
     modifier: Modifier = Modifier

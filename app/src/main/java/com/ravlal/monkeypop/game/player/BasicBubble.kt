@@ -127,7 +127,10 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
         return false
     }
 
+    private var swapArcMs = 0L
+
     override fun onUpdate(elapsedMillis: Long) {
+        if (swapArcMs > 0L) swapArcMs = (swapArcMs - elapsedMillis).coerceAtLeast(0L)
         if (shotActive) shotElapsedMillis += elapsedMillis
         if (pendingPair && !isFlying && !mBubbleSystem.isShifting) {
             pendingPair = false
@@ -167,10 +170,29 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
 
     override fun onBubbleSwitch() {
         if (!bubbleQueue.switchBubble()) return
+        val reducedMotion = (mGame as? com.ravlal.monkeypop.game.MyGame)?.hudState?.reducedMotionEnabled == true
+        if (!reducedMotion) swapArcMs = SWAP_ARC_DURATION_MS
         updateBubbleColor()
         mMonkeyShooter.triggerSwap()
         GameHaptics.tick(mGame.gameActivity)
         mGame.soundManager.playSound(MySoundEvent.BUBBLE_SWITCH)
+    }
+
+    override fun draw(canvas: android.graphics.Canvas) {
+        if (swapArcMs > 0L && !isFlying) {
+            val t = 1f - swapArcMs / SWAP_ARC_DURATION_MS.toFloat()
+            val arc = kotlin.math.sin(t * Math.PI).toFloat()
+            val nextCx = mNextBubble.mX + mNextBubble.mWidth / 2f
+            val curCx = mStartX
+            val dx = (nextCx - curCx) * (1f - t) * 0.45f
+            val dy = -arc * mPixelFactor * 140f
+            canvas.save()
+            canvas.translate(dx, dy)
+            super.draw(canvas)
+            canvas.restore()
+            return
+        }
+        super.draw(canvas)
     }
 
     override fun onBubbleHit(bubble: Bubble) {
@@ -334,11 +356,26 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
         private val maskPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
 
         override fun draw(canvas: android.graphics.Canvas) {
+            val swapping = swapArcMs > 0L
+            if (swapping) {
+                val t = 1f - swapArcMs / SWAP_ARC_DURATION_MS.toFloat()
+                val arc = kotlin.math.sin(t * Math.PI).toFloat()
+                val curCx = mStartX
+                val nextCx = mX + mWidth / 2f
+                val dx = (curCx - nextCx) * (1f - t) * 0.45f
+                val dy = arc * mPixelFactor * 140f
+                canvas.save()
+                canvas.translate(dx, dy)
+            }
             if (!blackout) {
                 super.draw(canvas)
+                if (swapping) canvas.restore()
                 return
             }
-            if (!mIsVisible) return
+            if (!mIsVisible) {
+                if (swapping) canvas.restore()
+                return
+            }
             val cx = mX + mWidth / 2f
             val cy = mY + mHeight / 2f
             val radius = minOf(mWidth, mHeight) * 0.4f
@@ -354,6 +391,7 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
             maskPaint.typeface = android.graphics.Typeface.DEFAULT_BOLD
             maskPaint.textSize = radius * 1.5f
             canvas.drawText("?", cx, cy - (maskPaint.ascent() + maskPaint.descent()) / 2f, maskPaint)
+            if (swapping) canvas.restore()
         }
 
         init {
@@ -397,5 +435,9 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
         fun hide() {
             mIsVisible = false
         }
+    }
+
+    private companion object {
+        const val SWAP_ARC_DURATION_MS = 140L
     }
 }

@@ -178,9 +178,46 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
         mCol = col
     }
 
+    private var rippleMs = 0L
+    private var rippleDx = 0f
+    private var rippleDy = 0f
+    @Volatile var introStartUptimeMs = 0L
+
+    fun triggerRipple(dx: Float, dy: Float) {
+        if ((mGame as? com.ravlal.monkeypop.game.MyGame)?.hudState?.reducedMotionEnabled == true) return
+        rippleDx = dx
+        rippleDy = dy
+        rippleMs = RIPPLE_DURATION_MS
+    }
+
     override fun draw(canvas: Canvas) {
         // Hide rows parked above the ceiling so their bottom rim doesn't appear cut under the HUD bar.
         if (!isShifting && mY <= -mHeight * 0.72f) return
+        var offsetX = 0f
+        var offsetY = 0f
+        if (rippleMs > 0L) {
+            val t = rippleMs / RIPPLE_DURATION_MS.toFloat()
+            val amp = kotlin.math.sin(t * Math.PI).toFloat()
+            offsetX += rippleDx * amp
+            offsetY += rippleDy * amp
+        }
+        val introStart = introStartUptimeMs
+        if (introStart > 0L) {
+            val elapsed = android.os.SystemClock.uptimeMillis() - introStart - mRow * INTRO_STAGGER_MS
+            val total = INTRO_DROP_MS
+            if (elapsed < total) {
+                val p = (elapsed.coerceAtLeast(0L).toFloat() / total).coerceIn(0f, 1f)
+                val inv = 1f - p
+                offsetY -= (inv * inv) * mHeight * 0.45f
+            } else if (elapsed > total + 100L) {
+                introStartUptimeMs = 0L
+            }
+        }
+        val hasOffset = offsetX != 0f || offsetY != 0f
+        if (hasOffset) {
+            canvas.save()
+            canvas.translate(offsetX, offsetY)
+        }
         super.draw(canvas)
         if ((mGame as? com.ravlal.monkeypop.game.MyGame)?.hudState?.colorAssistEnabled == true &&
             mBubbleColor.ordinal in 0..5 && mBubbleColor != BubbleColor.BLANK && !decoyBubble) {
@@ -294,6 +331,9 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
         }
         if (targetHighlighted && mBubbleColor != BubbleColor.BLANK) {
             HintEffect.drawTargetHighlight(canvas, mX, mY, mWidth.toFloat())
+        }
+        if (hasOffset) {
+            canvas.restore()
         }
     }
 
@@ -527,6 +567,9 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
     }
 
     override fun onUpdate(elapsedMillis: Long) {
+        if (rippleMs > 0L) {
+            rippleMs = (rippleMs - elapsedMillis).coerceAtLeast(0L)
+        }
         if (sapSpreadMillis > 0L) {
             sapSpreadMillis = (sapSpreadMillis - elapsedMillis).coerceAtLeast(0L)
             if (sapSpreadMillis == 0L) sapHasSource = false
@@ -894,6 +937,9 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
         private const val SAP_SPREAD_DURATION_MS = 380L
         private const val SAP_CLEAR_DURATION_MS = 420L
         private const val ICE_SHATTER_DURATION_MS = 420L
+        private const val RIPPLE_DURATION_MS = 120L
+        private const val INTRO_DROP_MS = 220L
+        private const val INTRO_STAGGER_MS = 12L
         private const val SAP_CHECKPOINT_FLAG = 0x100
         private const val ICE_CHECKPOINT_FLAG = 0x200
         private val colorAssistPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)

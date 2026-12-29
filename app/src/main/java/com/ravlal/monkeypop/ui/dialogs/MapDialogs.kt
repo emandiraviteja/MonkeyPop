@@ -96,6 +96,7 @@ import com.ravlal.monkeypop.data.repository.WheelDailyPolicy
 import com.ravlal.monkeypop.data.repository.WheelStatus
 import com.ravlal.monkeypop.services.ads.findActivity
 import com.ravlal.monkeypop.services.cloud.PlayGamesStats
+import com.ravlal.monkeypop.services.share.ShareChallenge
 import com.ravlal.monkeypop.ui.components.GameDialogOverlay
 import com.ravlal.monkeypop.ui.components.ShopNativeAd
 import com.ravlal.monkeypop.ui.components.popInEntrance
@@ -1052,6 +1053,24 @@ fun PlayerNameDialogOverlay(
                                         outlineWidthDp = 1.6.dp
                                     )
                                 }
+                            }
+
+                            JungleGlossyCircleButton(
+                                style = JungleButtonStyle.ORANGE,
+                                size = actionBtnHeight,
+                                onClick = {
+                                    ShareChallenge.shareProfile(
+                                        context = context,
+                                        completedLevels = completedLevels,
+                                        totalStars = totalStars,
+                                        threeStarLevels = threeStarLevels
+                                    )
+                                }
+                            ) {
+                                JungleShareIcon(
+                                    color = Color.White,
+                                    modifier = Modifier.size(actionBtnHeight * 0.50f)
+                                )
                             }
                         }
 

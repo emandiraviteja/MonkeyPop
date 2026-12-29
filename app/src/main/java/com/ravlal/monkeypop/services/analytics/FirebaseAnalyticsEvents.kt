@@ -105,6 +105,7 @@ object FirebaseAnalyticsEvents {
         CLOUD_RESTORE_DECLINED("cloud_restore_declined"),
 
         // Settings & diagnostics
+        SHARE_CLICKED("share_clicked"),
         SETTING_CHANGED("setting_changed"),
         NON_FATAL_ERROR("non_fatal_error"),
     }

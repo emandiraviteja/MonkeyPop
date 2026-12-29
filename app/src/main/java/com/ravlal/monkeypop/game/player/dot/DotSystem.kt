@@ -42,11 +42,19 @@ open class DotSystem(protected val mParent: PlayerBubble, game: Game) : GameObje
         }
     }
 
+    private var shimmerMs = 0L
+
     override fun onUpdate(elapsedMillis: Long) {
-        checkAiming(mGame.touchController)
+        val reducedMotion = (mGame as? com.ravlal.monkeypop.game.MyGame)?.hudState?.reducedMotionEnabled == true
+        if (!reducedMotion && mGame.touchController.mTouching && mParent.enable) {
+            shimmerMs = (shimmerMs + elapsedMillis) % SHIMMER_CYCLE_MS
+        } else {
+            shimmerMs = 0L
+        }
+        checkAiming(mGame.touchController, reducedMotion)
     }
 
-    private fun checkAiming(touchController: TouchController) {
+    private fun checkAiming(touchController: TouchController, reducedMotion: Boolean) {
         if (touchController.mTouching && mParent.enable) {
             if (!mIsAddToScreen) {
                 addDot()
@@ -55,21 +63,32 @@ open class DotSystem(protected val mParent: PlayerBubble, game: Game) : GameObje
 
             val x = touchController.mXDown
             val y = touchController.mYDown
-            if (preview != null && lastX == x && lastY == y) return
-            lastX = x
-            lastY = y
-            val path = mParent.trace(x, y)
-            preview = path
+            val path = if (preview != null && lastX == x && lastY == y) {
+                if (reducedMotion) return
+                preview!!
+            } else {
+                lastX = x
+                lastY = y
+                mParent.trace(x, y).also { preview = it }
+            }
             val guideLength = path.length * aimFraction
             val spacing = minOf(maxOf(mInterval, path.length / MAX_DOT), guideLength / 4f)
+            val phase = if (reducedMotion || spacing <= 0f) 0f else shimmerMs / SHIMMER_CYCLE_MS.toFloat()
             for (i in mDotPool.indices) {
                 val dot = mDotPool[i]
-                val distance = (i + 1) * spacing
+                val distance = (i + 1 + phase) * spacing
                 dot.mIsVisible = guideLength > 0f && distance < guideLength
                 if (dot.mIsVisible) {
                     val (pathX, pathY) = path.positionAt(distance)
                     dot.mX = pathX - dot.mWidth / 2f
                     dot.mY = pathY - dot.mHeight / 2f
+                    if (!reducedMotion) {
+                        val edgeFade = (1f - (distance / guideLength) * 0.35f).coerceIn(0.6f, 1f)
+                        val wave = 0.85f + 0.15f * kotlin.math.sin((phase * Math.PI * 2.0) - i * 0.55).toFloat()
+                        dot.mAlpha = (255f * edgeFade * wave).coerceIn(110f, 255f)
+                    } else {
+                        dot.mAlpha = 255f
+                    }
                 }
             }
         } else {
@@ -97,5 +116,6 @@ open class DotSystem(protected val mParent: PlayerBubble, game: Game) : GameObje
 
     companion object {
         protected const val MAX_DOT = 30
+        private const val SHIMMER_CYCLE_MS = 650L
     }
 }

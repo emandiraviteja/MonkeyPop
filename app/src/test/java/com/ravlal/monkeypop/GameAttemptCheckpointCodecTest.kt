@@ -49,5 +49,9 @@ class GameAttemptCheckpointCodecTest {
         val encoded = GameAttemptCheckpointCodec.encode(sample())
         assertThrows(IllegalArgumentException::class.java) { GameAttemptCheckpointCodec.decode(encoded, 78) }
         assertThrows(IllegalArgumentException::class.java) { GameAttemptCheckpointCodec.decode("bad!", 77) }
+        assertThrows(IllegalArgumentException::class.java) { GameAttemptCheckpointCodec.decode("", 77) }
+        assertThrows(IllegalArgumentException::class.java) {
+            GameAttemptCheckpointCodec.decode("A".repeat(200_000), 77)
+        }
     }
 }

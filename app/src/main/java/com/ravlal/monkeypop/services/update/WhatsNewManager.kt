@@ -62,6 +62,23 @@ internal object WhatsNewPolicy {
  */
 object ReleaseNotesCatalog {
     private val notesByVersion: Map<Int, List<ReleaseNoteItem>> = mapOf(
+        15 to listOf(
+            ReleaseNoteItem(
+                icon = ReleaseNoteIcon.SPARKLE,
+                title = "Smoother Animations & Game Feel",
+                description = "Aim-dot shimmer, curved swap arcs, bounce squash, neighbor snap ripple, and row drop-in."
+            ),
+            ReleaseNoteItem(
+                icon = ReleaseNoteIcon.STAR,
+                title = "Challenge Friends & HUD Polish",
+                description = "New Share buttons on Win & Profile, armed-booster hint pill, low-move warning, and empty-booster shake."
+            ),
+            ReleaseNoteItem(
+                icon = ReleaseNoteIcon.UPDATE,
+                title = "600 Verified Levels & Stability",
+                description = "Streamlined JSON-only level catalog, cleaner Daily Missions cards, and edge-case hardening."
+            )
+        ),
         14 to listOf(
             ReleaseNoteItem(
                 icon = ReleaseNoteIcon.SPARKLE,

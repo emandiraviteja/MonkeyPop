@@ -101,6 +101,7 @@ class GameHudState(
 
     var level by mutableIntStateOf(initialLevel)
     var colorAssistEnabled by mutableStateOf(false)
+    var reducedMotionEnabled by mutableStateOf(false)
     var score by mutableIntStateOf(0)
     var personalBest by mutableIntStateOf(0)
     var challengeText by mutableStateOf<String?>(null)

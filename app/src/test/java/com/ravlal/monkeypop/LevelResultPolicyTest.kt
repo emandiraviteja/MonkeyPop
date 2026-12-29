@@ -63,4 +63,25 @@ class LevelResultPolicyTest {
         assertFalse(result.milestoneReached)
         assertEquals(1, result.profile.completedLevels)
     }
+
+    @Test fun finalLevelClearAndReplayCapCurrentLevelAtTotalLevels() {
+        val total = UserProfileEntity.TOTAL_LEVELS
+        val before = UserProfileEntity(coins = 100, currentLevel = total, completedLevels = total - 1)
+        val firstClear = LevelResultPolicy.apply(before, null, level = total, stars = 2, score = 1500)
+        assertEquals(total, firstClear.profile.currentLevel)
+        assertEquals(total, firstClear.profile.completedLevels)
+
+        val replay = LevelResultPolicy.apply(
+            firstClear.profile,
+            firstClear.progress,
+            level = total,
+            stars = 3,
+            score = 2200
+        )
+        assertEquals(total, replay.profile.currentLevel)
+        assertEquals(total, replay.profile.completedLevels)
+        assertEquals(0, replay.coinReward)
+        assertEquals(3, replay.progress.stars)
+        assertEquals(2200, replay.progress.score)
+    }
 }

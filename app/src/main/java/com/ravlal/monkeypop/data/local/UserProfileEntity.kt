@@ -3,6 +3,7 @@ package com.ravlal.monkeypop.data.local
 import androidx.room.Entity
 import androidx.room.ColumnInfo
 import androidx.room.PrimaryKey
+import com.ravlal.monkeypop.generated.GeneratedLevelCatalog
 
 /**
  * Single-row encrypted table storing the entire player profile, economy, lives, timers,
@@ -92,7 +93,9 @@ data class UserProfileEntity(
         const val MAX_PLAYER_NAME_LENGTH = 8
         const val INITIAL_COINS = 50
         const val STARTING_LEVEL = 1
-        const val TOTAL_LEVELS = Int.MAX_VALUE - 10
+        const val TOTAL_LEVELS: Int = GeneratedLevelCatalog.COUNT
+        // Bounds validation for legacy cloud progress records written before the JSON-only cap.
+        const val MAX_STORED_LEVEL: Int = Int.MAX_VALUE - 10
         const val STARTING_COLOR_BALLS = 0
         const val STARTING_FIREBALLS = 0
         const val STARTING_BOMBS = 0

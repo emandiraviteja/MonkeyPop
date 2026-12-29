@@ -11,6 +11,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -54,7 +55,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
+import android.widget.Toast
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -317,10 +326,31 @@ fun GameScreen(
                                 showPenalty = false
                             }
                         }
+                        val lowMoves = state.moves in 1..3
+                        val lowMovePulse = if (lowMoves && !state.reducedMotionEnabled) {
+                            val transition = rememberInfiniteTransition(label = "lowMovePulse")
+                            val animated by transition.animateFloat(
+                                initialValue = 1f,
+                                targetValue = 1.12f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(480, easing = LinearEasing),
+                                    repeatMode = RepeatMode.Reverse
+                                ),
+                                label = "lowMoveScale"
+                            )
+                            animated
+                        } else {
+                            1f
+                        }
                         val movePulse = if (showPenalty && penaltyProgress.value < 0.35f) {
                             1f + 0.28f * kotlin.math.sin((penaltyProgress.value / 0.35f) * Math.PI).toFloat()
                         } else {
-                            1f
+                            lowMovePulse
+                        }
+                        val moveColor = when {
+                            showPenalty && penaltyProgress.value < 0.45f -> Color(0xFFFF5252)
+                            lowMoves -> Color(0xFFFF6E60)
+                            else -> White
                         }
                         Box(
                             modifier = Modifier
@@ -340,7 +370,18 @@ fun GameScreen(
                                 fontFamily = BalooFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = dimens.text.switchMove,
-                                color = if (showPenalty && penaltyProgress.value < 0.45f) Color(0xFFFF5252) else White,
+                                style = if (lowMoves || showPenalty) {
+                                    TextStyle(
+                                        shadow = Shadow(
+                                            color = Color(0xE63E0A00),
+                                            offset = Offset(0f, 2f),
+                                            blurRadius = 6f
+                                        )
+                                    )
+                                } else {
+                                    TextStyle.Default
+                                },
+                                color = moveColor,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.graphicsLayer {
                                     scaleX = movePulse
@@ -594,21 +635,44 @@ fun GameScreen(
 
                 // Bottom pause + boosters bar
                 if (state.showBoosterBar) {
-                    GameBoosterBar(
-                        colorCount = state.colorBubbleCount,
-                        fireCount = state.fireBubbleCount,
-                        bombCount = state.bombBubbleCount,
-                        activeBooster = state.activeBooster,
-                        boostersEnabled = state.boostersEnabled,
-                        onBackClick = actions::onBackClick,
-                        onPauseClick = actions::onPauseClick,
-                        onBoosterClick = actions::onBoosterClick,
+                    Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .padding(horizontal = dimens.spacing.sm, vertical = dimens.spacing.sm)
-                            .graphicsLayer()
-                    )
+                            .padding(horizontal = dimens.spacing.sm, vertical = dimens.spacing.sm),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (state.activeBooster != ActiveBooster.NONE) {
+                            Text(
+                                text = "Aim & shoot · Tap booster to cancel",
+                                color = Color(0xFF4E2600),
+                                fontFamily = BalooFontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = dimens.text.state * 0.68f,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color(0xF0FFF3CD))
+                                    .border(1.5.dp, Color(0xFFD97706), CircleShape)
+                                    .padding(horizontal = 12.dp, vertical = 3.dp)
+                            )
+                        }
+                        GameBoosterBar(
+                            colorCount = state.colorBubbleCount,
+                            fireCount = state.fireBubbleCount,
+                            bombCount = state.bombBubbleCount,
+                            activeBooster = state.activeBooster,
+                            boostersEnabled = state.boostersEnabled,
+                            onBackClick = actions::onBackClick,
+                            onPauseClick = actions::onPauseClick,
+                            onBoosterClick = actions::onBoosterClick,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer()
+                        )
+                    }
                 }
             }
 
@@ -1341,6 +1405,10 @@ private fun BoosterButton(
     onClick: () -> Unit
 ) {
     val dimens = MonkeyPopTheme.dimens
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val shakeOffset = remember { Animatable(0f) }
     val grayscale = remember {
         ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
     }
@@ -1349,7 +1417,14 @@ private fun BoosterButton(
     Box(
         modifier = Modifier
             .size(buttonSize)
-            .alpha(if (lockedByOther) 0.5f else 1f)
+            .graphicsLayer { translationX = shakeOffset.value }
+            .alpha(
+                when {
+                    lockedByOther -> 0.5f
+                    count <= 0 && !isActive -> 0.6f
+                    else -> 1f
+                }
+            )
     ) {
         if (isActive) {
             Box(
@@ -1366,12 +1441,39 @@ private fun BoosterButton(
             modifier = Modifier
                 .fillMaxSize()
                 .clickable(
-                    enabled = interactive || isActive,
+                    enabled = enabled,
                     role = androidx.compose.ui.semantics.Role.Button,
-                    onClickLabel = "Use $label",
+                    onClickLabel = if (isActive) "Cancel $label" else "Use $label",
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = onClick
+                    onClick = {
+                        if (interactive || isActive) {
+                            onClick()
+                        } else {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            scope.launch {
+                                shakeOffset.snapTo(0f)
+                                shakeOffset.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = keyframes {
+                                        durationMillis = 220
+                                        (-10f) at 40
+                                        10f at 90
+                                        (-6f) at 140
+                                        4f at 180
+                                        0f at 220
+                                    }
+                                )
+                            }
+                            if (count <= 0) {
+                                Toast.makeText(
+                                    context,
+                                    "No ${label.lowercase()}s left",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }
                 )
         )
         Box(

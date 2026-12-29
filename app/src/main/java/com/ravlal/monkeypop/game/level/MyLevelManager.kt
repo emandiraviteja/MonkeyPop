@@ -21,18 +21,10 @@ class MyLevelManager(private val context: Context) : LevelManager() {
     @Synchronized
     override fun getLevel(level: Int): Level {
         cache[level]?.let { return it.freshCopy() }
-        require(level in UserProfileEntity.STARTING_LEVEL..UserProfileEntity.TOTAL_LEVELS) {
-            "Level $level is outside the available range"
+        require(level in UserProfileEntity.STARTING_LEVEL..GeneratedLevelCatalog.COUNT) {
+            "Level $level is outside the available JSON levels (1..${GeneratedLevelCatalog.COUNT})"
         }
-        val loaded = if (level > GeneratedLevelCatalog.COUNT) {
-            val seed = level.toLong() * 6364136223846793005L + 1442695040888963407L
-            val random = java.util.Random(seed)
-            var template: MyLevel
-            do {
-                template = loadAuthored(1 + random.nextInt(GeneratedLevelCatalog.COUNT))
-            } while (template.mLevelType?.isBalance == true)
-            GeneratedLevels.create(level, template, random).also(::validateLevel)
-        } else loadAuthored(level)
+        val loaded = loadAuthored(level)
         cache[level] = loaded
         return loaded.freshCopy()
     }

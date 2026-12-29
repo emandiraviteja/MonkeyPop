@@ -125,6 +125,10 @@ fun BannerAd(
                         }
                     }
                 }
+                AnalyticsTracker.log(
+                    Event.AD_REQUESTED,
+                    mapOf(Parameter.AD_FORMAT to "banner", Parameter.AD_PLACEMENT to "banner")
+                )
                 loadAd(AdRequest.Builder().build())
             }
         }
@@ -133,7 +137,13 @@ fun BannerAd(
             if (retryAttempt <= 0 || isLoaded) return@LaunchedEffect
             val delayMs = AdRetryPolicy.nextDelayMs(retryAttempt) ?: return@LaunchedEffect
             delay(delayMs)
-            if (!isLoaded) adView.loadAd(AdRequest.Builder().build())
+            if (!isLoaded) {
+                AnalyticsTracker.log(
+                    Event.AD_REQUESTED,
+                    mapOf(Parameter.AD_FORMAT to "banner", Parameter.AD_PLACEMENT to "banner")
+                )
+                adView.loadAd(AdRequest.Builder().build())
+            }
         }
 
         DisposableEffect(lifecycleOwner, adView) {

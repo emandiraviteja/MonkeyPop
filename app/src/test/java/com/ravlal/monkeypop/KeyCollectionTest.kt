@@ -12,13 +12,14 @@ import org.w3c.dom.Element
 class KeyCollectionTest {
     private fun locate(path: String) = listOf(File(path), File("app/$path")).first { it.isFile }
 
-    @Test fun packagedIndexRestoresOriginalsAndIncludesNewBoards() {
+    @Test fun packagedIndexRestoresOriginalsAndMatchesJsonCatalog() {
         RandomAccessFile(locate("build/generated/levelAssets/levels.mpidx"), "r").use { file ->
             assertEquals(0x4D504C56, file.readInt())
             assertEquals(1, file.readInt())
             val count = file.readInt()
-            assertTrue(count >= 2020)
-            for (level in (1..5) + (2001..2020)) {
+            assertEquals(com.ravlal.monkeypop.generated.GeneratedLevelCatalog.COUNT, count)
+            val sampleLevels = if (count >= 2020) (1..5) + (2001..2020) else (1..5).toList()
+            for (level in sampleLevels) {
                 file.seek(12L + (level - 1) * 12L)
                 val offset = file.readLong()
                 val size = file.readInt()

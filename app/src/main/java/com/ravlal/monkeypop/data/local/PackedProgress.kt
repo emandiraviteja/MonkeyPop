@@ -42,7 +42,7 @@ internal object PackedProgress {
                 if (level == 0) break
                 val stars = stream.readUnsignedByte()
                 val score = stream.readInt()
-                require(level > previous && level <= UserProfileEntity.TOTAL_LEVELS && stars in 0..3 && score >= 0)
+                require(level > previous && level <= UserProfileEntity.MAX_STORED_LEVEL && stars in 0..3 && score >= 0)
                 batch.add(LevelProgress(level, stars, score))
                 previous = level
                 count++

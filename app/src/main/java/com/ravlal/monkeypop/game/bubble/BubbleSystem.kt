@@ -218,11 +218,14 @@ class BubbleSystem(private val mGame: Game) {
             }
         }
 
+        val reducedMotion = (mGame as? com.ravlal.monkeypop.game.MyGame)?.hudState?.reducedMotionEnabled == true
+        val introStart = if (reducedMotion) 0L else android.os.SystemClock.uptimeMillis()
         for (i in 0 until mTotalRow) {
             for (j in 0 until TOTAL_COLUMN) {
                 // Empty grid cells do not need an update or draw pass. Register
                 // only occupied bubbles; Bubble adds itself when it gets a color.
                 if (mBubbleList[i][j].mBubbleColor != BubbleColor.BLANK) {
+                    mBubbleList[i][j].introStartUptimeMs = introStart
                     mBubbleList[i][j].addToGame()
                 }
             }
@@ -796,6 +799,17 @@ class BubbleSystem(private val mGame: Game) {
 
     private fun attachBubble(basicBubble: BasicBubble, newBubble: Bubble) {
         newBubble.setBubbleColor(basicBubble.mBubbleColor)
+        val rippleMag = mGame.pixelFactor * 36f
+        val cx = newBubble.mX + newBubble.mWidth / 2f
+        val cy = newBubble.mY + newBubble.mHeight / 2f
+        for (edge in newBubble.mEdges) {
+            if (edge != null && edge.mBubbleColor != BubbleColor.BLANK) {
+                val dx = (edge.mX + edge.mWidth / 2f) - cx
+                val dy = (edge.mY + edge.mHeight / 2f) - cy
+                val len = kotlin.math.hypot(dx, dy).coerceAtLeast(1f)
+                edge.triggerRipple((dx / len) * rippleMag, (dy / len) * rippleMag)
+            }
+        }
         reduceRow()
         popBubble(newBubble, playerShot = true)
         popFloater()

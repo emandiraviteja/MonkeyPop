@@ -226,6 +226,10 @@ fun ShopNativeAd(modifier: Modifier = Modifier) {
                                 val runnable = Runnable {
                                     pendingRetry[0] = null
                                     if (active.get() && currentAd[0] == null) {
+                                        AnalyticsTracker.log(
+                                            Event.AD_REQUESTED,
+                                            mapOf(Parameter.AD_FORMAT to "native", Parameter.AD_PLACEMENT to "shop")
+                                        )
                                         loader.loadAd(AdRequest.Builder().build())
                                     }
                                 }
@@ -237,6 +241,10 @@ fun ShopNativeAd(modifier: Modifier = Modifier) {
                     )
                     .build()
 
+                AnalyticsTracker.log(
+                    Event.AD_REQUESTED,
+                    mapOf(Parameter.AD_FORMAT to "native", Parameter.AD_PLACEMENT to "shop")
+                )
                 loader.loadAd(AdRequest.Builder().build())
             }
         },

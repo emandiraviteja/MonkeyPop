@@ -352,7 +352,12 @@ class UserProfileRepository private constructor(context: Context) {
                 }
                 SecureKeyStoreManager.IntegrityStatus.VALID -> Unit
             }
-            val safe = sanitizeLoadedProfile(existing)
+            val clearedMax = db.levelProgressDao().maxLevel() ?: 0
+            // Automatically unlock the next level when new JSON levels are added past a previous cap.
+            val advanced = if (clearedMax >= existing.currentLevel && clearedMax < UserProfileEntity.TOTAL_LEVELS) {
+                existing.copy(currentLevel = clearedMax + 1)
+            } else existing
+            val safe = sanitizeLoadedProfile(advanced)
             val shouldResign = safe != existing ||
                 integrityStatus == SecureKeyStoreManager.IntegrityStatus.LEGACY_VALID ||
                 integrityStatus == SecureKeyStoreManager.IntegrityStatus.MISMATCH ||

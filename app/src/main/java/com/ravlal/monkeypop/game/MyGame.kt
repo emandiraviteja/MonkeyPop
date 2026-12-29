@@ -44,7 +44,9 @@ class MyGame(
         setLevel(gameActivity.levelManager.getLevel(level))
 
         val myLevel = getLevel() as MyLevel
-        hudState.colorAssistEnabled = (activity as? MainActivity)?.userProfileRepository?.isColorAssistEnabled == true
+        val profileRepo = (activity as? MainActivity)?.userProfileRepository
+        hudState.colorAssistEnabled = profileRepo?.isColorAssistEnabled == true
+        hudState.reducedMotionEnabled = profileRepo?.isReducedMotionEnabled == true
         val levelType = requireNotNull(myLevel.mLevelType) { "LevelType missing for level ${myLevel.mLevel}" }
         hudState.level = myLevel.mLevel
         hudState.isTimedLevel = myLevel.isTimed

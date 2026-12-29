@@ -45,7 +45,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.ravlal.monkeypop.R
+import androidx.compose.ui.platform.LocalContext
 import com.ravlal.monkeypop.data.local.UserProfileEntity
+import com.ravlal.monkeypop.services.share.ShareChallenge
 import com.ravlal.monkeypop.game.level.LevelTutorial
 import com.ravlal.monkeypop.ui.state.StartDialogData
 import com.ravlal.monkeypop.ui.state.TutorialDialogData
@@ -617,6 +619,7 @@ fun WinDialogOverlay(
     GameDialogOverlay(visible = data != null, onDismissRequest = {}) {
         if (data == null) return@GameDialogOverlay
         val dimens = MonkeyPopTheme.dimens
+        val context = LocalContext.current
 
         val isPreview = LocalInspectionMode.current
         val animatedScore = remember(data, isPreview) {
@@ -881,10 +884,35 @@ fun WinDialogOverlay(
                     Spacer(modifier = Modifier.height(cardWidth * 0.032f))
                 }
 
-                // Bottom buttons: blue Home round + green Next ▶ pill
+                val isFinalLevel = data.level >= UserProfileEntity.TOTAL_LEVELS
+                if (isFinalLevel) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(percent = 50))
+                            .background(Color(0xFFFFF3C4))
+                            .border(1.5.dp, Color(0xFFD99A00), RoundedCornerShape(percent = 50))
+                            .padding(
+                                horizontal = cardWidth * 0.045f,
+                                vertical = cardWidth * 0.016f
+                            ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "More levels coming soon!",
+                            fontFamily = BalooFontFamily,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = (cardWidth.value * 0.05f).coerceIn(13f, 16f).sp,
+                            color = Color(0xFF7A4B00),
+                            maxLines = 1
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(cardWidth * 0.032f))
+                }
+
+                // Bottom buttons: blue Home + orange Share + green Next ▶ (or Done on final level)
                 Row(
                     modifier = Modifier.fillMaxWidth(0.95f),
-                    horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.045f),
+                    horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.032f),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     JungleGlossyCircleButton(
@@ -895,6 +923,16 @@ fun WinDialogOverlay(
                         JungleHomeIcon(
                             color = Color.White,
                             modifier = Modifier.size(homeBtnSize * 0.56f)
+                        )
+                    }
+                    JungleGlossyCircleButton(
+                        style = JungleButtonStyle.ORANGE,
+                        size = homeBtnSize,
+                        onClick = { ShareChallenge.shareLevelWin(context, data.level, data.score, data.stars) }
+                    ) {
+                        JungleShareIcon(
+                            color = Color.White,
+                            modifier = Modifier.size(homeBtnSize * 0.54f)
                         )
                     }
                     JungleGlossyPillButton(
@@ -910,16 +948,18 @@ fun WinDialogOverlay(
                             horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.025f)
                         ) {
                             OutlinedBalooText(
-                                text = "Next",
+                                text = if (isFinalLevel) "Done" else "Next",
                                 fontSize = nextTextSize,
                                 fillColor = JungleButtonStyle.GREEN.textColor,
                                 outlineColor = JungleButtonStyle.GREEN.textOutline,
                                 outlineWidthDp = 2.5.dp
                             )
-                            JunglePlayIcon(
-                                color = Color.White,
-                                modifier = Modifier.size(nextBtnHeight * 0.42f)
-                            )
+                            if (!isFinalLevel) {
+                                JunglePlayIcon(
+                                    color = Color.White,
+                                    modifier = Modifier.size(nextBtnHeight * 0.42f)
+                                )
+                            }
                         }
                     }
                 }

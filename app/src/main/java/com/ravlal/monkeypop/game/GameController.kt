@@ -1033,7 +1033,8 @@ class GameController(
                     )
                 }
             }
-            if (milestoneReached && reward > 0) {
+            val isLastLevel = number >= UserProfileEntity.TOTAL_LEVELS
+            if ((milestoneReached || isLastLevel) && reward > 0) {
                 activity.adManager.showLevelInterstitial(showResult)
             } else showResult()
         }

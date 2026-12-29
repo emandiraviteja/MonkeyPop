@@ -5,28 +5,39 @@ Add each new release section below (newest at the top).
 
 ---
 
-## v1.0.0.15 (`versionCode 15`) — Planned / Tracking
+## v1.0.0.15 (`versionCode 15`) — Internal Testing
 
-**Build / Branch:** `dev` (starting from `release/1.0.0.14`)  
+**Build / Branch:** `release/1.0.0.15` (from `dev`)  
 **Status Legend:** ✅ Done · 🔵 Progress · 🟠 Hold · ⚪ Not started
 
 | # | Status | Area | Item | Source Doc | Priority / Note |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 🔵 Progress | **QA / Play Console** | **Verify AdMob UMP GDPR form** (`code=3` in `ConsentManager`) & confirm no spam | `RELEASE_FINDINGS.md` (#3) | Code dedupe done; AdMob console check open |
 | 2 | 🟠 Hold | **QA / Monetization** | **AdMob `app-ads.txt` & Play Store app link** once live in production | `FEATURE_UPDATES.md` (#13) | Waiting for production launch |
-| 3 | 🔵 Progress | **Play Store ASO** | Upload the **5 localized listings, graphics & 24s preview video** (`app/build/outputs/monkeypop_preview.mp4`) | `FEATURE_UPDATES.md` (#17) | Assets ✅ ready; upload via `:app:publishReleaseListing` + video |
-| 4 | 🔵 Progress | **Device QA** | Check **Combo Juice**, **Near-Miss "Almost There!"**, **In-App Review**, **Win Bonus 2× Ad**, **corner shot attachment** on Play build | `FEATURE_UPDATES.md` (#9–#12), `RELEASE_FINDINGS.md` (#2) | Code & tests ✅ done; real Play build check left |
-| 5 | 🟠 Hold | **Play Games (`825 pts` free)** | Optional **29 new achievements** (Total Score `225`, Banana Hoarder `100`, Daily Login `100`, Win Streaks `150`, Wheel/Quick Fun `75`, Reserve `175`) + **`Total Score` leaderboard** + **Friends** toggle + **Events** | `README.md` (Parked) | Parked intentionally (`42` medals & `3` LBs already ✅ Done) |
-| 6 | ⚪ Not started | **Retention** | **Win-Streak Chest / Starting Boosters** (consecutive wins grant free boosters) | `FEATURE_UPDATES.md` (#2) | High-impact casual-game staple |
-| 7 | ⚪ Not started | **Growth** | **Weekly Star Chest** (collect e.g. 20 stars → Jungle Chest) | `FEATURE_UPDATES.md` (#11) | Encourages replaying 1–2★ levels |
-| 8 | ⚪ Not started | **Growth** | **Share / Challenge Link** (*"I beat Level 50 — can you?"*) | `FEATURE_UPDATES.md` (#10) | Lightweight viral loop |
-| 9 | ⚪ Not started | **Game Modes** | **Endless / Classic / Arcade Mode** | `FEATURE_UPDATES.md` (#4) | Optional extra mode beside the map |
-| 10 | ⚪ Not started | **Monetization** | **Google Play Billing** — one-time **"Remove Ads"** / **Starter Pack** | `FEATURE_UPDATES.md` (#12) | Optional IAP revenue stream |
-| 11 | 🔵 Progress | **Accessibility & Perf** | **Phase 15:** low-end device profiling, full **TalkBack** walkthrough, broad frame-time/memory check | `PREMIUM_GAME_IMPLEMENTATION_PLAN.md` (Phase 15) | Reduced-motion & color-labels ✅ done; profiling left |
-| 12 | ⚪ Not started | **Pre-Production Cleanup** | Reset Room DB to `version = 1` *(if pre-prod)*, add `android:appCategory="game"`, verify `hapticsEnabled` cloud mapping, review Firebase Analytics/Crashlytics funnel | `RELEASE_FINDINGS.md` (`v1.0.0.11`) | Before Internal Testing → Production |
-| 13 | 🔵 Progress | **Repo Hygiene** | Commit **`RELEASE_PROCESS.md`** & sync stale `v1.0.0.12` status in **`FEATURE_UPDATES.md`** / **`RELEASE_FINDINGS.md`** | Docs | `RELEASE_PROCESS.md` created; commit/sync pending |
-| 14 | ⚪ Not started | **Branding / LiveOps (`v1.0.0.15+`)** | **Seasonal / Occasion App Icon Switching** (no new release needed after icons are bundled) | `FEATURE_UPDATES.md` (#15) | Pre-bundle `<activity-alias>` icons + switch via Firebase Remote Config |
-| L | 🔵 Progress | **Levels** (`v1.0.0.15`) | **JSON-Only Level Catalog (`600` verified levels — NO `data.xml` read)**; future levels added in `app/levels/*.json` only | `README.md`, `FEATURE_UPDATES.md` (#14) | Drop `data.xml` read in `v15` so only verified JSON levels ship |
+
+### Done (`v1.0.0.15`)
+
+| # | Status | Area | Item | Source Doc | Priority / Note |
+| --- | --- | --- | --- | --- | --- |
+| 1 | ✅ Done | **QA / Play Console** | **Verify AdMob UMP GDPR form** (`code=3` in `ConsentManager`) & confirm no spam | `RELEASE_FINDINGS.md` (#3) | Verified live on `RZCW217QQZH`: `Monkey Pop GDPR` Published & ON, **Allow Google to maximize message coverage** checked ON (fallback consent active), UMP returned cleanly (`IABTCF_CmpSdkID=300`, `gdprApplies=0`), **0 `code=3` errors / 0 spam** across 2 resumes |
+| 3 | ✅ Done | **Play Store ASO** | Upload the **5 localized text listings** (`en-US`, `hi-IN`, `id`, `pt-BR`, `es-419`); graphics ✅ already done | `FEATURE_UPDATES.md` (#17) | **Committed text-only** (`edit 09268978195145877938`; graphics untouched); `600+` levels, `42` achievements, `3` LBs, Daily Missions |
+| 4 | ✅ Done | **Device QA** | Check **Combo Juice**, **Near-Miss "Almost There!"**, **In-App Review**, **Win Bonus 2× Ad**, **corner shot attachment** on Play build | `FEATURE_UPDATES.md` (#9–#12), `RELEASE_FINDINGS.md` (#2) | All 5 verified & passed on real Play build |
+| 5 | ✅ Done *(local)* | **Growth** | **Share / Challenge Link** (*"I beat Level 50 — can you?"*) | `FEATURE_UPDATES.md` (#10) | `ShareChallenge.kt` + Win & Profile orange Share buttons + `ShareChallengeTest` (`2/2` passed); verified live on `RZCW217QQZH` |
+| 8 | ✅ Done | **Pre-Production Cleanup** | **`android:appCategory="game"`** ✅ added; **`hapticsEnabled` cloud mapping** ✅ verified (`CloudProfileCodec.kt:47,91`); **Room DB kept at `v11`** (do NOT reset — testers already have `v11`); **Crashlytics** ✅ reviewed (`0` prod issues) & auto-gated OFF in debug / ON in release; **Firebase Analytics funnel** ✅ verified (`5,020` events, core funnel healthy) + added `AD_REQUESTED` symmetry in `BannerAd`/`ShopNativeAd` | `RELEASE_FINDINGS.md` (`v1.0.0.11`) | Ready for Production |
+| 9 | ✅ Done | **Repo Hygiene** | Committed **`RELEASE_PROCESS.md`** and synced stale statuses across docs | Docs | Shipped with `v1.0.0.15` |
+| L | ✅ Done | **Levels** (`v1.0.0.15`) | **JSON-Only Level Catalog (`600` verified levels — NO `data.xml` read)**; future levels added in `app/levels/*.json` auto-unlock with zero code changes | `README.md`, `FEATURE_UPDATES.md` (#14) | Verified: `GeneratedLevelCatalog.COUNT = 600`, only `levels.mpidx` packaged, `205/205` tests + `assembleDebug` passed |
+
+### Play Store Release v2 (Parked)
+
+| # | Status | Area | Item | Source Doc | Why Parked |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 🟠 Hold *(v2)* | **Play Games (`825 pts` free)** | Optional **29 new achievements** (Total Score `225`, Banana Hoarder `100`, Daily Login `100`, Win Streaks `150`, Wheel/Quick Fun `75`, Reserve `175`) + **`Total Score` leaderboard** + **Friends** toggle + **Events** | `README.md` (Parked) | `42` medals & `3` LBs already ✅ Done |
+| 2 | 🟠 Hold *(v2)* | **Retention** | **Win-Streak Chest / Starting Boosters** (consecutive wins grant free boosters) | `FEATURE_UPDATES.md` (#2) | Protect ad economy alongside Daily Login/Wheel/Missions |
+| 3 | 🟠 Hold *(v2)* | **Growth** | **Weekly Star Chest** (collect e.g. 20 stars → Jungle Chest) | `FEATURE_UPDATES.md` (#11) | Overlaps Daily Missions/Login/Wheel |
+| 4 | 🟠 Hold *(v2)* | **Branding / LiveOps** | **Seasonal / Occasion App Icon Switching** (`<activity-alias>` + Firebase Remote Config — free Spark plan) | `FEATURE_UPDATES.md` (#15) | Parked for Play Store **v2** (avoid launcher/shortcut churn in v1) |
+| 5 | 🟠 Hold *(v2)* | **Accessibility & Perf** | **Phase 15:** low-end profiling, full **TalkBack** walkthrough, frame-time/memory check | `PREMIUM_GAME_IMPLEMENTATION_PLAN.md` (Phase 15) | Revisit only if **Android Vitals** shows slow frames/memory warnings or a player reports a TalkBack issue |
+| 6 | 🟠 Hold *(v2)* | **Game Modes** | **Endless / Classic / Arcade Mode** | `FEATURE_UPDATES.md` (#4) | Optional extra mode beside the `600+` levels map |
+| 7 | 🟠 Hold *(v2)* | **Animations & Game Feel** | **Remaining-Moves Celebration (`#41`)** — convert leftover moves at win into quick bonus pops/fireballs + tap-to-skip | `v1.0.0.15` edge-case/polish audit | End-of-level state machine/timing change; park for v2 polish (respect `reducedMotion`) |
+| 8 | 🟠 Hold *(v2)* | **Level Balance / Analytics** | **Early-Level Pacing Review (`#47`)** — inspect per-level `level_won`/`level_lost`/`moves_remaining` and tune `L1–L30` JSONs | `v1.0.0.15` Analytics audit (`97.8%` win rate on `82` early users) | Wait for more post-launch real-player data before tightening moves |
 
 ---
 

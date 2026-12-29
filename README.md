@@ -4,14 +4,14 @@
 
 # Bubble Shooter: Monkey Pop
 
-**A vibrant jungle bubble shooter for Android with 2,230+ authored levels, signature mechanics, daily rewards, and Google Play Games leaderboards & cloud saves.**
+**A vibrant jungle bubble shooter for Android with 600+ authored levels, signature mechanics, daily rewards, and Google Play Games leaderboards & cloud saves.**
 
 Developed by **Emandi Raviteja**
 
 [![Get it on Google Play](https://img.shields.io/badge/Google_Play-Download_Now-414141?style=for-the-badge&logo=google-play&logoColor=white)](https://play.google.com/store/apps/details?id=com.ravlal.monkeypop)
-![Version](https://img.shields.io/badge/Version-1.0.0.14_(14)-2E9B12?style=for-the-badge)
+![Version](https://img.shields.io/badge/Version-1.0.0.15_(15)-2E9B12?style=for-the-badge)
 ![Android](https://img.shields.io/badge/Android-7.0%2B_(API_24--37)-3DDC84?style=for-the-badge&logo=android&logoColor=white)
-![Levels](https://img.shields.io/badge/Levels-2%2C230%2B-F5A623?style=for-the-badge)
+![Levels](https://img.shields.io/badge/Levels-600%2B-F5A623?style=for-the-badge)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack_Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
 
 <br />
@@ -40,13 +40,13 @@ Developed by **Emandi Raviteja**
 | --- | --- |
 | **Google Play Store** | [play.google.com/store/apps/details?id=com.ravlal.monkeypop](https://play.google.com/store/apps/details?id=com.ravlal.monkeypop) |
 | **Application ID** | `com.ravlal.monkeypop` |
-| **Version** | **`1.0.0.14`** (`versionCode 14`) |
+| **Version** | **`1.0.0.15`** (`versionCode 15`) |
 | **Android SDK** | Min `24` (Android 7.0) · Target `36` · Compile `37` |
 | **Tech Stack** | Kotlin, Jetpack Compose, Material 3, custom `RavLal-GameEngine` |
-| **Levels** | **2,230 authored levels** (`L1–L600` tuned JSON chunks + `L601–L2230` XML) + procedural fallback |
+| **Levels** | **600 verified levels** (`L1–L600` JSON-only under `app/levels/`, no `data.xml`) + auto-expansion |
 | **Play Games Services** | **3 Leaderboards** · **42 Achievements** (`1,175 / 2,000 pts`) · Saved Games cloud sync |
 | **In-App Updates** | Google Play Flexible Updates (`app-update-ktx`) + local **What's New** dialog |
-| **Database & Security** | Room + SQLCipher (encrypted, schema `10`) with Android Keystore key management |
+| **Database & Security** | Room + SQLCipher (encrypted, schema `11`) with Android Keystore key management |
 | **Ads & Analytics** | AdMob (release default ON, debug test IDs) · UMP consent · Firebase Analytics & Crashlytics |
 | **Publishing** | Direct to Google Play **Internal Testing** via Gradle Play Publisher (`3.13.0`) |
 | **Orientation** | Portrait |
@@ -73,9 +73,9 @@ Developed by **Emandi Raviteja**
 
 ## Key Features
 
-- **2,230+ Levels & Signature Mechanics:** Classic Pop & Collect plus **Ice Shell**, **Honey Sap (`spreading_sap`)**, **Ticking Bombs**, **Chameleon Bubbles**, **Timber Fortress Wood Blocks**, **Timed**, **Shifting Hex**, **Color Chain**, **Echo Shot**, **Gravity Flip**, **Rising Tide**, **Key Collection**, **Double Shooter**, **Balance Scales**, and **Moving Launcher**.
+- **600+ Levels & Signature Mechanics:** Classic Pop & Collect plus **Ice Shell**, **Honey Sap (`spreading_sap`)**, **Ticking Bombs**, **Chameleon Bubbles**, **Timber Fortress Wood Blocks**, **Timed**, **Shifting Hex**, **Color Chain**, **Echo Shot**, **Gravity Flip**, **Rising Tide**, **Key Collection**, **Double Shooter**, **Balance Scales**, and **Moving Launcher**.
 - **Google Play Games Integration:** 3 live leaderboards, 42 published achievement medallions, auto cloud sync/restore across devices, and a quick **Trophy** button on the map plus **Medals** / **Scores** buttons and **Next Star Badge** goal inside the Player Profile.
-- **Smart In-App Updates & Changelog:** Non-blocking Google Play Flexible background updates with a custom `v1.0.0.13 → v1.0.0.14` version transition pill, plus a local **What's New** popup after upgrading (reopenable anytime from **Settings → Help → What's New**).
+- **Smart In-App Updates & Changelog:** Non-blocking Google Play Flexible background updates with a custom `v1.0.0.14 → v1.0.0.15` version transition pill, plus a local **What's New** popup after upgrading (reopenable anytime from **Settings → Help → What's New**).
 - **Daily Retention Loops:** Daily Login streak calendar, Daily Bonus Wheel (**1 free spin + up to 5 ad spins/day**), and quiet-hour-safe WorkManager reminders.
 - **Game Feel & Accessibility:** Combo/cascade celebrations (`GREAT!` / `AMAZING!` / `POPTASTIC!`), escalating pop pitch, micro screen-shake, haptics toggle, reduced-motion & color-assist support, and automatic **Day / Night** jungle themes.
 - **Encrypted Local Storage:** SQLCipher-encrypted Room database with HMAC integrity signing, settled-turn mid-level checkpoint resume, and anti-duplicate reward receipts.
@@ -438,12 +438,30 @@ MonkeyPop publishes **directly from Gradle to Google Play Store** — no manual 
 
 ## Release History
 
-### `v1.0.0.14` (`versionCode 14`) — Internal Testing Candidate
+### `v1.0.0.15` (`versionCode 15`) — Internal Testing
+
+- **JSON-Only Level Catalog (`600` verified levels — No `data.xml`):** Updated `app/level-index.gradle` to read strictly from `app/levels/*.json` (excluding `data.xml`/`data copy.xml` from app assets) and set `UserProfileEntity.TOTAL_LEVELS = GeneratedLevelCatalog.COUNT` (`600`), removing the endless `GeneratedLevels` fallback.
+- **Final Level Flow & Auto-Expansion:** Beating the final level plays the interstitial ad normally, displays **`"More levels coming soon!"`** with a **`Done`** button (instead of `Next ▶`), and stops auto-opening on the Map once cleared. Kept `MAX_STORED_LEVEL` in `PackedProgress` for legacy `601+` saves, and added `LevelProgressDao.maxLevel()` so future JSON level additions automatically unlock on launch with zero code changes.
+- **Daily Missions UI/UX Polish:** Removed green styling from claimed **`Done`** rows, pills, left check badges, top 5-dot bar, and legend dot in `DailyMissionsDialog.kt` — claimed items now recede as flat muted warm-stone chips/parchment cards (`#DDD2BE`/`#EFE6D5`), leaving the glossy green 3D button exclusively for actionable **`CLAIM` / `OPEN`** buttons.
+- **Share / Challenge Link:** Added `ShareChallenge.kt` (native `ACTION_SEND` share sheet with Play Store link) + circular orange vector **Share** buttons (`JungleShareIcon`) on both the **Win** dialog (`[Home] [Share] [Next ▶]`) and **Profile** dialog (`[Medals] [Scores] [Share]`).
+- **Release Test Stability:** Updated `AnalyticsTrackerTest` to verify variant-appropriate defaults (`!BuildConfig.DEBUG`) so `./gradlew build` (`testReleaseUnitTest`) passes cleanly alongside debug tests.
+- **Crashlytics Auto-Gating & Live QA:** Added automatic `CRASHLYTICS_ENABLED` + `firebase_crashlytics_collection_enabled` manifest placeholder gating (**OFF in `debug`**, **ON in `release`**, matching `ADS_ENABLED`/`ANALYTICS_ENABLED`) in `app/build.gradle`, `AndroidManifest.xml`, `CrashReporter.kt`, and `MonkeyPopApplication.kt` so Android Studio Live Edit crashes never pollute Crashlytics. Audited Crashlytics (`0` production issues; all 4 entries were debug Live Edit noise), verified Firebase Analytics funnel (`5,020` events across `82` users; core lifecycle/gameplay/tutorial/wheel/cloud events healthy), added matching `ad_requested` logging in `BannerAd.kt`/`ShopNativeAd.kt`, added `android:appCategory="game"`, and verified AdMob UMP GDPR live (`Monkey Pop GDPR` published, *Maximize message coverage* ON, `IABTCF_CmpSdkID=300`, `0` `code=3` spam).
+- **Play Store ASO (5 Locales Uploaded):** Updated all 5 localized store listings (`en-US`, `es-419`, `hi-IN`, `id`, `pt-BR`; renamed `id-ID` → `id`) to `600+` levels, `42` achievements, `3` leaderboards, and Daily Missions, validated `15/15` character limits, removed the `24s` preview video item, and committed **text-only** directly to Play Console (`edit 09268978195145877938`, graphics untouched).
+- **Play Build Device QA (`#4`):** Verified **Combo Juice**, **Near-Miss `"Almost There!"`**, **In-App Review**, **Win Bonus `2×` Ad**, and **corner shot attachment** — all 5 passed on real device.
+- **Performance & UI/UX Polish (`#18`, `#25`, `#32`, `#33`, `#35`):** Memoized `MapScreen` level-node lambdas, added debug-only `StrictMode` (thread & VM checks, `penaltyLog()`), added armed-booster hint pill (`"Aim & shoot · Tap booster to cancel"`), added empty/locked booster shake + haptic + Toast feedback, and upgraded low-move (`<= 3`) coral-red warning contrast + pulse on Day/Night themes.
+- **Animations & Game Feel (`#36–#40`, `#44`):** Added aim-line dot shimmer, `140ms` swap-bubble curved arc, `90ms` wall-bounce squash-and-stretch, `120ms` neighbor snap ripple, and `220ms` staggered level-intro drop-in — all gated by `reducedMotionEnabled` (synced through `GameHudState`).
+- **Analytics & Edge-Case Hardening (`#46`, `#50`):** Added `share_clicked` Firebase event on Win & Profile Share buttons (`source = win_dialog / profile_dialog`), added final-level (`600`) cap/replay + blank/oversized checkpoint unit tests, and guarded empty payloads in `GameAttemptCheckpointCodec.decode()`.
+- **Verified (local):** `GeneratedLevelCatalog.COUNT = 600`, only `levels.mpidx` packaged, **`205` unit tests passed (`0` failed)**, `assembleDebug` succeeded, and live device checks passed on `RZCW217QQZH`.
+
+<details>
+<summary><strong>v1.0.0.14</strong> — Daily Missions, Map/HUD Refresh & Level 67 Fix</summary>
 
 - **Daily Missions & Cloud Save:** Added Daily Missions dialog with 5 daily goals, `5/5` Bonus Chest (unlocks after claiming all 5), green jungle UI polish, and **Room `v11` + HMAC + Play Games Cloud Save** persistence.
 - **Map Artwork & HUD:** Upgraded Day/Night fullscreen wide-road maps, pinned 5 matching wooden HUD booths (`Wheel`, `Shop`, `Missions`, `Leaderboard`, `Daily Login`), and refreshed the top-right banana coin pill.
 - **Critical Gameplay Fix (`v1.0.0.13` family QA):** Fixed **Level 67** and all **7** `rising_tide` levels (`38, 40, 67, 80, 86, 92, 99` + generated templates) where `mRoot--` drifted against `shift(gridHeight * 0.35f)` and hid remaining bubbles above the ceiling; fixed `Bubble.shiftBubble()` to accumulate same-frame shift distances and stopped `SHIFTING_HEX` ring clears from snapping `mY` to `0f`.
-- **Verified:** **`202` unit tests passed (`0` failed)**; release AAB built for Internal Testing.
+- **Verified & Published:** **`202` unit tests passed (`0` failed)**; R8 release AAB (`26M`) published to Google Play **Internal Testing** (`COMPLETED`, commit `a0dc38a`).
+
+</details>
 
 <details>
 <summary><strong>v1.0.0.13</strong> — 3 Leaderboards, 42 Medals, In-App Updates & What's New</summary>
