@@ -25,8 +25,10 @@ internal object HapticsPolicy {
 
 /**
  * Lightweight, throttled gameplay haptics helper.
- * Always checks [UserProfileRepository.isHapticsEnabled] (default false) and fails silently
- * on devices without a vibrator.
+ * Always checks [com.ravlal.monkeypop.data.repository.UserProfileRepository.isHapticsEnabled]
+ * (`DEFAULT_HAPTICS_ENABLED = false` for fresh installs/cloud fallback; `MIGRATION_4_5` and
+ * `@ColumnInfo` default upgraded rows to `1` / `true`) and fails silently on devices without
+ * a vibrator.
  */
 object GameHaptics {
     private val lastTickMs = AtomicLong(0L)

@@ -1,3 +1,6 @@
+import com.github.triplet.gradle.androidpublisher.ReleaseStatus
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
@@ -19,7 +22,7 @@ if (hasReleaseKeystore) {
 
 android {
     namespace 'com.ravlal.monkeypop'
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId "com.ravlal.monkeypop"
@@ -31,8 +34,8 @@ android {
         resValue "string", "game_services_project_id", (project.findProperty("playGamesProjectId") ?: "")
         minSdk 24
         targetSdk 36
-        versionCode 15
-        versionName "1.0.0.15"
+        versionCode 16
+        versionName "1.0.0.16"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -92,15 +95,14 @@ android {
     }
 
     packaging {
-        resources {
-            excludes += '/META-INF/{AL2.0,LGPL2.1}'
-        }
+        resources.excludes.add('/META-INF/AL2.0')
+        resources.excludes.add('/META-INF/LGPL2.1')
     }
 }
 
 kotlin {
     compilerOptions {
-        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+        jvmTarget = JvmTarget.JVM_17
     }
 }
 
@@ -110,7 +112,7 @@ play {
             ?: 'play-service-account.json'
     serviceAccountCredentials.set(rootProject.file(credentialsPath))
     track.set('internal')
-    releaseStatus.set(com.github.triplet.gradle.androidpublisher.ReleaseStatus.COMPLETED)
+    releaseStatus.set(ReleaseStatus.COMPLETED)
     defaultToAppBundles.set(true)
 }
 

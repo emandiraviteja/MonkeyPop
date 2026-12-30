@@ -103,7 +103,7 @@ class MyGame(
     }
 
     override fun onStart() {
-        gameActivity.soundManager.loadMusic(R.raw.village)
+        gameActivity.soundManager.loadMusic(R.raw.happy_adventure)
     }
 
     private var backgroundPaused = false

@@ -1276,15 +1276,6 @@ private fun MapStateBar(
             .fillMaxWidth()
             .height(barHeight)
     ) {
-        /* Commented out so the map art fills the screen behind the balance.
-        SampledImage(
-            drawableRes = R.drawable.board_state,
-            contentDescription = null,
-            contentScale = ContentScale.FillBounds,
-            useRgb565 = true,
-            modifier = Modifier.fillMaxSize()
-        )
-        */
         Row(
             modifier = Modifier
                 .fillMaxWidth()
