@@ -45,12 +45,16 @@ class BoosterManager(
         mHudState.updateBoosterCounts(mColorBubbleNum, mFireBubbleNum, mBombBubbleNum)
     }
 
+    val isShotPendingOrInFlight: Boolean
+        get() = mColorBubble.isShotPendingOrInFlight ||
+            mFireBubble.isShotPendingOrInFlight ||
+            mBombBubble.isShotPendingOrInFlight
+
     fun toggleBooster(booster: ActiveBooster) {
         // A queued shot owns the launcher until its collision has resolved.
         if (useState.active == ActiveBooster.NONE) initBoosterText()
 
-        if (mColorBubble.isShotPendingOrInFlight || mFireBubble.isShotPendingOrInFlight ||
-            mBombBubble.isShotPendingOrInFlight) return
+        if (isShotPendingOrInFlight) return
         val (stock, enabled, bubble) = when (booster) {
             ActiveBooster.COLOR_BUBBLE -> Triple(mColorBubbleNum, mColorBubble.enable, mColorBubble)
             ActiveBooster.FIRE_BUBBLE -> Triple(mFireBubbleNum, mFireBubble.enable, mFireBubble)

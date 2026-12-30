@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import com.ravlal.monkeypop.R
 import com.ravlal.monkeypop.data.local.UserProfileEntity
 import com.ravlal.monkeypop.game.level.LevelTutorial
+import com.ravlal.monkeypop.services.performance.PerformanceTier
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -102,6 +103,9 @@ class GameHudState(
     var level by mutableIntStateOf(initialLevel)
     var colorAssistEnabled by mutableStateOf(false)
     var reducedMotionEnabled by mutableStateOf(false)
+    var performanceTier by mutableStateOf(PerformanceTier.HIGH)
+    val effectiveReducedMotion: Boolean
+        get() = reducedMotionEnabled || performanceTier.disableDecorativeMotion
     var score by mutableIntStateOf(0)
     var personalBest by mutableIntStateOf(0)
     var challengeText by mutableStateOf<String?>(null)

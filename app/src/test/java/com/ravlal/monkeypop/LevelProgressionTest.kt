@@ -6,7 +6,7 @@ import org.junit.Test
 
 class LevelProgressionTest {
     @Test fun authoredLevelsHaveValidBoardsAndObjectives() {
-        val levels = LevelCatalogTestLoader.loadAll()
+        val levels = LevelCatalogTestLoader.loadJsonOnly()
         assertTrue(levels.isNotEmpty())
         for ((index, raw) in levels.withIndex()) {
             val level = index + 1

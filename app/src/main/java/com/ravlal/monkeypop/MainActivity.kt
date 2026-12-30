@@ -599,6 +599,7 @@ class MainActivity : GameActivity() {
 
     override fun onResume() {
         activityResumed = true
+        com.ravlal.monkeypop.services.performance.DevicePerformanceMonitor.refresh(this)
         SmartNotificationScheduler.onAppOpened(this)
         if (::audioManager.isInitialized) requestGameAudioFocus()
         super.onResume()

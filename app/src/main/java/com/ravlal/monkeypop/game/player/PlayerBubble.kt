@@ -301,7 +301,8 @@ abstract class PlayerBubble protected constructor(
         val (x, y) = path.positionAt(next)
         val stepDx = x - pPrev.first
         if (kotlin.math.abs(stepDx) > 0.01f) {
-            val reducedMotion = (mGame as? com.ravlal.monkeypop.game.MyGame)?.hudState?.reducedMotionEnabled == true
+            val reducedMotion =
+                com.ravlal.monkeypop.services.performance.DevicePerformanceMonitor.shouldReduceMotion(mGame)
             if (!reducedMotion && prevFlightDx != 0f && (prevFlightDx > 0f) != (stepDx > 0f)) {
                 bounceSquashMs = 90L
             }

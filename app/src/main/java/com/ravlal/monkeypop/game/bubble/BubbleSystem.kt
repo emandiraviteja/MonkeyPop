@@ -71,6 +71,7 @@ class BubbleSystem(private val mGame: Game) {
     var onBoardCleared: (() -> Unit)? = null
     var onBalanceResolved: ((Int, Int) -> Unit)? = null
     var onNearMiss: ((BubbleColor) -> Unit)? = null
+    var onMovePenaltyApplied: ((Int) -> Unit)? = null
 
     /** Fixed grid columns keep the score stable while the board scrolls. */
     fun currentBalance(): Pair<Int, Int> {
@@ -137,32 +138,44 @@ class BubbleSystem(private val mGame: Game) {
         root = mRoot, mechanicShots = mechanicShots, gravityMovesDown = gravityMovesDown,
         gravityOffset = gravityOffset, gateOpenIndex = gateOpenIndex, relayOffset = relayOffset,
         keysRemaining = keysRemaining, keyGateOpened = keyGateOpened,
-        launcherStop = launcherMotion.checkpointStop()
+        launcherStop = launcherMotion.checkpointStop(),
+        sapNonPopStreak = sapNonPopStreak,
+        sapLastShotPopped = sapLastShotPopped
     )
 
     fun restoreCheckpoint(state: BubbleSystemCheckpoint) {
         require(state.rows.isNotEmpty() && state.rows.all { it.size == TOTAL_COLUMN })
         require(state.root in -64..state.rows.size && state.mechanicShots >= 0 &&
             state.gateOpenIndex in -1..64 && state.relayOffset in 0..5 &&
-            state.keysRemaining >= 0 && state.gravityOffset.isFinite() && state.launcherStop in 0..5)
+            state.keysRemaining >= 0 && state.gravityOffset.isFinite() && state.launcherStop in 0..5 &&
+            state.sapNonPopStreak >= 0)
         while (mTotalRow < state.rows.size) addRow()
         while (mTotalRow > state.rows.size) {
+            if (mTotalRow >= 2) {
+                for (i in 0 until TOTAL_COLUMN) {
+                    val parent = mBubbleList[mTotalRow - 2][i]
+                    parent.mEdges[4] = null
+                    parent.mEdges[5] = null
+                }
+            }
             val last = mBubbleList.removeAt(mBubbleList.lastIndex)
             last.forEach { it.removeFromGame(); returnToPool(it) }
             mTotalRow--
         }
+        val effectiveGravityOffset = com.ravlal.monkeypop.game.GravityFlipRules.clampToCeiling(state.root, state.gravityOffset)
+        val effectiveGravityMovesDown = if (state.root <= 0) true else state.gravityMovesDown
         state.rows.forEachIndexed { row, cells ->
             cells.forEachIndexed { col, cell ->
                 val bubble = mBubbleList[row][col]
                 bubble.restoreCheckpointCell(cell)
-                bubble.setPosition(cellX(row, col), (row - state.root) * gridHeight + state.gravityOffset, row, col)
+                bubble.setPosition(cellX(row, col), (row - state.root) * gridHeight + effectiveGravityOffset, row, col)
                 if (bubble.mBubbleColor == BubbleColor.BLANK) bubble.removeFromGame() else bubble.addToGame()
             }
         }
         mRoot = state.root
         mechanicShots = state.mechanicShots
-        gravityMovesDown = state.gravityMovesDown
-        gravityOffset = state.gravityOffset
+        gravityMovesDown = effectiveGravityMovesDown
+        gravityOffset = effectiveGravityOffset
         gateOpenIndex = state.gateOpenIndex
         relayOffset = state.relayOffset
         keysRemaining = state.keysRemaining
@@ -171,8 +184,9 @@ class BubbleSystem(private val mGame: Game) {
         if (levelType == LevelType.SPREADING_SAP) {
             val level = mGame.level as? MyLevel
             sapConfig = level?.let { SapRules.configForLevel(it.mLevel) }
-            sapNonPopStreak = 0
-            sapLastShotPopped = false
+            val maxStreak = sapConfig?.spreadInterval?.coerceAtLeast(1) ?: Int.MAX_VALUE
+            sapNonPopStreak = state.sapNonPopStreak.coerceIn(0, maxStreak - 1)
+            sapLastShotPopped = state.sapLastShotPopped
             sapEverCleared = countSapBubbles() == 0
             syncSapHud()
         }
@@ -218,7 +232,8 @@ class BubbleSystem(private val mGame: Game) {
             }
         }
 
-        val reducedMotion = (mGame as? com.ravlal.monkeypop.game.MyGame)?.hudState?.reducedMotionEnabled == true
+        val reducedMotion =
+            com.ravlal.monkeypop.services.performance.DevicePerformanceMonitor.shouldReduceMotion(mGame)
         val introStart = if (reducedMotion) 0L else android.os.SystemClock.uptimeMillis()
         for (i in 0 until mTotalRow) {
             for (j in 0 until TOTAL_COLUMN) {
@@ -265,6 +280,7 @@ class BubbleSystem(private val mGame: Game) {
 
         if (hasBombs) {
             val bombCount = when {
+                num in 571..600 -> 2
                 num == 500 -> 4
                 num in 476..499 -> 3
                 num in 463..475 -> 3
@@ -278,6 +294,7 @@ class BubbleSystem(private val mGame: Game) {
                 else -> 2
             }
             val startTimer = when {
+                num in 571..600 -> 9
                 num in 416..425 -> 6
                 num in 401..415 -> 7
                 num in 451..500 -> 6
@@ -550,9 +567,7 @@ class BubbleSystem(private val mGame: Game) {
 
     private fun returnToPool(bubble: Bubble) {
         if (bubble.javaClass == Bubble::class.java) {
-            bubble.setBubbleColor(BubbleColor.BLANK)
-            bubble.mEdges.fill(null)
-            bubble.mDiscover = false
+            bubble.resetPooledState()
             mBubblePool.add(bubble)
         }
     }
@@ -609,6 +624,16 @@ class BubbleSystem(private val mGame: Game) {
     private fun hasOccupiedNeighbor(cell: Bubble): Boolean =
         cell.mEdges.any { it != null && it.mBubbleColor != BubbleColor.BLANK }
 
+    /** Finds the visible grid cell closest to a booster ceiling impact point `(x, y)`. */
+    internal fun nearestCellForBooster(x: Float, y: Float): Bubble? {
+        val visible = mBubbleList.asSequence().flatten().filter(::isVisibleCell)
+        return visible.minByOrNull { cell ->
+            val dx = (cell.mX + gridWidth / 2f) - x
+            val dy = (cell.mY + gridHeight / 2f) - y
+            dx * dx + dy * dy
+        }
+    }
+
     internal fun nearestSlot(bubble: Bubble, x: Float, y: Float): Bubble? {
         val candidates = if (bubble.mBubbleColor == BubbleColor.LARGE_ITEM) {
             // The six adjacent slots belong to the nut. Aim and attach on its perimeter.
@@ -638,7 +663,7 @@ class BubbleSystem(private val mGame: Game) {
                     hit = bubble,
                     shotColor = color,
                     neighbors = { it.mEdges.filterNotNull() },
-                    colorOf = { it.mBubbleColor },
+                    colorOf = { if (it.hasSap) BubbleColor.BLANK else it.mBubbleColor },
                     x = x,
                     y = y,
                     isAvailable = ::canAttach,
@@ -825,12 +850,24 @@ class BubbleSystem(private val mGame: Game) {
         mechanicShots++
         when (levelType) {
             LevelType.GRAVITY_FLIP -> if (mechanicShots % 3 == 0) {
-                val distance = gridHeight * if (gravityMovesDown) 0.45f else -0.45f
-                gravityOffset += distance
-                shift(distance)
-                gravityMovesDown = !gravityMovesDown
+                val step = com.ravlal.monkeypop.game.GravityFlipRules.stepFlip(
+                    root = mRoot,
+                    currentOffset = gravityOffset,
+                    movesDown = gravityMovesDown,
+                    gridHeight = gridHeight
+                )
+                gravityOffset = step.nextOffset
+                gravityMovesDown = step.nextMovesDown
+                shift(step.delta)
             }
-            LevelType.RISING_TIDE -> if (mechanicShots % 2 == 0 && mRoot > 0) {
+            LevelType.RISING_TIDE -> if (
+                mechanicShots % 2 == 0 &&
+                com.ravlal.monkeypop.game.RisingTideRules.canDropRow(
+                    root = mRoot,
+                    rowsOnScreen = getRowOnScreen(),
+                    visibleRows = visibleRows
+                )
+            ) {
                 mRoot--
                 shift(gridHeight)
             }
@@ -960,6 +997,7 @@ class BubbleSystem(private val mGame: Game) {
             } else {
                 val penalty = exploded * BOMB_MOVE_PENALTY
                 level.mMove = (level.mMove - penalty).coerceAtLeast(0)
+                onMovePenaltyApplied?.invoke(level.mMove)
                 (mGame as? MyGame)?.hudState?.let { hud ->
                     hud.updateMoves(level.mMove)
                     hud.notifyMovePenalty(penalty)
@@ -1277,11 +1315,14 @@ class BubbleSystem(private val mGame: Game) {
                 if (ring.size == 6) {
                     hexRotationPausedLogged = false
                     val colors = ring.map { it.mBubbleColor }
-                    val positions = ring.map { it.mX to it.mY }
+                    val positions = ring.map {
+                        cellX(it.mRow, it.mCol) to ((it.mRow - mRoot) * gridHeight + gravityOffset)
+                    }
                     ring.forEachIndexed { index, cell ->
-                        cell.setBubbleColor(colors[(index + 5) % 6])
+                        val target = positions[index]
                         val from = positions[(index + 5) % 6]
-                        cell.animateRingMove(from.first, from.second)
+                        cell.setBubbleColor(colors[(index + 5) % 6])
+                        cell.animateRingMove(from.first, from.second, target.first, target.second)
                     }
                 }
             } else if (!hexRotationPausedLogged) {
@@ -1396,7 +1437,12 @@ class BubbleSystem(private val mGame: Game) {
         }
         mRoot -= rowAdd
 
-        val shiftDistance = rowAdd * gridHeight
+        var shiftDistance = rowAdd * gridHeight
+        if (mRoot <= 0 && gravityOffset != 0f) {
+            shiftDistance -= gravityOffset
+            gravityOffset = 0f
+            gravityMovesDown = true
+        }
         shift(shiftDistance)
     }
 
@@ -1426,6 +1472,14 @@ class BubbleSystem(private val mGame: Game) {
 
     val isShifting: Boolean
         get() = mBubbleList.any { row -> row.any { it.isActive && it.isShifting } }
+
+    fun finishPendingShifts() {
+        for (row in mBubbleList) {
+            for (bubble in row) {
+                bubble.finishPendingShift()
+            }
+        }
+    }
 
     fun clearBubble() {
         for (i in 0 until mTotalRow) {

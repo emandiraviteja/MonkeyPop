@@ -4,14 +4,14 @@
 
 # Bubble Shooter: Monkey Pop
 
-**A vibrant jungle bubble shooter for Android with 600+ authored levels, signature mechanics, daily rewards, and Google Play Games leaderboards & cloud saves.**
+**A vibrant jungle bubble shooter for Android with 700+ authored levels, signature mechanics, daily rewards, and Google Play Games leaderboards & cloud saves.**
 
 Developed by **Emandi Raviteja**
 
 [![Get it on Google Play](https://img.shields.io/badge/Google_Play-Download_Now-414141?style=for-the-badge&logo=google-play&logoColor=white)](https://play.google.com/store/apps/details?id=com.ravlal.monkeypop)
 ![Version](https://img.shields.io/badge/Version-1.0.0.15_(15)-2E9B12?style=for-the-badge)
 ![Android](https://img.shields.io/badge/Android-7.0%2B_(API_24--37)-3DDC84?style=for-the-badge&logo=android&logoColor=white)
-![Levels](https://img.shields.io/badge/Levels-600%2B-F5A623?style=for-the-badge)
+![Levels](https://img.shields.io/badge/Levels-700%2B-F5A623?style=for-the-badge)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack_Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
 
 <br />
@@ -43,7 +43,7 @@ Developed by **Emandi Raviteja**
 | **Version** | **`1.0.0.15`** (`versionCode 15`) |
 | **Android SDK** | Min `24` (Android 7.0) · Target `36` · Compile `37` |
 | **Tech Stack** | Kotlin, Jetpack Compose, Material 3, custom `RavLal-GameEngine` |
-| **Levels** | **600 verified levels** (`L1–L600` JSON-only under `app/levels/`, no `data.xml`) + auto-expansion |
+| **Levels** | **700 verified levels** (`L1–L700` JSON-only under `app/levels/`, no `data.xml`) + auto-expansion |
 | **Play Games Services** | **3 Leaderboards** · **42 Achievements** (`1,175 / 2,000 pts`) · Saved Games cloud sync |
 | **In-App Updates** | Google Play Flexible Updates (`app-update-ktx`) + local **What's New** dialog |
 | **Database & Security** | Room + SQLCipher (encrypted, schema `11`) with Android Keystore key management |
@@ -213,9 +213,9 @@ No Remote Config or custom backend required — powered directly by Google Play 
 ## Levels & Authoring
 
 Level loading is unified by [`app/level-index.gradle`](app/level-index.gradle) and `MyLevelManager`:
-- **`L1–L600` (checked & verified — JSON only):** Editable chunked JSON files under [`app/levels/`](app/levels/) (`levels_0001_0050.json` … `levels_0551_0600.json`).
-- **Policy (effective `v1.0.0.15`):** **Only JSON reads are allowed (`app/levels/*.json`) — NO `data.xml` read.** The app will ship **only the `600` verified JSON levels** for now; any new levels must be authored and verified in JSON.
-- *(Legacy note: `v1.0.0.14` and earlier still bundle `L601–L2230` from [`app/src/main/assets/data.xml`](app/src/main/assets/data.xml); removal is tracked in `FEATURE_UPDATES.md` #14.)*
+- **`L1–L700` (checked & verified — JSON only):** Editable chunked JSON files under [`app/levels/`](app/levels/) (`levels_0001_0050.json` … `levels_0651_0700.json`).
+- **Policy (effective `v1.0.0.15`):** **Only JSON reads are allowed (`app/levels/*.json`) — NO `data.xml` read.** The app ships **only verified JSON levels** (`700` locally for `v1.0.0.16`, `600` in live `v1.0.0.15`); any new levels must be authored and verified in JSON.
+- *(Automated pre-release validation: `LevelQualityMonitorTest` checks all JSON levels for numbering, connectivity, odd-row bounds, symbols, queues, targets, duplicates, and same-mode difficulty spikes.)*
 
 ### Board Symbols
 
@@ -238,14 +238,11 @@ Level loading is unified by [`app/level-index.gradle`](app/level-index.gradle) a
 | ✅ | `301–400` | `ticking_bomb` (30), `chameleon` (30), `bomb_chameleon` (40) | Instant Game Over bombs at `0`, color-shifting chameleons, hybrid chapter |
 | ✅ | `401–500` | `ticking_bomb` (25), `chameleon` (25), `bomb_chameleon` (50) | **60s timed** master mix (ice + timer + bomb + chameleon + wood) |
 | ✅ | `501–600` | `obstacle` (53), `ice_shell` (22), `ticking_bomb` (9), `chameleon` (8), `bomb_chameleon` (8) | **Timber Fortress**: 100 unique silhouettes, small/large wood + locked + timed |
-| ⏳ | `601–750` | `mixed` | Next block (`L601` balanced in `v1.0.0.13`) |
-| ⏳ | `751–850` | `timed` | `15/30/45/60s` timed arcade block |
-| ⏳ | `851–1200` | Rotating modes | Adds `shifting_hex`, `blackout_shots`, `magnet_zones` |
-| ⏳ | `1201–2000` | Special & mini-arcs | `gravity_flip`, `color_chain`, `portal_pair`, `moving_gate`, `bubble_shield`, `echo_shot`, `decoy_bubbles` |
-| ⏳ | `2001–2230` | End-game mechanics | `key_collection`, `double_shooter`, `balance_scales`, `moving_launcher`, `double_balance`, `triple_balance` |
+| ✅ | `601–650` | `key_collection` (10), `double_shooter` (30), `moving_launcher` (10) | **New Mechanics Arc I** (`v1.0.0.16`): keys & gates, two-shot pairs, gliding launcher (`aim_percent: 100`, 0 balance modes) |
+| ✅ | `651–700` | `moving_launcher` (10), `portal_pair` (20), `moving_gate` (20) | **New Mechanics Arc II** (`v1.0.0.16`): horizontal portal warps, shifting wood gates (`L700` finale, 0 balance modes) |
 
 <details>
-<summary><strong>Detailed 10-Level Breakdown (L1–L600 — 600 levels, 1,415 board bananas)</strong></summary>
+<summary><strong>Detailed 10-Level Breakdown (L1–L700 — 700 levels, 1,415 board bananas)</strong></summary>
 
 | Levels | Mode(s) | Targets | Shots / Time | Board Bananas / Extras | First-Win Gift |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -275,9 +272,14 @@ Level loading is unified by [`app/level-index.gradle`](app/level-index.gradle) a
 | 451–500 | `bomb_chameleon` (50) | 74–96 | 19–28 · 60s | — | 2 / lvl |
 | 501–530 | `obstacle` (30) | 59–96 | 20–24 | `o:6–12`, `O:0–4` | 2 / lvl |
 | 531–550 | `obstacle` (20) | 73–90 | 21–25 · 55–60s | `o:6–12`, `O:2–4`, `lock:0–6` | 2 / lvl |
-| 551–600 | `ice_shell` (22), `ticking_bomb` (9), `chameleon` (8), `bomb_chameleon` (8), `obstacle` (3) | 69–94 | 22–26 · 50–60s | `o:6–12`, `O:2–4`, `lock:2–6` | 2 / lvl |
+| 551–600 | `ice_shell` (22), `ticking_bomb` (9), `chameleon` (8), `bomb_chameleon` (8), `obstacle` (3) | 69–94 | 22–31 · 50–90s | `o:6–12`, `O:2–4`, `lock:2–6` | 2 / lvl |
+| 601–610 | `key_collection` (10) | 72–98 | 34–44 | keys (`z`) & gates (`Z`), tut on `L601` | 2 / lvl |
+| 611–640 | `double_shooter` (30) | 102–171 | 66–98 *(pairs)* | 2 shots/turn, tut on `L611` | 2 / lvl |
+| 641–660 | `moving_launcher` (20) | 57–79 | 65–88 | gliding launcher | 2 / lvl |
+| 661–680 | `portal_pair` (20) | 79–122 | 45–62 | mid-board horizontal warp | 2 / lvl |
+| 681–700 | `moving_gate` (20) | 90–114 | 54–64 | shifting gate (`o`) row | 2 / lvl |
 
-**L1–L600 mode totals:** `bomb_chameleon` (98), `collect` (89), `pop` (81), `ticking_bomb` (64), `chameleon` (63), `ice_shell` (56), `obstacle` (53), `spreading_sap` (26), `timed` (18), `shifting_hex` (14), `color_chain` (12), `echo_shot` (11), `gravity_flip` (8), `rising_tide` (7).
+**L1–L700 mode totals:** `bomb_chameleon` (98), `collect` (89), `pop` (81), `ticking_bomb` (64), `chameleon` (63), `ice_shell` (56), `obstacle` (53), `double_shooter` (30), `spreading_sap` (26), `moving_launcher` (20), `portal_pair` (20), `moving_gate` (20), `timed` (18), `shifting_hex` (14), `color_chain` (12), `echo_shot` (11), `key_collection` (10), `gravity_flip` (8), `rising_tide` (7).
 
 </details>
 
@@ -437,6 +439,41 @@ MonkeyPop publishes **directly from Gradle to Google Play Store** — no manual 
 ---
 
 ## Release History
+
+### `v1.0.0.16` — In Progress (Local on `dev`)
+
+- **Adaptive Battery & Performance Tier:** Added lightweight `PerformanceTier.kt` (`HIGH` / `BALANCED` / `SAVER` based on `isLowRamDevice`, `memoryClass`, `isPowerSaveMode`, and API 29+ thermal status) with stateless refresh on resume (`MainActivity`, `MyGame`), scaled particle pools/bursts across all `10` particle systems (locked so bursts never exceed pool size), and automatic decorative-motion gating via `effectiveReducedMotion` without mutating user preferences. Added `PerformanceTierTest.kt` (`5` tests).
+- **Built-in Level Quality Monitor:** Added `LevelQualityMonitorTest.kt` + `LevelCatalogTestLoader.loadJsonOnly()` (also switched `LevelProgressionTest.kt` to `loadJsonOnly()`). Hard-checks numbering, row width, odd-row col-10 == `'0'`, symbols, queues, targets, frames, keys/gates, balance rules, and hex ceiling connectivity; logs duplicate boards/silhouettes and same-mode difficulty spikes.
+- **Levels `L601–L700` (100 New Verified JSON Levels, 0 Balance Modes):** Added `app/levels/levels_0601_0650.json` (`key_collection` 10, `double_shooter` 30, `moving_launcher` 10) and `app/levels/levels_0651_0700.json` (`moving_launcher` 10, `portal_pair` 20, `moving_gate` 20), all move-based with `aim_percent: 100`. Tutorials/strings verified present for all 5 modes. `GeneratedLevelCatalog.COUNT = 700`.
+- **Levels `L571–L600` Difficulty Easing:** Tuned `BubbleSystem.kt` for `num in 571..600` (`bombCount = 2`, `startTimer = 9`), added `+30s` `time_limit` to all `20` timed levels (`50–60s → 80–90s`), and added `+5` moves to all `30` levels (`23–26 → 28–31`) in `app/levels/levels_0551_0600.json`.
+- **Gravity Flip Ceiling & Out-of-Moves Stuck-Loss Fix (`LV 77` Report):** Added `GravityFlipRules` (`stepFlip`, `clampToCeiling`) in `RecoveryOfferPolicy.kt` + `BubbleSystem.kt` so row 0 stays flush with the ceiling bar when `mRoot <= 0`, added `OutOfMovesWatchdog` (`1.5s`) + `Bubble.finishPendingShift()` (`2.5s` loss-shift timeout) + coin-recovery timeout (`8s`) and non-silent error fallbacks in `GameController.kt`, and cleared target highlights immediately on coin/ad acceptance.
+- **L1–L630 Critical Audit Fixes (`#1`, `#2`, `#3`):**
+  1. **Bomb & Chameleon Checkpoint Persistence (`L301–L600`):** Encoded `isChameleon` (`0x400`) and `bombTimer` (`bits 16–23`) inside `Bubble.encodeNormalCheckpointFlags()` and bumped `GameAttemptCheckpointCodec` `VERSION` to `2` so stale pre-fix checkpoints are cleanly discarded instead of stripping bombs/chameleons.
+  2. **Bomb Move-Penalty Queue Sync (`L401–L600`):** Added `BubbleQueue.trimToMax()` / `remainingCount()`, `BasicBubble.trimQueueToMoves()`, and `BubbleSystem.onMovePenaltyApplied` wired in `GameController.kt` so exploded-bomb penalties trim queued bubbles in lockstep with `level.mMove`.
+  3. **Extra-Time Zero-Moves Guard (`141` timed levels):** Added `ExtraTimeRecoveryPolicy.shouldAlsoGrantMoves()` and unified coin & ad extra-time acceptance in `GameController.grantExtraTimeRecovery()` (also clearing near-miss badges and scheduling a checkpoint save) so buying/watching `+5s` at `0` moves/empty queue also grants extra moves instead of immediately losing.
+- **L1–L630 High & Medium Audit Fixes (`#4`–`#9`):**
+  4. **`double_shooter` Follow-Up & Refund Guard (`L611–L630`):** Added `DoubleShooterRules` (`canFireFollowUp`, `shouldRefundMoveOnUnattached`) in `RecoveryOfferPolicy.kt` + `BasicBubble.kt` so paused games hold `pendingPair`, finishing/cleared states stop firing follow-ups, and an unattached follow-up shot no longer emits `BUBBLE_RETURNED` for a free move refund.
+  5. **`RISING_TIDE` Launcher Clearance Clamp (`L38–L99`):** Added `RisingTideRules.canDropRow()` in `BubbleSystem.kt` so alternating tide drops stop once `getRowOnScreen() > visibleRows` (preserving tension without crushing the board into the launcher).
+  6. **Reward & Consent Retry Guards (`L1–L630`):** Added terminal-state guards (`exitRequested || winStarted || lossLifeCharged`) to `GameController.onEarnReward()` and `onLossReward()`, and made `onRetryAd()` return early when `!ConsentManager.adsConsentGranted.value` (preventing async double callbacks).
+  7. **`SPREADING_SAP` Checkpoint Persistence (`L125–L150`):** Added `sapNonPopStreak` and `sapLastShotPopped` to `BubbleSystemCheckpoint`, `GameAttemptCheckpointCodec` (`VERSION = 2`), and `BubbleSystem.kt` (preventing resume-exploit countdown resets).
+  8. **Extra-Time Badge & Checkpoint Hygiene (`141` timed levels):** Verified resolved by `grantExtraTimeRecovery()` (clears `extraOfferIsNearMiss`/`extraOfferBadgeText` and sets `checkpointSaveRequested = true` on both coin & ad paths).
+  9. **Coin-Recovery Retry Loop Guard (`L1–L630`):** Guarded `recoveryTransactionId != null` retries in `GameController.onRetryAd()` with `awaitingMoves && !exitRequested && !winStarted && !lossLifeCharged && !mBubbleSystem.isCleared`, falling back to `onErrorQuit()` otherwise.
+- **L1–L650 Final Audit Polish (`A`–`E`):**
+  - **In-Flight Booster Guards (`A`):** Exposed `BoosterManager.isShotPendingOrInFlight` and checked it in `GameController.kt` (`timerExpiryPending`, `blockedCheckFrames`, `checkpointSaveRequested`, `outOfMovesWatchdog`) so mid-air boosters resolve before timer expiry, loss, or checkpointing.
+  - **Pool Reset Hygiene (`C`):** Added `Bubble.resetPooledState()` and called it from `BubbleSystem.returnToPool()` to clear `sap`, `ice`, `bombTimer`, `isChameleon`, `hinted`, `targetHighlighted`, and `decoyRevealed` flags on recycled cells.
+  - **`ColorBubble` Key Collection (`D`):** Updated `ColorBubble.onBubbleHit()` to collect and pop adjacent active `KeyPieceBubble` keys on color-booster matches (matching normal matches).
+  - **`double_shooter` Queue Parity (`E`):** Skipped returning unattached follow-up shots to `bubbleQueue` in `BasicBubble.returnUnattachedShot()` so `queue.remaining` stays aligned with `2 × mMove` regardless of listener order.
+  - *(Item `B` verified already configured: `levels_0601_0650.json` already sets `"level_tutorial"` on `L601` and `L611`.)*
+- **`SHIFTING_HEX` Ring Overlap & Shift Alignment Fix (`LV 78` Report, `14` JSON Levels `23, 28, 32, 36, 42, 46, 53, 59, 65, 72, 78, 84, 90, 96`):** Extracted pure Kotlin `BubbleMotionState.kt` and wired it into `Bubble.kt` so `applyShift()` anchors to `ringToY` instead of the temporary animated `fromY`, `finishPending()` settles ring state **before** shift state (preventing queued shifts from being overwritten), `startRing()` clears/settles prior motion before capturing targets, `setBubbleColor(BLANK)` calls `finishPendingShift()`, and `setPosition()` clears stale animations. Updated `BubbleSystem.popFloater()` to compute ring positions from logical grid coordinates (`cellX(mRow, mCol)`, `(mRow - mRoot) * gridHeight + gravityOffset`) and pass explicit targets to `animateRingMove()`. Added `BubbleMotionStateTest.kt` (`7` tests).
+- **Full Gameplay Mutation & Interaction Audit Fixes (`#1`–`#6`):**
+  1. **Checkpoint Shrink Dangling Edges (`BubbleSystem.kt`):** Cleared `mEdges[4]` and `mEdges[5]` on the new bottom row inside `restoreCheckpoint()` before pooling removed rows so future `addRow()` calls never cross-link unrelated rows.
+  2. **Booster Ceiling Detonation (`ColorBubble.kt`, `BombBubble.kt`, `BubbleSystem.kt`):** Added `BubbleSystem.nearestCellForBooster()` and overrode `onBubbleReachCeiling()` in `ColorBubble` and `BombBubble` so boosters shot up open lanes to the ceiling detonate instead of silently consuming `-1` booster.
+  3. **Large Bubble Restore Offsets & Layer Idempotency (`Bubble.kt`, `LargeItemBubble.kt`, `LargeObstacleBubble.kt`):** Made `Bubble.setPosition()` `open`, tracked `visualOffsetApplied` across `setPosition()` / `onStart()` / `popLargeItem()` / `popLargeObstacle()` so checkpoint restores preserve exact visual/collision offsets, restored `mScale = 1.05f` on live `LargeObstacleBubble`, and guarded `mLayer--`/`mLayer++` transitions on `restoreCheckpoint()`.
+  4. **`double_shooter` Follow-Up Guard (`GameController.kt`, `BasicBubble.kt`):** Added `GameController.shouldBlockFollowUp` (`isFinishing || awaitingMoves || mBubbleSystem.bombFailed || timerExpiryPending`) so queued follow-up shots stop firing during loss/bomb-fail/timer-expiry transitions.
+  5. **`SPREADING_SAP` Cluster Fallback Masking (`BubbleSystem.kt`):** Masked `hasSap` cells to `BubbleColor.BLANK` inside `getCollidedBubble()`'s `matchingClusterAttachTarget()` call (matching `addCollidedBubble` and `addCeilingBubble`). Added regression test in `BubbleResolutionTest.kt`.
+  6. **Booster Guard on Bomb/Balance Failure (`GameController.kt`):** Added `!boosterManager.isShotPendingOrInFlight` to the `balanceFailed || mBubbleSystem.bombFailed` trigger so in-flight boosters resolve consistently with timer, blocked, and checkpoint checks.
+- **Blind-Spot Audit Polish (`ComboCounter` & Low-End `BonusSystem`):** Updated `ComboCounter.kt` to reset combo state instead of calling `removeFromGame()` on recoverable `GAME_OVER` (so combo banners & Daily Mission credit stay alive after extra-move/extra-time recovery), and updated `BonusSystem.kt` / `BonusBubble.kt` to share at most one firework `ParticleSystem` pool per `BubbleColor` (`fireworkBurstCount × 2` capacity) instead of allocating a full particle pool per leftover shot on win.
+- **Verified (local):** **`229/229` unit tests passed** (`57` suites, `0` failed, `0` skipped, `0` hard level errors, `0` floating bubbles, `0` exact duplicates, `0` new duplicate silhouettes or spikes).
 
 ### `v1.0.0.15` (`versionCode 15`) — Internal Testing
 

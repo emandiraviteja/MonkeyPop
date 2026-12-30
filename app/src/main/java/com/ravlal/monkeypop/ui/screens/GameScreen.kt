@@ -327,7 +327,7 @@ fun GameScreen(
                             }
                         }
                         val lowMoves = state.moves in 1..3
-                        val lowMovePulse = if (lowMoves && !state.reducedMotionEnabled) {
+                        val lowMovePulse = if (lowMoves && !state.effectiveReducedMotion) {
                             val transition = rememberInfiniteTransition(label = "lowMovePulse")
                             val animated by transition.animateFloat(
                                 initialValue = 1f,

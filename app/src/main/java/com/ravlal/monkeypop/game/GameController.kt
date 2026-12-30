@@ -143,9 +143,13 @@ class GameController(
             R.drawable.confetti_pink,
             R.drawable.confetti_yellow
         )
-        mLeftConfetti = ParticleSystem(game, confettiId, 50)
+        val confettiCount =
+            com.ravlal.monkeypop.services.performance.DevicePerformanceMonitor.scaleParticles(50, game)
+        val confettiRate =
+            com.ravlal.monkeypop.services.performance.DevicePerformanceMonitor.scaleParticles(30, game)
+        mLeftConfetti = ParticleSystem(game, confettiId, confettiCount)
             .setDurationPerParticle(1500)
-            .setEmissionRate(30)
+            .setEmissionRate(confettiRate)
             .setEmissionPositionX(0f)
             .setEmissionRangeY(game.screenHeight / 3f, game.screenHeight * 3f / 4f)
             .setSpeedX(1000f, 1500f)
@@ -157,9 +161,9 @@ class GameController(
             .setAlpha(255f, 0f, 500)
             .setScale(0.75f, 0f, 1000)
             .setLayer(Layer.EFFECT_LAYER)
-        mRightConfetti = ParticleSystem(game, confettiId, 50)
+        mRightConfetti = ParticleSystem(game, confettiId, confettiCount)
             .setDurationPerParticle(1500)
-            .setEmissionRate(30)
+            .setEmissionRate(confettiRate)
             .setEmissionPositionX(game.screenWidth.toFloat())
             .setEmissionRangeY(game.screenHeight / 3f, game.screenHeight * 3f / 4f)
             .setSpeedX(-1500f, -1000f)
@@ -180,6 +184,9 @@ class GameController(
         mHudState.postOnMain { mHudState.challengeText = challenge?.let { "${it.color.name.lowercase()} • ${it.shotLimit}" } }
         mBubbleSystem.onNearMiss = { color ->
             mBasicBubble.noteNearMiss(color)
+        }
+        mBubbleSystem.onMovePenaltyApplied = { remainingMoves ->
+            mBasicBubble.trimQueueToMoves(remainingMoves)
         }
         (mGame as MyGame).comboJuice.onBigComboCheer = {
             mBasicBubble.triggerMonkeyCheer()
@@ -246,6 +253,9 @@ class GameController(
     val isFinishing: Boolean
         get() = winStarted || lossLifeCharged || exitRequested
 
+    val shouldBlockFollowUp: Boolean
+        get() = isFinishing || awaitingMoves || mBubbleSystem.bombFailed || timerExpiryPending
+
     fun remainingBubbleCount(): Int = mBubbleSystem.remainingBubbleCount()
 
     val playing: Boolean
@@ -258,6 +268,9 @@ class GameController(
 
     private var balanceFailed = false
     @Volatile private var awaitingMoves = false
+    private val outOfMovesWatchdog = OutOfMovesWatchdog()
+    private var lossShiftWaitMillis = 0L
+    private var recoveryPurchaseWaitMillis = 0L
     private var launcherTurnPending = false
     private var blockedCheckFrames = 0
     private var timedRemainingMillis = 0L
@@ -293,6 +306,7 @@ class GameController(
         }
         if (playing) activePlayMillis += elapsedMillis
         if (checkpointSaveRequested && !mBasicBubble.isShotPendingOrInFlight &&
+            !boosterManager.isShotPendingOrInFlight &&
             !mBubbleSystem.isShifting && !mBubbleSystem.isLauncherMoving && !winStarted &&
             !lossLifeCharged && !awaitingMoves && !startDialogPending) {
             checkpointSaveRequested = false
@@ -303,7 +317,8 @@ class GameController(
             if (mBubbleSystem.animateLauncher(elapsedMillis)) blockedCheckFrames = 2
         }
         if ((balanceFailed || mBubbleSystem.bombFailed) && !winStarted && !exitRequested && !lossLifeCharged &&
-            mState == GameControllerState.WAITING && !mBasicBubble.isShotPendingOrInFlight && !mBubbleSystem.isShifting) {
+            mState == GameControllerState.WAITING && !mBasicBubble.isShotPendingOrInFlight &&
+            !boosterManager.isShotPendingOrInFlight && !mBubbleSystem.isShifting) {
             gameEvent(MyGameEvent.GAME_OVER)
         }
         if (timedRunning && mState == GameControllerState.WAITING && !mHudState.showPause) {
@@ -319,16 +334,19 @@ class GameController(
                 }
             }
         }
-        // Resolve an already fired shot before deciding whether time ran out.
+        // Resolve an already fired shot (including boosters) before deciding whether time ran out.
         if (timerExpiryPending && mState == GameControllerState.WAITING &&
-            !mBasicBubble.isShotPendingOrInFlight && !mBubbleSystem.isShifting) {
+            !mBasicBubble.isShotPendingOrInFlight && !boosterManager.isShotPendingOrInFlight &&
+            !mBubbleSystem.isShifting) {
             if (--expirySettleFrames <= 0) {
                 timerExpiryPending = false
                 timedExtraOffer = true
                 gameEvent(MyGameEvent.GAME_OVER)
             }
         }
-        if (blockedCheckFrames > 0 && !mBubbleSystem.isLauncherMoving && !mBasicBubble.isShotPendingOrInFlight && !mBubbleSystem.isShifting && --blockedCheckFrames == 0) {
+        if (blockedCheckFrames > 0 && !mBubbleSystem.isLauncherMoving &&
+            !mBasicBubble.isShotPendingOrInFlight && !boosterManager.isShotPendingOrInFlight &&
+            !mBubbleSystem.isShifting && --blockedCheckFrames == 0) {
             if (!winStarted && !exitRequested && !mBubbleSystem.isCleared && mBasicBubble.isLauncherBlocked()) {
                 awaitingMoves = false
                 mState = GameControllerState.WAITING
@@ -344,6 +362,7 @@ class GameController(
             purchaseRequested = false
             if (!recoveryPurchasePending && awaitingMoves && !exitRequested && !winStarted && !mBubbleSystem.isCleared) {
                 recoveryPurchasePending = true
+                recoveryPurchaseWaitMillis = 0L
                 val activity = mParent as MainActivity
                 val transactionId = recoveryTransactionId ?: UUID.randomUUID().toString()
                 recoveryTransactionId = transactionId
@@ -353,13 +372,25 @@ class GameController(
                         UserProfileEntity.EXTRA_MOVES_PRICE, transactionId
                     )
                 }
+            } else if (!exitRequested && !winStarted && !mBubbleSystem.isCleared && !recoveryPurchasePending) {
+                // Never swallow a user's recovery tap silently.
+                mHudState.postOnMain { mHudState.showError = true }
+            }
+        }
+        if (recoveryPurchasePending && recoveryPurchaseResult == null) {
+            recoveryPurchaseWaitMillis += elapsedMillis
+            if (recoveryPurchaseWaitMillis >= RECOVERY_PURCHASE_TIMEOUT_MS) {
+                recoveryPurchasePending = false
+                recoveryPurchaseWaitMillis = 0L
+                mHudState.postOnMain { mHudState.showError = true }
             }
         }
         recoveryPurchaseResult?.let { purchased ->
             recoveryPurchaseResult = null
             recoveryPurchasePending = false
-            if (awaitingMoves && !exitRequested && !winStarted && !mBubbleSystem.isCleared) {
-                if (purchased == RecoveryPurchaseOutcome.PURCHASED) {
+            recoveryPurchaseWaitMillis = 0L
+            if (!exitRequested && !winStarted && !mBubbleSystem.isCleared && !lossLifeCharged) {
+                if (awaitingMoves && purchased == RecoveryPurchaseOutcome.PURCHASED) {
                     recoveryTransactionAwaitingUse = recoveryTransactionId
                     recoveryTransactionId = null
                     val levelNum = (mGame.level as? MyLevel)?.mLevel ?: 0
@@ -378,16 +409,11 @@ class GameController(
                     )
                     if ((mGame.level as? MyLevel)?.isTimed == true) {
                         val wasTimeOffer = timedExtraOffer
-                        timedExtraOffer = false
-                        timedMoveOffer = false
                         if (wasTimeOffer) {
-                            awaitingMoves = false
-                            timedRemainingMillis = EXTRA_TIME_SECONDS * 1000L
-                            timedRunning = true
-                            mBasicBubble.enable = true
-                            boosterManager.setEnable(true)
-                            publishTime(EXTRA_TIME_SECONDS)
+                            grantExtraTimeRecovery()
                         } else {
+                            timedExtraOffer = false
+                            timedMoveOffer = false
                             // Move offers must go through the counter so the player receives all 5 moves.
                             timedRunning = true
                             mState = GameControllerState.WAITING
@@ -396,7 +422,7 @@ class GameController(
                     } else {
                         gameEvent(MyGameEvent.ADD_EXTRA_MOVE)
                     }
-                } else if (purchased == RecoveryPurchaseOutcome.INSUFFICIENT_COINS) {
+                } else if (awaitingMoves && purchased == RecoveryPurchaseOutcome.INSUFFICIENT_COINS) {
                     val wasTimeOffer = recoveryTransactionIsTime
                     recoveryTransactionId = null
                     recoveryTransactionIsTime = false
@@ -404,6 +430,40 @@ class GameController(
                 } else {
                     mHudState.postOnMain { mHudState.showError = true }
                 }
+            }
+        }
+        val anyDialogVisible = mHudState.moveOfferBalance != null ||
+            mHudState.showAdExtraMove || mHudState.showExtraTime ||
+            mHudState.showError || mHudState.showLoss ||
+            mHudState.winDialog != null || mHudState.showPause ||
+            mHudState.showQuitConfirm || mHudState.startDialog != null ||
+            mHudState.tutorialDialog != null
+        val currentLevel = mGame.level as? MyLevel
+        val outOfShots = currentLevel != null &&
+            (currentLevel.mMove <= 0 || !mBasicBubble.bubbleQueue.hasBubble())
+        val shouldMonitorStuckLoss = mState == GameControllerState.WAITING &&
+            !startDialogPending && !winStarted && !exitRequested && !lossLifeCharged &&
+            !mBubbleSystem.isCleared && !mBasicBubble.isShotPendingOrInFlight &&
+            !boosterManager.isShotPendingOrInFlight &&
+            !mBubbleSystem.isShifting && !mBubbleSystem.isLauncherMoving &&
+            !timerExpiryPending && !recoveryPurchasePending &&
+            !purchaseRequested && recoveryPurchaseResult == null &&
+            !anyDialogVisible && outOfShots
+        when (
+            outOfMovesWatchdog.step(
+                elapsedMillis = elapsedMillis,
+                shouldMonitor = shouldMonitorStuckLoss,
+                awaitingMoves = awaitingMoves,
+                adOfferAvailable = adOfferAvailable,
+                immediateLoss = balanceFailed || mBubbleSystem.bombFailed
+            )
+        ) {
+            WatchdogAction.NONE -> Unit
+            WatchdogAction.TRIGGER_GAME_OVER -> gameEvent(MyGameEvent.GAME_OVER)
+            WatchdogAction.OFFER_AD_RECOVERY -> offerAdMoves(extraTime = timedExtraOffer)
+            WatchdogAction.FORCE_LOSS_DIALOG -> {
+                timedExtraOffer = false
+                showLossDialog(balanceLost = balanceFailed, bombBlasted = mBubbleSystem.bombFailed)
             }
         }
         (mGame as? MyGame)?.inputController?.drainPendingInput(playing && !mHudState.showPause && !mBubbleSystem.isShifting)
@@ -447,8 +507,13 @@ class GameController(
             }
             GameControllerState.PLAYER_LOSS -> {
                 if (mBubbleSystem.isShifting) {
-                    return
+                    lossShiftWaitMillis += elapsedMillis
+                    if (lossShiftWaitMillis < LOSS_SHIFT_TIMEOUT_MS) {
+                        return
+                    }
+                    mBubbleSystem.finishPendingShifts()
                 }
+                lossShiftWaitMillis = 0L
                 mTotalMillis += elapsedMillis
                 if (mTotalMillis >= 500L) {
                     mState = GameControllerState.WAITING
@@ -617,6 +682,8 @@ class GameController(
                 }
                 timedRunning = false
                 awaitingMoves = true
+                lossShiftWaitMillis = 0L
+                outOfMovesWatchdog.reset()
                 mTotalMillis = 0L
                 (mGame as MyGame).dismissPauseForResult()
                 mBasicBubble.enable = false
@@ -636,6 +703,9 @@ class GameController(
             }
             MyGameEvent.ADD_EXTRA_MOVE -> {
                 awaitingMoves = false
+                lossShiftWaitMillis = 0L
+                recoveryPurchaseWaitMillis = 0L
+                outOfMovesWatchdog.reset()
                 mBubbleSystem.clearTargetHighlights()
                 mHudState.postOnMain {
                     mHudState.extraOfferIsNearMiss = false
@@ -655,7 +725,7 @@ class GameController(
     }
 
     private fun createConfetti(duration: Long) {
-        if ((mParent as MainActivity).userProfileRepository.isReducedMotionEnabled) return
+        if (com.ravlal.monkeypop.services.performance.DevicePerformanceMonitor.shouldReduceMotion(mGame)) return
         mLeftConfetti.setDuration(duration).emit()
         mRightConfetti.setDuration(duration).emit()
     }
@@ -1209,6 +1279,9 @@ class GameController(
     ) {
         if (lossLifeCharged) return
         lossLifeCharged = true
+        lossShiftWaitMillis = 0L
+        recoveryPurchaseWaitMillis = 0L
+        outOfMovesWatchdog.reset()
         clearCheckpoint()
         finishOfflineAttempt(won = false)
         flushMissionDelta(won = false)
@@ -1283,6 +1356,7 @@ class GameController(
         mParent.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
         val levelNum = (mGame.level as MyLevel).mLevel
         if (buy) {
+            mBubbleSystem.clearTargetHighlights()
             purchaseRequested = true
         } else {
             val wasTimeOffer = timedExtraOffer
@@ -1300,6 +1374,7 @@ class GameController(
         val isExtraTime = mHudState.showExtraTime
         mHudState.showAdExtraMove = false
         mHudState.showExtraTime = false
+        mBubbleSystem.clearTargetHighlights()
         if (isExtraTime) timedExtraOffer = true
         showRewardedAd()
     }
@@ -1327,26 +1402,36 @@ class GameController(
         mParent.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
         mHudState.showError = false
         if (recoveryTransactionId != null) {
-            purchaseRequested = true
+            if (awaitingMoves && !exitRequested && !winStarted && !lossLifeCharged && !mBubbleSystem.isCleared) {
+                purchaseRequested = true
+            } else {
+                onErrorQuit()
+            }
             return
         }
+        if (exitRequested || winStarted || lossLifeCharged) return
         val adManager = (mParent as MainActivity).adManager
         val activity = mParent as MainActivity
+        if (!ConsentManager.adsConsentGranted.value) {
+            onErrorQuit()
+            return
+        }
         ConsentManager.retryConsentIfNeeded(activity) {
-            if (!activity.isFinishing && !activity.isDestroyed) {
-                activity.initializeAdsAfterConsent()
-                adManager.requestAd(AdManager.Reward.MOVES)
-                mParent.lifecycleScope.launch {
-                    kotlinx.coroutines.delay(1_000)
-                    if (adManager.hasRewardAd(AdManager.Reward.MOVES)) {
-                        showRewardedAd()
-                    } else {
-                        onErrorQuit()
-                    }
+            if (exitRequested || winStarted || lossLifeCharged || activity.isFinishing || activity.isDestroyed) {
+                return@retryConsentIfNeeded
+            }
+            activity.initializeAdsAfterConsent()
+            adManager.requestAd(AdManager.Reward.MOVES)
+            mParent.lifecycleScope.launch {
+                kotlinx.coroutines.delay(1_000)
+                if (exitRequested || winStarted || lossLifeCharged) return@launch
+                if (adManager.hasRewardAd(AdManager.Reward.MOVES)) {
+                    showRewardedAd()
+                } else {
+                    onErrorQuit()
                 }
             }
         }
-        if (!ConsentManager.adsConsentGranted.value) onErrorQuit()
     }
 
     fun onErrorQuit() {
@@ -1368,22 +1453,47 @@ class GameController(
         }
     }
 
+    private fun grantExtraTimeRecovery() {
+        timedExtraOffer = false
+        timedMoveOffer = false
+        awaitingMoves = false
+        lossShiftWaitMillis = 0L
+        recoveryPurchaseWaitMillis = 0L
+        outOfMovesWatchdog.reset()
+        mBubbleSystem.clearTargetHighlights()
+        mHudState.postOnMain {
+            mHudState.extraOfferIsNearMiss = false
+            mHudState.extraOfferBadgeText = null
+        }
+        timedRemainingMillis = EXTRA_TIME_SECONDS * 1000L
+        timedRunning = true
+        publishTime(EXTRA_TIME_SECONDS)
+        val currentLevel = mGame.level as? MyLevel
+        if (currentLevel != null &&
+            ExtraTimeRecoveryPolicy.shouldAlsoGrantMoves(
+                remainingMoves = currentLevel.mMove,
+                hasQueuedBubble = mBasicBubble.bubbleQueue.hasBubble()
+            )
+        ) {
+            gameEvent(MyGameEvent.ADD_EXTRA_MOVE)
+        } else {
+            mState = GameControllerState.WAITING
+            mBasicBubble.enable = true
+            boosterManager.setEnable(true)
+            checkpointSaveRequested = true
+        }
+    }
+
     override fun onEarnReward(transactionId: String) {
         mGame.gameEngine.resumeGame()
+        if (exitRequested || winStarted || lossLifeCharged) return
         val levelNum = (mGame.level as MyLevel).mLevel
         if (timedExtraOffer) {
             AnalyticsTracker.log(
                 Event.EXTRA_TIME_ACCEPTED,
                 mapOf(Parameter.LEVEL to levelNum, Parameter.PAYMENT_METHOD to "ad")
             )
-            timedExtraOffer = false
-            awaitingMoves = false
-            timedRemainingMillis = EXTRA_TIME_SECONDS * 1000L
-            timedRunning = true
-            mBasicBubble.enable = true
-            boosterManager.setEnable(true)
-            publishTime(EXTRA_TIME_SECONDS)
-            checkpointSaveRequested = true
+            grantExtraTimeRecovery()
             return
         }
         AnalyticsTracker.log(
@@ -1395,10 +1505,13 @@ class GameController(
 
     override fun onLossReward() {
         mGame.gameEngine.resumeGame()
+        if (exitRequested || winStarted || lossLifeCharged) return
         gameEvent(MyGameEvent.GAME_OVER)
     }
 
     private companion object {
         const val EXTRA_TIME_SECONDS = 5
+        const val LOSS_SHIFT_TIMEOUT_MS = 2_500L
+        const val RECOVERY_PURCHASE_TIMEOUT_MS = 8_000L
     }
 }

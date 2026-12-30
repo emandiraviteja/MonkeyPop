@@ -28,17 +28,22 @@ object LevelCatalogTestLoader {
     private fun resolveFile(vararg candidates: String): File? =
         candidates.map(::File).firstOrNull(File::isFile)
 
-    fun loadAll(): List<RawLevel> {
+    /** Loads strictly the shipped JSON-only level catalog (`app/levels/levels_*.json`). */
+    fun loadJsonOnly(): List<RawLevel> {
         val result = ArrayList<RawLevel>()
         val jsonDir = resolveDir("levels", "app/levels")
-        if (jsonDir != null) {
-            val files = jsonDir.listFiles { f -> f.isFile && f.name.endsWith(".json") }
-                ?.sortedBy(File::getName)
-                .orEmpty()
-            for (file in files) {
-                result.addAll(parseJsonChunk(file.readText(Charsets.UTF_8)))
-            }
+            ?: error("Missing JSON levels directory")
+        val files = jsonDir.listFiles { f -> f.isFile && f.name.endsWith(".json") }
+            ?.sortedBy(File::getName)
+            .orEmpty()
+        for (file in files) {
+            result.addAll(parseJsonChunk(file.readText(Charsets.UTF_8)))
         }
+        return result.sortedBy(RawLevel::number)
+    }
+
+    fun loadAll(): List<RawLevel> {
+        val result = ArrayList<RawLevel>(loadJsonOnly())
         val xmlFile = resolveFile("src/main/assets/data.xml", "app/src/main/assets/data.xml")
         if (xmlFile != null) {
             val root = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(xmlFile).documentElement

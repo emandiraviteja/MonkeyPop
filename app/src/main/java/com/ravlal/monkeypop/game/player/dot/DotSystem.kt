@@ -45,7 +45,8 @@ open class DotSystem(protected val mParent: PlayerBubble, game: Game) : GameObje
     private var shimmerMs = 0L
 
     override fun onUpdate(elapsedMillis: Long) {
-        val reducedMotion = (mGame as? com.ravlal.monkeypop.game.MyGame)?.hudState?.reducedMotionEnabled == true
+        val reducedMotion =
+            com.ravlal.monkeypop.services.performance.DevicePerformanceMonitor.shouldReduceMotion(mGame)
         if (!reducedMotion && mGame.touchController.mTouching && mParent.enable) {
             shimmerMs = (shimmerMs + elapsedMillis) % SHIMMER_CYCLE_MS
         } else {

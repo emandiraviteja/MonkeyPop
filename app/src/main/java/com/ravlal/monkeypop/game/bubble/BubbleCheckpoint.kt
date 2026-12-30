@@ -13,5 +13,7 @@ data class BubbleSystemCheckpoint(
     val relayOffset: Int,
     val keysRemaining: Int,
     val keyGateOpened: Boolean,
-    val launcherStop: Int = 0
+    val launcherStop: Int = 0,
+    val sapNonPopStreak: Int = 0,
+    val sapLastShotPopped: Boolean = false
 )

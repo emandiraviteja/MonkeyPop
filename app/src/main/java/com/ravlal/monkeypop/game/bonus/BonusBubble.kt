@@ -9,9 +9,23 @@ import com.ravlal.ravlal_gameengine.Game
 import com.ravlal.ravlal_gameengine.entity.particles.ParticleSystem
 import com.ravlal.ravlal_gameengine.entity.sprite.Sprite
 
-class BonusBubble(game: Game, bubbleColor: BubbleColor) : Sprite(game, bubbleColor.drawableId) {
+class BonusBubble(
+    game: Game,
+    bubbleColor: BubbleColor,
+    sharedFireworkSystem: ParticleSystem? = null,
+    sharedFireworkCount: Int? = null
+) : Sprite(game, bubbleColor.drawableId) {
 
-    private val fireworkSystem = ParticleSystem(game, bubbleColor.fireworkDrawableId, FIREWORK_PARTICLES)
+    private val fireworkCount: Int =
+        sharedFireworkCount ?: com.ravlal.monkeypop.services.performance.DevicePerformanceMonitor.scaleParticles(
+            FIREWORK_PARTICLES,
+            game
+        )
+    private val fireworkSystem: ParticleSystem = sharedFireworkSystem ?: ParticleSystem(
+        game,
+        bubbleColor.fireworkDrawableId,
+        fireworkCount
+    )
         .setDurationPerParticle(400)
         .setSpeedAngle(2000f, 2000f)
         .setInitialRotation(0, 360)
@@ -83,7 +97,7 @@ class BonusBubble(game: Game, bubbleColor: BubbleColor) : Sprite(game, bubbleCol
     }
 
     private fun explode() {
-        fireworkSystem.oneShot(mX + mWidth / 2f, mY + mHeight / 2f, FIREWORK_PARTICLES)
+        fireworkSystem.oneShot(mX + mWidth / 2f, mY + mHeight / 2f, fireworkCount)
         scoreEffect.activate(mX + mWidth / 2f, mY + mHeight / 2f)
         repeat(3) {
             gameEvent(MyGameEvent.BUBBLE_POP)
@@ -96,6 +110,6 @@ class BonusBubble(game: Game, bubbleColor: BubbleColor) : Sprite(game, bubbleCol
     }
 
     companion object {
-        private const val FIREWORK_PARTICLES = 30
+        internal const val FIREWORK_PARTICLES = 30
     }
 }

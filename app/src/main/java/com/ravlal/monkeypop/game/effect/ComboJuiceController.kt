@@ -6,7 +6,6 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.os.SystemClock
 import android.view.animation.OvershootInterpolator
-import com.ravlal.monkeypop.MainActivity
 import com.ravlal.monkeypop.R
 import com.ravlal.monkeypop.game.Layer
 import com.ravlal.monkeypop.game.effect.ComboFeedbackRules.PraiseKind
@@ -71,7 +70,9 @@ class ComboJuiceController(
     private var amazingBitmap: Bitmap? = null
     private var poptasticBitmap: Bitmap? = null
 
-    private val sparkleBurst: ParticleSystem = ParticleSystem(game, R.drawable.sparkle, 48)
+    private val sparklePoolSize: Int =
+        com.ravlal.monkeypop.services.performance.DevicePerformanceMonitor.scaleParticles(48, game)
+    private val sparkleBurst: ParticleSystem = ParticleSystem(game, R.drawable.sparkle, sparklePoolSize)
         .setDurationPerParticle(520)
         .setSpeedAngle(-1800f, 1800f)
         .setAccelerationY(1.2f)
@@ -102,7 +103,7 @@ class ComboJuiceController(
     override fun isVisible(): Boolean = true
 
     private fun isReducedMotion(): Boolean =
-        (mGame.gameActivity as? MainActivity)?.userProfileRepository?.isReducedMotionEnabled == true
+        com.ravlal.monkeypop.services.performance.DevicePerformanceMonitor.shouldReduceMotion(mGame)
 
     private fun ensureBitmapsLoaded() {
         val bonusIds = intArrayOf(
@@ -302,7 +303,10 @@ class ComboJuiceController(
 
     private fun emitSparkleBurst(x: Float, y: Float, count: Int) {
         if (isReducedMotion()) return
-        val particles = (count * 2).coerceIn(10, 24)
+        val particles = com.ravlal.monkeypop.services.performance.DevicePerformanceMonitor.scaleParticles(
+            (count * 2).coerceIn(10, 24),
+            mGame
+        ).coerceAtMost(sparklePoolSize)
         sparkleBurst.oneShot(x, y, particles)
     }
 

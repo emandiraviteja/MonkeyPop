@@ -13,6 +13,7 @@ import com.ravlal.monkeypop.game.effect.ComboJuiceController
 import com.ravlal.monkeypop.game.input.InputController
 import com.ravlal.monkeypop.game.level.LevelType
 import com.ravlal.monkeypop.game.level.MyLevel
+import com.ravlal.monkeypop.services.performance.DevicePerformanceMonitor
 import com.ravlal.monkeypop.services.sound.MySoundManager
 import com.ravlal.ravlal_gameengine.Game
 import com.ravlal.ravlal_gameengine.GameView
@@ -47,6 +48,7 @@ class MyGame(
         val profileRepo = (activity as? MainActivity)?.userProfileRepository
         hudState.colorAssistEnabled = profileRepo?.isColorAssistEnabled == true
         hudState.reducedMotionEnabled = profileRepo?.isReducedMotionEnabled == true
+        hudState.performanceTier = DevicePerformanceMonitor.refresh(activity)
         val levelType = requireNotNull(myLevel.mLevelType) { "LevelType missing for level ${myLevel.mLevel}" }
         hudState.level = myLevel.mLevel
         hudState.isTimedLevel = myLevel.isTimed
@@ -120,6 +122,8 @@ class MyGame(
     }
 
     fun resumeFromBackground() {
+        val tier = DevicePerformanceMonitor.refresh(gameActivity)
+        hudState.postOnMain { hudState.performanceTier = tier }
         if (!backgroundPaused) return
         backgroundPaused = false
         if (stopRequested.get()) return
@@ -146,6 +150,8 @@ class MyGame(
 
     fun resumeFromDialog() {
         if (backgroundPaused || stopRequested.get() || !hudState.showPause) return
+        val tier = DevicePerformanceMonitor.refresh(gameActivity)
+        hudState.postOnMain { hudState.performanceTier = tier }
         inputController.cancelGesture()
         hudState.requiresResumeTap = false
         hudState.showPause = false

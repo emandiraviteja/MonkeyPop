@@ -13,7 +13,11 @@ class FireBubble(bubbleSystem: BubbleSystem, game: Game) :
     BoosterBubble(bubbleSystem, game, R.drawable.fire_bubble) {
 
     private val mTrailParticleSystem: ParticleSystem =
-        ParticleSystem(game, R.drawable.fire_flame, 40)
+        ParticleSystem(
+            game,
+            R.drawable.fire_flame,
+            com.ravlal.monkeypop.services.performance.DevicePerformanceMonitor.scaleParticles(40, game)
+        )
             .setDurationPerParticle(400)
             .setEmissionRate(ParticleSystem.RATE_HIGH)
             .setSpeedX(-800f, 800f)
@@ -24,7 +28,11 @@ class FireBubble(bubbleSystem: BubbleSystem, game: Game) :
             .setScale(1f, 2f)
             .setLayer(mLayer - 1)
     private val mSparkleParticleSystem: ParticleSystem =
-        ParticleSystem(game, R.drawable.fire_particle, 10)
+        ParticleSystem(
+            game,
+            R.drawable.fire_particle,
+            com.ravlal.monkeypop.services.performance.DevicePerformanceMonitor.scaleParticles(10, game)
+        )
             .setDurationPerParticle(400)
             .setSpeedX(-1000f, 1000f)
             .setSpeedY(-1000f, 1000f)

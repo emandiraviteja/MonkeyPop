@@ -1,5 +1,6 @@
 package com.ravlal.monkeypop
 
+import com.ravlal.monkeypop.game.bubble.BubbleColor
 import com.ravlal.monkeypop.game.bubble.BubbleResolution
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -193,6 +194,37 @@ class BubbleResolutionTest {
         assertFalse(leftOrange2 in afterOpen)
     }
 
+    @Test fun matchingClusterAttachTarget_ignoresSapMaskedCells() {
+        val hit = SapCell(id = 0, color = BubbleColor.RED, hasSap = true, x = 0f, y = 0f)
+        val sapBridge = SapCell(id = 1, color = BubbleColor.RED, hasSap = true, x = 1f, y = 0f)
+        val openNextToSap = SapCell(id = 2, color = BubbleColor.BLANK, hasSap = false, x = 2f, y = 0f)
+        val graph = mapOf(
+            hit to listOf(sapBridge),
+            sapBridge to listOf(hit, openNextToSap),
+            openNextToSap to listOf(sapBridge)
+        )
+
+        val result = BubbleResolution.matchingClusterAttachTarget(
+            hit = hit,
+            shotColor = BubbleColor.RED,
+            neighbors = { graph[it].orEmpty() },
+            colorOf = { if (it.hasSap) BubbleColor.BLANK else it.color },
+            x = 0f,
+            y = 0f,
+            isAvailable = { it.color == BubbleColor.BLANK },
+            isVisible = { true },
+            center = { it.x to it.y }
+        )
+        assertNull(result)
+    }
+
     private data class Cell(val id: Int, val occupied: Boolean)
+    private data class SapCell(
+        val id: Int,
+        val color: BubbleColor,
+        val hasSap: Boolean,
+        val x: Float,
+        val y: Float
+    )
     private data class Slot(val id: String, val x: Float, val y: Float, val available: Boolean)
 }

@@ -19,14 +19,17 @@ class LargeItemBubble(game: Game) : CompositeBubble(game, BubbleColor.LARGE_ITEM
     private var mTotalTime: Long = 0L
     private var mIsItem: Boolean = true
     private var mCollected: Boolean = false
+    private var visualOffsetApplied: Boolean = false
+
     fun checkpointFlags(): Int = (if (mIsItem) 1 else 0) or (if (mCollected) 2 else 0)
     fun restoreCheckpoint(flags: Int) {
+        val wasItem = mIsItem
         mIsItem = flags and 1 != 0
         mCollected = flags and 2 != 0
         if (!mIsItem) {
             setCollisionShape(CircleCollisionShape(mWidth, mHeight))
             clearDummyBubble()
-            mLayer--
+            if (wasItem) mLayer--
         }
     }
 
@@ -37,11 +40,23 @@ class LargeItemBubble(game: Game) : CompositeBubble(game, BubbleColor.LARGE_ITEM
         mLayer++
     }
 
+    override fun setPosition(x: Float, y: Float, row: Int, col: Int) {
+        super.setPosition(x, y, row, col)
+        visualOffsetApplied = false
+        applyVisualOffsetIfNeeded()
+    }
+
+    private fun applyVisualOffsetIfNeeded() {
+        if (!mIsItem || visualOffsetApplied) return
+        mX -= mWidth / 3f
+        mY -= mHeight / 3f
+        visualOffsetApplied = true
+    }
+
     override fun onStart() {
         super.onStart()
         if (!mIsItem) return
-        mX -= mWidth / 3f
-        mY -= mHeight / 3f
+        applyVisualOffsetIfNeeded()
         mBubblePopEffect.mScale = 3f
         for (b in mEdges) {
             // Large items can be placed without a complete dummy-bubble frame
@@ -95,8 +110,11 @@ class LargeItemBubble(game: Game) : CompositeBubble(game, BubbleColor.LARGE_ITEM
             gameEvent(MyGameEvent.COLLECT_ITEM)
         }
         mGame.soundManager.playSound(MySoundEvent.COLLECT_ITEM)
-        mX += mWidth
-        mY += mHeight
+        if (visualOffsetApplied) {
+            mX += mWidth
+            mY += mHeight
+            visualOffsetApplied = false
+        }
         mLayer--
         mCollected = true
         mIsItem = false

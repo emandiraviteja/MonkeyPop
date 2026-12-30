@@ -28,7 +28,7 @@ data class GameAttemptCheckpoint(
 )
 
 object GameAttemptCheckpointCodec {
-    private const val VERSION = 1
+    private const val VERSION = 2
     private const val MAX_ROWS = 128
     private const val MAX_QUEUE = 4096
     private const val MAX_BYTES = 180 * 1024
@@ -48,6 +48,8 @@ object GameAttemptCheckpointCodec {
                 out.writeInt(value.board.keysRemaining)
                 out.writeBoolean(value.board.keyGateOpened)
                 out.writeInt(value.board.launcherStop)
+                out.writeInt(value.board.sapNonPopStreak)
+                out.writeBoolean(value.board.sapLastShotPopped)
                 value.board.rows.forEach { row ->
                     require(row.size == 11)
                     row.forEach { cell ->
@@ -94,6 +96,7 @@ object GameAttemptCheckpointCodec {
             val root = input.readInt(); val shots = input.readInt(); val gravityDown = input.readBoolean()
             val gravityOffset = input.readFloat(); val gate = input.readInt(); val relay = input.readInt()
             val keys = input.readInt(); val gateOpened = input.readBoolean(); val launcherStop = input.readInt()
+            val sapNonPopStreak = input.readInt(); val sapLastShotPopped = input.readBoolean()
             val rows = List(rowCount) {
                 List(11) {
                     val kind = input.readUnsignedByte(); val color = input.readUnsignedByte(); val flags = input.readInt()
@@ -122,9 +125,10 @@ object GameAttemptCheckpointCodec {
             require(input.available() == 0 && root in -64..rowCount && shots >= 0 && gravityOffset.isFinite())
             require(remaining >= 0 && last in -1..5 && moves >= 0 && score >= 0 && collected >= 0)
             require(remainingMillis >= 0 && activePlayMillis >= 0 && initialMoves >= 0 && launcherStop in 0..5)
+            require(sapNonPopStreak >= 0)
             require(challengeColor in -1..5 && shotLimit >= 0)
             val board = BubbleSystemCheckpoint(rows, root, shots, gravityDown, gravityOffset, gate, relay,
-                keys, gateOpened, launcherStop)
+                keys, gateOpened, launcherStop, sapNonPopStreak, sapLastShotPopped)
             val provider = com.ravlal.monkeypop.game.player.SmartBallProviderCheckpoint(
                 recent, lastSelected, selections, providerShots, successful, successStreak, missStreak,
                 totalShotMillis, initialOccupied, nearMissColor, nearMissSelections, randomState

@@ -1,0 +1,926 @@
+[
+  {
+    "level": 651,
+    "level_type": "moving_launcher",
+    "target": 58,
+    "player": "pbgrybrpygprgybpbygrrgypbgpybryrpbgbprygbgprygrpybgbryppyrbgpbyrgp",
+    "bubble": [
+      "ybyyppbyrpp",
+      "ybggrbgyrp0",
+      "ggppbryg000",
+      "0000by0ppy0",
+      "00rrgrprpry",
+      "bybbgrpr000",
+      "gby0yybb000"
+    ]
+  },
+  {
+    "level": 652,
+    "level_type": "moving_launcher",
+    "target": 57,
+    "player": "gpbrybgyrpyrbgpprgbyrpbgypgrybpgyrbbrygppbygrbgrpypgbrygbprypygbr",
+    "bubble": [
+      "ppryyrrppgb",
+      "prppbgpygb0",
+      "gb0ggbg0y0p",
+      "gbr00py0gp0",
+      "r0r00pp0ggb",
+      "rg0brr000b0",
+      "pg0bbr00ppy"
+    ]
+  },
+  {
+    "level": 653,
+    "level_type": "moving_launcher",
+    "target": 77,
+    "player": "rgypbpgybrbrpygbyrgpbgyprgpybrgyprbrgypbgbyrpbygrpbyprgrpbyggrypbgyrpbrbgypgbrpybyrpggy",
+    "bubble": [
+      "bbggppyybrr",
+      "pgbpgypbyb0",
+      "0pbrggrpyb0",
+      "0gry0yrggy0",
+      "rgby000ppyp",
+      "rbbr0000rp0",
+      "00pprybprr0",
+      "0pbbyybpyp0",
+      "bbrr000gygp"
+    ]
+  },
+  {
+    "level": 654,
+    "level_type": "moving_launcher",
+    "target": 63,
+    "player": "gprybgpbyryrgbpbgpyrpbrgyprbgyygrbpygpbrpgybrbpyrgbprgygypbrbrpgyygbprg",
+    "bubble": [
+      "pggyyggppby",
+      "pbbppbbyby0",
+      "g0000b0yg0g",
+      "gyyppg000g0",
+      "py000gyyppr",
+      "pggppy000r0",
+      "rb000ggrrpp",
+      "rbrrbg000p0"
+    ]
+  },
+  {
+    "level": 655,
+    "level_type": "moving_launcher",
+    "target": 66,
+    "player": "ygprbygbrpgyprbrybgpgrpybrbypgyrgpbpbyrgrpgbybgrpyprgybprygbbpygrpbrygybrg",
+    "bubble": [
+      "grrppgrrggr",
+      "grgpggppgr0",
+      "byg0yyp0000",
+      "bybyrbby000",
+      "ggbbr0ry000",
+      "bppgg0rg000",
+      "gbyrrybgg00",
+      "gybrbyb0y00"
+    ]
+  },
+  {
+    "level": 656,
+    "level_type": "moving_launcher",
+    "target": 79,
+    "player": "gyprbgrybpypgbrpgrybgyrpbrbypgybrgppbygrybpgrrygpbygbprbyrpgybgrppgrybpgrbyypbgrprbygpbr",
+    "bubble": [
+      "ppbbyppyggr",
+      "pbgrypygbr0",
+      "0ypgr0rpbb0",
+      "0yp0p0rpry0",
+      "prr0rpg0ryy",
+      "prgr000pbb0",
+      "0bbgbbgpgg0",
+      "0brprgbgyr0",
+      "yyr0prb0yrb"
+    ]
+  },
+  {
+    "level": 657,
+    "level_type": "moving_launcher",
+    "target": 62,
+    "player": "bgprypgrbyprybgpgbryrygpbybrpgrypbgyrgpbgrpbygprybrgbpyrbgpyrbgypbgyp",
+    "bubble": [
+      "ppyrbbppygp",
+      "pyrbyrpryg0",
+      "y0b0yy00rbb",
+      "yb0r00gb0y0",
+      "g0r0ryg0bry",
+      "gr0gy0ry0r0",
+      "b0g0g0r0y0b",
+      "bg0bb0gg0b0"
+    ]
+  },
+  {
+    "level": 658,
+    "level_type": "moving_launcher",
+    "target": 64,
+    "player": "prgybprbygrgpbyybgrpgrbpygrpybbpgrypgbryygrbpprgbyrgybpgrypbrbgpyrpygby",
+    "bubble": [
+      "ggybbggpyyp",
+      "gygbgbpryp0",
+      "rrgrr0br00g",
+      "y00rp0pbg00",
+      "y00bp0pbbgb",
+      "ggrby0rr000",
+      "ygrr00yy00y",
+      "y00gg0bbgy0"
+    ]
+  },
+  {
+    "level": 659,
+    "level_type": "moving_launcher",
+    "target": 73,
+    "player": "pgbyryprbggpbyrgyprbgyrpbbgpyrybpgrybrgpypgbrgyrbpbygrpygprbyprbgygpbryrgpbgyprbg",
+    "bubble": [
+      "ggbbggybggb",
+      "grbpgyybyb0",
+      "yyrp000ggyp",
+      "y0ggyy0gb00",
+      "ppgp000ybgy",
+      "0ypp000ygy0",
+      "pyyg000brrb",
+      "p0pgppbb000",
+      "bbrp000yygg"
+    ]
+  },
+  {
+    "level": 660,
+    "level_type": "moving_launcher",
+    "target": 65,
+    "player": "gbyrpkrkbpyggkyrpbybpkrgrbkpgyykpbgrbkrypggkpbyrbprygkkypbrgpgkbrypkgryb",
+    "bubble": [
+      "kkgpprryybk",
+      "kggpbbyrbb0",
+      "byy0b00r0r0",
+      "b0grkk00yr0",
+      "yygrggb00y0",
+      "bp00gbbybb0",
+      "bpk00kkpyr0",
+      "0kky00pprr0"
+    ]
+  },
+  {
+    "level": 661,
+    "level_type": "portal_pair",
+    "target": 85,
+    "player": "grypbyprbgprgybypgbrybrgppybrgprybggbyrpprygbpbyr",
+    "bubble": [
+      "ggrppgybggp",
+      "gyrbgrybgp0",
+      "bygb000rryb",
+      "brgrrpbbyb0",
+      "prrbypprprg",
+      "pgby00rprg0",
+      "yrgrryy0byy",
+      "yryppyp0bp0",
+      "bbpy000pggp"
+    ]
+  },
+  {
+    "level": 662,
+    "level_type": "portal_pair",
+    "target": 86,
+    "player": "rgybprgbypgpbrypgybrpgrbygyrpbprbgypgrybprgbyprybg",
+    "bubble": [
+      "ppygrppggbb",
+      "pgygryyppg0",
+      "yggpp00gpgg",
+      "yrrb0p00rp0",
+      "ggybrpb00rp",
+      "py00rbbpyg0",
+      "p0b00yypgyg",
+      "rb0p00bgbb0",
+      "brybp00byyp",
+      "byrbrr00yp0"
+    ]
+  },
+  {
+    "level": 663,
+    "level_type": "portal_pair",
+    "target": 79,
+    "player": "gbyrprpgbypgrbybrypgbyrpgygrbprybpgbpygrrbypg",
+    "bubble": [
+      "rrbbyyrryyp",
+      "rbrygpgybp0",
+      "bgr0ggp0bbg",
+      "b00b0rrprg0",
+      "ggpbbrgprpb",
+      "rpggypgy0p0",
+      "rrg0byp0ygg",
+      "00ypbrbb000",
+      "00yrpyrby00"
+    ]
+  },
+  {
+    "level": 664,
+    "level_type": "portal_pair",
+    "target": 94,
+    "player": "rbpgyygrpbbpgryprgbygbyrpbygrpgrypbybgrpypgbrgrbypgpb",
+    "bubble": [
+      "ppyrryyryyb",
+      "pbyggbrprb0",
+      "gbpbgbggprg",
+      "gpbr00gbyg0",
+      "rrgr00brbyb",
+      "ygyygb0rg00",
+      "yybbrgpp0gy",
+      "ggr0rbpbby0",
+      "gyrppbgy0pp",
+      "0ybprrgyp00"
+    ]
+  },
+  {
+    "level": 665,
+    "level_type": "portal_pair",
+    "target": 87,
+    "player": "pybgrypbgrprygbygrbppgbryyrgbpgbyprbgyprpbrgybygp",
+    "bubble": [
+      "rrbrbbggrrb",
+      "rpbryyppyb0",
+      "ypyggyrrbyp",
+      "ybypbbr00p0",
+      "rpbpp00ppgy",
+      "r00bbrrbbg0",
+      "bbgryyggrry",
+      "rgrryby00y0",
+      "bryygbyybbr"
+    ]
+  },
+  {
+    "level": 666,
+    "level_type": "portal_pair",
+    "target": 94,
+    "player": "bgprybyrpgpbyrgpybgrpgrybprbgyybrgprypbgbpgyrrbpgybyg",
+    "bubble": [
+      "ppbbyrppgpb",
+      "rrbyrbbgpb0",
+      "rpgp000yyrp",
+      "pgbpbpygpr0",
+      "yybgbbpgp0g",
+      "0pgg000bbg0",
+      "prprryrryyr",
+      "prgbyrbbpr0",
+      "rbgb000bypy",
+      "rbrrggryby0"
+    ]
+  },
+  {
+    "level": 667,
+    "level_type": "portal_pair",
+    "target": 85,
+    "player": "bpyrggrybprypbgrgybprgpbybpyrgpybgrprygbgybrpby",
+    "bubble": [
+      "gyyrrgpprgg",
+      "gyrbygbrrp0",
+      "ybpb00byypg",
+      "ybpgg00yb00",
+      "grr0gb00bby",
+      "gbbpb0b00y0",
+      "r000prrbrrp",
+      "rgy00ryyrp0",
+      "gygy00pybbr",
+      "gyppr00rbr0"
+    ]
+  },
+  {
+    "level": 668,
+    "level_type": "portal_pair",
+    "target": 99,
+    "player": "bprygyrbgpgrybpgrbyprgpybyprbgrpgbyyrgbpygpbrygbprpyrbg",
+    "bubble": [
+      "rbbgppyyppy",
+      "rbgrpggbpy0",
+      "yyr0rbg0brr",
+      "ggrgbyyrg00",
+      "bgypgy0prgp",
+      "byyprgypbp0",
+      "r0p0rgg0ybr",
+      "rpbpprryyr0",
+      "bbybpr0bbpp",
+      "00yrg0gg000",
+      "00brgbbgr00"
+    ]
+  },
+  {
+    "level": 669,
+    "level_type": "portal_pair",
+    "target": 97,
+    "player": "byrpgrpgbypbygrpbyrgbgyprrbypggbpyrbyprgrypbgrbygppyr",
+    "bubble": [
+      "bbrgpbgbbpy",
+      "rprgpbgypy0",
+      "grpyyrryrrp",
+      "gbgy00grbp0",
+      "yybg00gpbbr",
+      "yryyrrpyyr0",
+      "ggrppyggppb",
+      "pbgpy0bbyb0",
+      "pgbgrryy0yr",
+      "0gyybyppr00"
+    ]
+  },
+  {
+    "level": 670,
+    "level_type": "portal_pair",
+    "target": 105,
+    "player": "brygpyrgbpgybprrbygpypgrbrypbgbgrpyyrgpbyrgpbbygrpbyrpgby",
+    "bubble": [
+      "byybpprppbb",
+      "bpbyprrpby0",
+      "gppybyy0gyp",
+      "g00pbrpggp0",
+      "byyppyrpyyr",
+      "byrry0g00r0",
+      "ppgrbpgppyb",
+      "p00byprryb0",
+      "brpp0ybppgg",
+      "brybbgb00g0",
+      "ppbyrgppbbr"
+    ]
+  },
+  {
+    "level": 671,
+    "level_type": "portal_pair",
+    "target": 93,
+    "player": "yrkbgpykrbpgpbgrkyrbykgprkgybppbykrgpyrbkgpgykbrby",
+    "bubble": [
+      "rryybbggkky",
+      "rkkrrppyby0",
+      "ggbg000rybg",
+      "0kbgrbrrkg0",
+      "rkgkkrbkgkp",
+      "rgpk00kgg00",
+      "kkpbykppyyk",
+      "rrbbyk0grk0",
+      "bby0000rgry",
+      "byrrggbrby0"
+    ]
+  },
+  {
+    "level": 672,
+    "level_type": "portal_pair",
+    "target": 93,
+    "player": "yrkbgprgykpbrkpgybprbgkygypbkrbkprygpykgrbgpbykrkr",
+    "bubble": [
+      "rrppbbppbby",
+      "byggpgpggy0",
+      "bpy00pgyypp",
+      "ppgp00yrbg0",
+      "brrgp00rbbg",
+      "b0bb0r00kp0",
+      "ggkkr0r00kp",
+      "yy00rbbgyy0",
+      "yrb00kb0grg",
+      "rrbr00r0rr0",
+      "ppyrr00rbbk"
+    ]
+  },
+  {
+    "level": 673,
+    "level_type": "portal_pair",
+    "target": 102,
+    "player": "yprgkbpbrgkygbkyprkpygrbrgypbkprbkgypbgrykyrgkbpbgpyrk",
+    "bubble": [
+      "pprbryyppkk",
+      "prgbrbbyyk0",
+      "yyg0kpp0rrg",
+      "pk0pkryrkg0",
+      "pykpggrypkr",
+      "kyrrk0bppr0",
+      "kkr0pkb0kby",
+      "yybppyrkkb0",
+      "ygbkkgyrggp",
+      "00rrgkkp000",
+      "00rbbkrrp00"
+    ]
+  },
+  {
+    "level": 674,
+    "level_type": "portal_pair",
+    "target": 117,
+    "player": "kygpbrgkpybrkybgprrkypgbkbrgypgpyrbkkgrpybpbgykrkyprbgypbkrgbr",
+    "bubble": [
+      "rrkkpggkkrr",
+      "kgkbpykyyb0",
+      "bkgbgyy0rby",
+      "bp0g00bgry0",
+      "ypyy00bggbp",
+      "yggkbrrkbp0",
+      "kkykrbrkkgb",
+      "kyyrrybbgb0",
+      "ggrpkyk0prr",
+      "grpkrkkgpk0",
+      "yygbrrpggkg",
+      "0kgbgpbbr00"
+    ]
+  },
+  {
+    "level": 675,
+    "level_type": "portal_pair",
+    "target": 104,
+    "player": "kprybggrpykbgpbyrkrgybpkgkpybrpkgrybrpbykgbygpkrrykbpg",
+    "bubble": [
+      "yrkppbkkrry",
+      "yrkpbkprky0",
+      "bpyyr0ppykr",
+      "bpyr0bg00r0",
+      "rrkkggbgpbb",
+      "r00bgrrpyb0",
+      "ggyby0ggkyr",
+      "ybykypp00r0",
+      "yybkbkyyppb",
+      "k00bgk0rrb0",
+      "kggkkgbbrkk"
+    ]
+  },
+  {
+    "level": 676,
+    "level_type": "portal_pair",
+    "target": 111,
+    "player": "bpykgrgkpbrybpgrykrkybpgrpybgkpbygkrbygrkppgrkybkpbyrggrpb",
+    "bubble": [
+      "ggybbykrrbg",
+      "gyykkykrpb0",
+      "ppgk000yppy",
+      "bgbgppyrry0",
+      "bbpbgpggp0b",
+      "gpk000rbpb0",
+      "gbkykpprbyp",
+      "bby0kyypy00",
+      "pggr000ppkk",
+      "pkrbyy0ykg0",
+      "rrkpbrrkygg",
+      "ggpp00ykbb0"
+    ]
+  },
+  {
+    "level": 677,
+    "level_type": "portal_pair",
+    "target": 96,
+    "player": "kpbgrykgbryppgrbykgpkyrbkprygbrpbygkpykrgbpgbykrbr",
+    "bubble": [
+      "kkgykppybkp",
+      "rgrykpgybk0",
+      "rr00rrgkkgp",
+      "byy00pk0gg0",
+      "bbyk00prbpp",
+      "pp0kp00rbr0",
+      "yygbgp00kkr",
+      "gkgbgkb00b0",
+      "gk00ykgbrbb",
+      "pyr00ygryy0",
+      "ppyr00ykkpp"
+    ]
+  },
+  {
+    "level": 678,
+    "level_type": "portal_pair",
+    "target": 111,
+    "player": "prgbkykpybrgbrpgykgrpkybypbkrggykprbrbypkggpkyrbygbpkrryb",
+    "bubble": [
+      "yyggrryygpr",
+      "ygyrpbbgpp0",
+      "gry0ppy0bgg",
+      "grbbkyygbk0",
+      "bygykk0kgkk",
+      "bygyggpkyy0",
+      "y0r0kyp0gbk",
+      "yrrgkykggb0",
+      "kkyg0rkkypy",
+      "kpykrrbbyp0",
+      "00pkyggyk00",
+      "00rrygyy000"
+    ]
+  },
+  {
+    "level": 679,
+    "level_type": "portal_pair",
+    "target": 116,
+    "player": "prbykgbpyrkgygbprkkyprbgrkygbprbykgppgkrbyypbrgkkygbrprbygp",
+    "bubble": [
+      "bbyybppgyyg",
+      "rkkbyyggyg0",
+      "rprrkybppry",
+      "kprk00bgyr0",
+      "k0yy00yggyb",
+      "gy0ggyykkb0",
+      "gbkkgr0kppk",
+      "pbkbbrypgk0",
+      "prpb0pbykgp",
+      "grpyppbkrp0",
+      "gyykygyyrby",
+      "0pkpgpypb00"
+    ]
+  },
+  {
+    "level": 680,
+    "level_type": "portal_pair",
+    "target": 122,
+    "player": "rkypbgbrpgkyrygbpkkrgpybgbkpyrpbykgrkrypbgpgkbyrkybrgprpbkgyr",
+    "bubble": [
+      "ppbyyryykyg",
+      "pbryrrybky0",
+      "bkrr0kkb0bb",
+      "b00kbggpkk0",
+      "yyprkbgpggp",
+      "yprrppb00p0",
+      "gkkggkbyybg",
+      "g00bkprr0b0",
+      "bbkbyppryyk",
+      "rk0rykk00k0",
+      "rryrrgrrypp",
+      "g00b0grgyr0",
+      "ggybyypgppr"
+    ]
+  },
+  {
+    "level": 681,
+    "level_type": "moving_gate",
+    "target": 92,
+    "player": "ybrgpbprygrybgpgbrpyybgprbrpgygyrpbyrgbpbyrpgrpybgrypbgyg",
+    "bubble": [
+      "ppbbyyggppg",
+      "prpyprrbbg0",
+      "yrrpbpybrry",
+      "0ygbbrygb00",
+      "gyrgyyrgbbp",
+      "grpybbppyp0",
+      "0ygprbgpyy0",
+      "yrgryygbgb0",
+      "prooooooogb",
+      "0bppbppyp00"
+    ]
+  },
+  {
+    "level": 682,
+    "level_type": "moving_gate",
+    "target": 96,
+    "player": "ybprggpbyrbpgyrgrpbypygbrrybgppbrgyyprbgbpgrypyrbggrbpybpyg",
+    "bubble": [
+      "ppbbyrppyyg",
+      "pbpyrgrryg0",
+      "gyprbgyybpy",
+      "gybrbr0rbp0",
+      "bbrbgrbbryy",
+      "grp0gpyygg0",
+      "ggpgrrpybby",
+      "yygpb0rgpy0",
+      "pooooooooog",
+      "00ryygpp000",
+      "00bbpggyy00"
+    ]
+  },
+  {
+    "level": 683,
+    "level_type": "moving_gate",
+    "target": 92,
+    "player": "grpbyrgypbprbygbygprrybpgprybggpybrprybgprygbypgrbgbpyry",
+    "bubble": [
+      "yggyypprrbp",
+      "ygppgbbrbp0",
+      "bbp0ggy0grb",
+      "brrbryygbr0",
+      "gyygbrpprbg",
+      "grg0yp0rrg0",
+      "pyrbyrbbyyr",
+      "pygbrrbggr0",
+      "rroooooooyb",
+      "0ppbpygpy00"
+    ]
+  },
+  {
+    "level": 684,
+    "level_type": "moving_gate",
+    "target": 97,
+    "player": "bgyrpbgyprpybgrgbprygybrprgypbpgybrybpgrrpybgrygpbygrpbrpgb",
+    "bubble": [
+      "bbgyygyygbb",
+      "brgbpgbgrb0",
+      "yyrbppbprry",
+      "yppr00ypby0",
+      "grprppyyrbg",
+      "grgpbbpprg0",
+      "ppggrgpyypp",
+      "pbbyrgrrpb0",
+      "rooooooooob",
+      "00rgryyp000",
+      "00ryyrygg00"
+    ]
+  },
+  {
+    "level": 685,
+    "level_type": "moving_gate",
+    "target": 90,
+    "player": "gyrpbgyrbpbygrpgyprbrybgprbgpygrbyprypgbypgrbprgbygybp",
+    "bubble": [
+      "bbrpbbrpprr",
+      "brpbyrpyry0",
+      "r0bggybyg0y",
+      "rbgbbgbgrr0",
+      "y0pygrgyr0p",
+      "ypygrryybp0",
+      "p0bbppgrb0g",
+      "pbygbbgrpg0",
+      "ggooooooorr",
+      "0ppbpbrbr00"
+    ]
+  },
+  {
+    "level": 686,
+    "level_type": "moving_gate",
+    "target": 95,
+    "player": "byrpgbrypgpyrbgbrpgyprgybpybgrgrpybpbygrbgpyrrbypgbyrpgyb",
+    "bubble": [
+      "ppyggpbpyyr",
+      "ggygpgbpyr0",
+      "pgbrrggrrbb",
+      "0brgppyyb00",
+      "yypbgpyrrgg",
+      "yppbrggbyg0",
+      "0bbrprppby0",
+      "pbrpbpyypr0",
+      "rooooooooor",
+      "00gyprgp000",
+      "00rrprrgy00"
+    ]
+  },
+  {
+    "level": 687,
+    "level_type": "moving_gate",
+    "target": 93,
+    "player": "rypbgrbgpyprygbgbrypyrgbppgbryprgybgbyprgypbrrbygppbryg",
+    "bubble": [
+      "pgbrrybbypy",
+      "pgbryyggyp0",
+      "yyppbbrrbbr",
+      "ygpryp0ygr0",
+      "ppgryypypgy",
+      "pry0bgbpry0",
+      "yrgybgrbrrb",
+      "ypgpp0rppb0",
+      "bpooooooory",
+      "0yyggbbyr00"
+    ]
+  },
+  {
+    "level": 688,
+    "level_type": "moving_gate",
+    "target": 107,
+    "player": "rygbpbgrpygyrbpgbyrpbgpyrybrgppgrbyygrpbgrpybgpbrygypbrpgbrypgb",
+    "bubble": [
+      "rgbpggprrgy",
+      "rgbpgrprgy0",
+      "yyp0bbr0bbr",
+      "gpprygppbr0",
+      "gbgrrygyrgg",
+      "pbg0gb0yrp0",
+      "pypprgbgbbp",
+      "yypbrprgby0",
+      "rbb0bpr0ryy",
+      "rbgyggyrrb0",
+      "pooooooooor",
+      "00rrbbpg000"
+    ]
+  },
+  {
+    "level": 689,
+    "level_type": "moving_gate",
+    "target": 103,
+    "player": "bygprprbgybprygrpgbyrbpyggrypbpygbrprgybpgbyrbgyrppgrybrgbypy",
+    "bubble": [
+      "pbbprrprrbp",
+      "pbppgpypbp0",
+      "ggybygyypgg",
+      "gypb00rrbg0",
+      "pbpryppgbby",
+      "pbryypgrry0",
+      "ryybggbbrpb",
+      "rpbypprypb0",
+      "bbooooooorr",
+      "0gygrbppr00",
+      "0gpybrypgg0"
+    ]
+  },
+  {
+    "level": 690,
+    "level_type": "moving_gate",
+    "target": 105,
+    "player": "rgbkpykprgybbygpkrgpbykrygrbkprpkbgybkprgykrgpybgrypbkpkrgyby",
+    "bubble": [
+      "yggrkbbpkgr",
+      "yprykbpykg0",
+      "k0pygrryb0k",
+      "krrbgppbbk0",
+      "g0rbkkpyy0r",
+      "gbyppgybbr0",
+      "k0bygbgrb0y",
+      "krrggbrkry0",
+      "b0ypyykbk0b",
+      "byrpgbkbgb0",
+      "kooooooooop",
+      "00gbpryy000"
+    ]
+  },
+  {
+    "level": 691,
+    "level_type": "moving_gate",
+    "target": 101,
+    "player": "ypgbkrkrgpbypkgrybrypgbkygpkbrrpbgkybkrgyppbgkyrpbgyrkkgyrb",
+    "bubble": [
+      "ryyrrkygygk",
+      "rkkykyygyg0",
+      "bkgyyrrbpkk",
+      "0gbpbrbpp00",
+      "kpbppbkkrrg",
+      "kpykyykbbg0",
+      "0bbykygrrk0",
+      "bprrbgkrkg0",
+      "ypooooooogk",
+      "0rkbgrppy00",
+      "0prbyyrpgg0"
+    ]
+  },
+  {
+    "level": 692,
+    "level_type": "moving_gate",
+    "target": 109,
+    "player": "kypbgrkgpybrybkgrppkbgryprkgbyrkypbggpbrkyyprgbkpkrbygkpbygrpbr",
+    "bubble": [
+      "rbrrbgbbyky",
+      "rbpbkgpgyk0",
+      "ggpykkprgrr",
+      "rrkyrr0rby0",
+      "brkkgbbypby",
+      "byb0gryypg0",
+      "kyybyrgrrkg",
+      "kppyy0grkk0",
+      "yggrrgyygrb",
+      "yg0bgkkgrb0",
+      "roooooooook",
+      "00yggypy000"
+    ]
+  },
+  {
+    "level": 693,
+    "level_type": "moving_gate",
+    "target": 101,
+    "player": "yrbkgpgrykpbrkpgybgbykrpbprgkyypkgbrgbprykgbkpyrgrpkybkbrg",
+    "bubble": [
+      "bppyykkggpg",
+      "bggrrgbbyp0",
+      "kkg0ygp0yrr",
+      "kyybyppkrp0",
+      "pykbrrbgkpg",
+      "pky0rb0grg0",
+      "kbyyppgbrpy",
+      "kbkpyggbpy0",
+      "yyoooooookb",
+      "0kgrrkkyk00",
+      "0kbbggbbyp0"
+    ]
+  },
+  {
+    "level": 694,
+    "level_type": "moving_gate",
+    "target": 111,
+    "player": "pyrbgkgrpybkkgpybrgykbprprkgybrkpgbygpbyrkpgrykbpbkygrbypkgrgpk",
+    "bubble": [
+      "gyybbkrrybr",
+      "gykbgkykyb0",
+      "bbrkgpyykpk",
+      "brpb00grpk0",
+      "kkppbyggrbb",
+      "krggpyrbgp0",
+      "yyrgkprbggp",
+      "ybpkkbyrrb0",
+      "pkbpgbbygbb",
+      "pkrkgppgkk0",
+      "rooooooooob",
+      "00pyykyp000"
+    ]
+  },
+  {
+    "level": 695,
+    "level_type": "moving_gate",
+    "target": 107,
+    "player": "grypbkbygpkrrkybgppkbgryypgrkbpkgyrbygkbprgybkprgrpbykkbgyrp",
+    "bubble": [
+      "kkrpprrpbkb",
+      "kyrbbygpbk0",
+      "g0ybggygy0b",
+      "gbkkbrpykb0",
+      "y0bkybrpk0k",
+      "yrpyrkkgyk0",
+      "b0rpgrkgg0y",
+      "byygpyykpy0",
+      "ppooooooopb",
+      "0ggkbrryy00",
+      "0ryygbygyk0",
+      "0rkggybgk00"
+    ]
+  },
+  {
+    "level": 696,
+    "level_type": "moving_gate",
+    "target": 114,
+    "player": "gbyprkbrykgpykpbgrbrpgkyrgbypkgpykrbgkbprygrpbkygrpbykygprkbybkr",
+    "bubble": [
+      "kkrryyrggyp",
+      "kppygrypyy0",
+      "yykkggykpbb",
+      "0kyrrprkg00",
+      "ggpyrpprygk",
+      "rrpbbggyrk0",
+      "0rgybkkbrg0",
+      "bgbykrbbgg0",
+      "bkbpgrrkppk",
+      "0kpgybkgg00",
+      "yooooooooop",
+      "00brppgr000",
+      "00yybbgpp00"
+    ]
+  },
+  {
+    "level": 697,
+    "level_type": "moving_gate",
+    "target": 110,
+    "player": "pygrkbbrgypkykgbprbprgykypkbrgygkbrppgybrkygkbprbgykrprbpkygr",
+    "bubble": [
+      "kbbyggbbggr",
+      "kbrykbkkgr0",
+      "yggrkkrrppg",
+      "ygpgpp0gkg0",
+      "brrpgpgkgkp",
+      "byb0rkgkrp0",
+      "gyybrgkpryy",
+      "gbkkg0ppky0",
+      "pbooooooorr",
+      "0kybkpprg00",
+      "0pkbypybgg0",
+      "0prykypbk00"
+    ]
+  },
+  {
+    "level": 698,
+    "level_type": "moving_gate",
+    "target": 114,
+    "player": "krpbgykbrypgprkygbrgbpkyybpkgrprykbgpkrgybprgkybrybkgpkrgpybryp",
+    "bubble": [
+      "rrbbyrgrrgr",
+      "pbkygrgrgg0",
+      "kpk0kgk0yrr",
+      "kbbkyykyyr0",
+      "pprrgyrggkk",
+      "prg0gr0gbk0",
+      "bbgypyyrbgy",
+      "brbypyrygy0",
+      "prb0ggb0ypk",
+      "pggkgbpgpp0",
+      "kooooooooob",
+      "00rbrryb000",
+      "00rrggybr00"
+    ]
+  },
+  {
+    "level": 699,
+    "level_type": "moving_gate",
+    "target": 111,
+    "player": "gbkpryrgypbkrpybgkrpbkyggpbyrkbrykpggkrybprybkpgkrgpbykgrpybk",
+    "bubble": [
+      "krrkkbppbbr",
+      "kgbpgbggyr0",
+      "ppgbpgkkbyg",
+      "pykk00kbkg0",
+      "rryggrrpkkr",
+      "rkgpyrkpyr0",
+      "bkkpyybkyyp",
+      "bybbkkbrkp0",
+      "ggoooooookb",
+      "0rpgbyyby00",
+      "0yrpbkpkbr0",
+      "0yggkpbkr00"
+    ]
+  },
+  {
+    "level": 700,
+    "level_type": "moving_gate",
+    "target": 112,
+    "player": "gpyrkbygpkbrgrkpbypykbgrkrbgpygykpbrbgprkygkpbyrrykpbgpyrbgkp",
+    "bubble": [
+      "ppkrkppkykr",
+      "rkrpkpkykr0",
+      "r0gpprggp0b",
+      "bggkgrgrpb0",
+      "b0bpkgkkr0g",
+      "ybbprrkbbg0",
+      "y0yybbppr0k",
+      "ppyppyprrk0",
+      "p0ggbyybb0b",
+      "kkbpbrbyyb0",
+      "koooooooooy",
+      "00yggypk000",
+      "00ygppybb00"
+    ]
+  }
+]

@@ -61,7 +61,13 @@ class ComboCounter(game: Game) : GameObject(game) {
                     comboHaveChanged = true
                 }
             }
-            MyGameEvent.GAME_WIN, MyGameEvent.GAME_OVER -> removeFromGame()
+            MyGameEvent.GAME_WIN -> removeFromGame()
+            MyGameEvent.GAME_OVER -> {
+                // Keep ComboCounter attached across recoverable extra-move/extra-time offers.
+                consecutiveHits = 0
+                comboHaveChanged = false
+                totalTime = 0L
+            }
             else -> Unit
         }
     }

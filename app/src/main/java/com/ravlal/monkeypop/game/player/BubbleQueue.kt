@@ -111,6 +111,23 @@ class BubbleQueue(
 
     fun hasBubble(): Boolean = if (provider == null) mBubbleList.isNotEmpty() else remaining > 0
 
+    fun remainingCount(): Int = if (provider == null) mBubbleList.size else remaining
+
+    /** Keeps queued shots aligned when a level mechanic (e.g. bomb penalty) deducts moves. */
+    fun trimToMax(maxRemaining: Int) {
+        val cap = maxRemaining.coerceAtLeast(0)
+        if (provider != null) {
+            if (remaining > cap) remaining = cap
+            while (mBubbleList.size > remaining) {
+                mBubbleList.removeAt(mBubbleList.lastIndex)
+            }
+        } else {
+            while (mBubbleList.size > cap) {
+                mBubbleList.removeAt(mBubbleList.lastIndex)
+            }
+        }
+    }
+
     fun checkpoint(): BubbleQueueCheckpoint = BubbleQueueCheckpoint(
         colors = mBubbleList.map { it?.ordinal ?: -1 },
         remaining = remaining,

@@ -34,7 +34,11 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
     private val mCircleBg: CircleBg = CircleBg(game, bubbleSystem)
     private val mMonkeyShooter: MonkeyShooter = MonkeyShooter(game, bubbleSystem)
     private val mTrailParticleSystem: ParticleSystem =
-        ParticleSystem(game, R.drawable.sparkle, 16)
+        ParticleSystem(
+            game,
+            R.drawable.sparkle,
+            com.ravlal.monkeypop.services.performance.DevicePerformanceMonitor.scaleParticles(16, game)
+        )
             .setDurationPerParticle(300)
             .setEmissionRate(ParticleSystem.RATE_HIGH)
             .setAccelerationX(-2f, 2f)
@@ -81,6 +85,13 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
     fun restoreQueueVisuals() {
         updateBubbleColor()
         enable = bubbleQueue.hasBubble()
+    }
+
+    fun trimQueueToMoves(remainingMoves: Int) {
+        val cap = if (doubleShooter) remainingMoves.coerceAtLeast(0) * 2 else remainingMoves.coerceAtLeast(0)
+        bubbleQueue.trimToMax(cap)
+        updateBubbleColor()
+        enable = bubbleQueue.hasBubble() && !pendingPair
     }
 
     override fun createDotSystem(): DotSystem = DotSystem(this, mGame)
@@ -133,13 +144,24 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
         if (swapArcMs > 0L) swapArcMs = (swapArcMs - elapsedMillis).coerceAtLeast(0L)
         if (shotActive) shotElapsedMillis += elapsedMillis
         if (pendingPair && !isFlying && !mBubbleSystem.isShifting) {
-            pendingPair = false
-            if (!mBubbleSystem.isCleared && bubbleQueue.hasBubble()) {
-                followUpFlying = true
-                launchShot(aimX, aimY)
-            } else {
-                enable = false
-                gameEvent(MyGameEvent.BUBBLE_CONSUMED)
+            val myGame = mGame as? MyGame
+            val paused = myGame?.hudState?.showPause == true
+            val finishing = myGame?.gameController?.shouldBlockFollowUp == true
+            if (!paused) {
+                pendingPair = false
+                if (com.ravlal.monkeypop.game.DoubleShooterRules.canFireFollowUp(
+                        boardCleared = mBubbleSystem.isCleared,
+                        hasQueuedBubble = bubbleQueue.hasBubble(),
+                        paused = false,
+                        finishing = finishing
+                    )
+                ) {
+                    followUpFlying = true
+                    launchShot(aimX, aimY)
+                } else {
+                    enable = false
+                    gameEvent(MyGameEvent.BUBBLE_CONSUMED)
+                }
             }
         }
         super.onUpdate(elapsedMillis)
@@ -170,7 +192,8 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
 
     override fun onBubbleSwitch() {
         if (!bubbleQueue.switchBubble()) return
-        val reducedMotion = (mGame as? com.ravlal.monkeypop.game.MyGame)?.hudState?.reducedMotionEnabled == true
+        val reducedMotion =
+            com.ravlal.monkeypop.services.performance.DevicePerformanceMonitor.shouldReduceMotion(mGame)
         if (!reducedMotion) swapArcMs = SWAP_ARC_DURATION_MS
         updateBubbleColor()
         mMonkeyShooter.triggerSwap()
@@ -234,13 +257,17 @@ class BasicBubble(bubbleSystem: BubbleSystem, game: Game) :
             "Unattached shot returned: color=$mBubbleColor x=$mX y=$mY followUp=$followUpFlying"
         )
         shotActive = false
-        if (!followUpFlying) {
+        val wasFollowUp = followUpFlying
+        if (!wasFollowUp) {
             pendingPair = false
         }
-        if (mBubbleColor != BubbleColor.BLANK) {
+        val refundMove = com.ravlal.monkeypop.game.DoubleShooterRules.shouldRefundMoveOnUnattached(wasFollowUp)
+        if (mBubbleColor != BubbleColor.BLANK && refundMove) {
             bubbleQueue.returnBubble(mBubbleColor)
         }
-        gameEvent(MyGameEvent.BUBBLE_RETURNED)
+        if (refundMove) {
+            gameEvent(MyGameEvent.BUBBLE_RETURNED)
+        }
         reset()
         gameEvent(MyGameEvent.BOARD_BLOCKED)
     }

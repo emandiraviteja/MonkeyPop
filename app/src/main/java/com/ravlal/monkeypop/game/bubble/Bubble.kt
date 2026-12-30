@@ -41,8 +41,14 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
     @JvmField
     val mEdges: Array<Bubble?> = arrayOfNulls(6)
 
+    private val scaledExplosionParticles: Int by lazy {
+        com.ravlal.monkeypop.services.performance.DevicePerformanceMonitor.scaleParticles(
+            EXPLOSION_PARTICLES,
+            mGame
+        )
+    }
     private val mExplosionParticleSystem by lazy {
-        ParticleSystem(game, R.drawable.sparkle, EXPLOSION_PARTICLES)
+        ParticleSystem(game, R.drawable.sparkle, scaledExplosionParticles)
             .setDurationPerParticle(800)
             .setSpeedX(-600f, 600f)
             .setSpeedY(-600f, 600f)
@@ -93,27 +99,20 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
     private val mSpeedY: Float = mPixelFactor * 3000f / 1000f
     private var mScaleSpeed: Float = 0f
     private var mAlphaSpeed: Float = 0f
-    private var mShiftPosition: Float = 0f
-    private var mShiftTotalTime: Long = 0L
     private var mPopTotalTime: Long = 0L
 
-    private var mShiftDown: Boolean = false
-    private var mShiftUp: Boolean = false
     private var mPop: Boolean = false
-    private var ringMillis = 0L
-    private var ringFromX = 0f
-    private var ringFromY = 0f
-    private var ringToX = 0f
-    private var ringToY = 0f
+    private val motion = BubbleMotionState()
 
-    fun animateRingMove(fromX: Float, fromY: Float) {
-        ringToX = mX
-        ringToY = mY
-        ringFromX = fromX
-        ringFromY = fromY
-        ringMillis = 300L
-        mX = fromX
-        mY = fromY
+    fun animateRingMove(
+        fromX: Float,
+        fromY: Float,
+        targetX: Float? = null,
+        targetY: Float? = null
+    ) {
+        val (x, y) = motion.startRing(mX, mY, fromX, fromY, targetX, targetY)
+        mX = x
+        mY = y
     }
 
     init {
@@ -150,13 +149,8 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
             sapHasSource = false
             hasIceShell = false
             iceShatterMillis = 0L
-            // A popped cell stops receiving updates before a delayed shift ends.
-            if (mShiftDown || mShiftUp) {
-                mY = mShiftPosition
-                mShiftDown = false
-                mShiftUp = false
-                mShiftPosition = 0f
-            }
+            // A popped cell stops receiving updates before a delayed shift or ring ends.
+            finishPendingShift()
             if (isActive) removeFromGame()
         } else if (wasBlank && !isActive) {
             addToGame()
@@ -171,7 +165,8 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
         }
     }
 
-    fun setPosition(x: Float, y: Float, row: Int, col: Int) {
+    open fun setPosition(x: Float, y: Float, row: Int, col: Int) {
+        motion.clear()
         mX = x
         mY = y
         mRow = row
@@ -184,7 +179,7 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
     @Volatile var introStartUptimeMs = 0L
 
     fun triggerRipple(dx: Float, dy: Float) {
-        if ((mGame as? com.ravlal.monkeypop.game.MyGame)?.hudState?.reducedMotionEnabled == true) return
+        if (com.ravlal.monkeypop.services.performance.DevicePerformanceMonitor.shouldReduceMotion(mGame)) return
         rippleDx = dx
         rippleDy = dy
         rippleMs = RIPPLE_DURATION_MS
@@ -580,11 +575,10 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
         if (iceShatterMillis > 0L) {
             iceShatterMillis = (iceShatterMillis - elapsedMillis).coerceAtLeast(0L)
         }
-        if (ringMillis > 0L) {
-            ringMillis = (ringMillis - elapsedMillis).coerceAtLeast(0L)
-            val t = 1f - ringMillis / 300f
-            mX = ringFromX + (ringToX - ringFromX) * t
-            mY = ringFromY + (ringToY - ringFromY) * t
+        val ringPosition = motion.stepRing(elapsedMillis)
+        if (ringPosition != null) {
+            mX = ringPosition.first
+            mY = ringPosition.second
             return
         }
         checkPopBubble(elapsedMillis)
@@ -599,7 +593,7 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
                 mExplosionParticleSystem.oneShot(
                     mX + mWidth / 2f,
                     mY + mHeight / 2f,
-                    EXPLOSION_PARTICLES
+                    scaledExplosionParticles
                 )
                 mLightParticleSystem.oneShot(mX + mWidth / 2f, mY + mHeight / 2f, 1)
                 mScoreEffect.setSpriteBitmap(lastBubbleColor.scoreDrawableId)
@@ -615,25 +609,7 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
     }
 
     private fun updatePosition(elapsedTimeMillis: Long) {
-        if (mShiftDown) {
-            mShiftTotalTime += elapsedTimeMillis
-            if (mShiftTotalTime > 800) {
-                mY += mSpeedY * elapsedTimeMillis
-                if (mY >= mShiftPosition) {
-                    mY = mShiftPosition
-                    mShiftPosition = 0f
-                    mShiftDown = false
-                }
-            }
-        }
-        if (mShiftUp) {
-            mY -= mSpeedY * elapsedTimeMillis
-            if (mY <= mShiftPosition) {
-                mY = mShiftPosition
-                mShiftPosition = 0f
-                mShiftUp = false
-            }
-        }
+        mY = motion.stepShift(mY, elapsedTimeMillis, mSpeedY)
     }
 
     private fun updateShape(elapsedTimeMillis: Long) {
@@ -690,11 +666,11 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
         if (hasSap) {
             hasSap = false
             sapWarning = false
-            mExplosionParticleSystem.oneShot(mX + mWidth / 2f, mY + mHeight / 2f, EXPLOSION_PARTICLES)
+            mExplosionParticleSystem.oneShot(mX + mWidth / 2f, mY + mHeight / 2f, scaledExplosionParticles)
         }
         if (hasIceShell) {
             hasIceShell = false
-            mExplosionParticleSystem.oneShot(mX + mWidth / 2f, mY + mHeight / 2f, EXPLOSION_PARTICLES)
+            mExplosionParticleSystem.oneShot(mX + mWidth / 2f, mY + mHeight / 2f, scaledExplosionParticles)
         }
         mPop = false
         mDepth = -1
@@ -750,22 +726,20 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
     fun shiftBubble(shiftDistance: Float) {
         if (!isActive || (mBubbleColor == BubbleColor.BLANK && !mPop && mScaleSpeed == 0f)) {
             mY += shiftDistance
-            mShiftDown = false
-            mShiftUp = false
-            mShiftPosition = 0f
+            motion.clear()
             return
         }
-        val basePosition = if (mShiftDown || mShiftUp) mShiftPosition else mY
-        val targetPosition = basePosition + shiftDistance
-        mShiftPosition = targetPosition
-        mShiftDown = targetPosition > mY
-        mShiftUp = targetPosition < mY
-        if (!mShiftDown && !mShiftUp) mShiftPosition = 0f
-        mShiftTotalTime = 0L
+        motion.applyShift(mY, shiftDistance)
     }
 
     val isShifting: Boolean
-        get() = mShiftUp || mShiftDown || ringMillis > 0L
+        get() = motion.isShifting
+
+    fun finishPendingShift() {
+        val (x, y) = motion.finishPending(mX, mY)
+        mX = x
+        mY = y
+    }
 
     fun addHint() {
         hinted = mBubbleColor != BubbleColor.BLANK
@@ -849,7 +823,7 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
             mExplosionParticleSystem.oneShot(
                 mX + mWidth / 2f,
                 mY + mHeight / 2f,
-                EXPLOSION_PARTICLES * 2
+                scaledExplosionParticles
             )
             mLightParticleSystem.oneShot(mX + mWidth / 2f, mY + mHeight / 2f, 2)
             mGame.soundManager.playSound(MySoundEvent.BUBBLE_POP)
@@ -901,6 +875,8 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
             else -> {
                 if (state.flags and SAP_CHECKPOINT_FLAG != 0) applySap(animate = false) else clearSap(animate = false)
                 if (state.flags and ICE_CHECKPOINT_FLAG != 0) applyIceShell() else crackIceShell(animate = false)
+                setChameleon(decodeChameleonCheckpointFlag(state.flags))
+                setBombTimer(decodeBombTimerCheckpointFlag(state.flags))
             }
         }
     }
@@ -921,8 +897,12 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
             is DummyBubble -> { kind = 7; flags = 0 }
             else -> {
                 kind = 0
-                flags = (if (hasSap) SAP_CHECKPOINT_FLAG else 0) or
-                    (if (hasIceShell) ICE_CHECKPOINT_FLAG else 0)
+                flags = encodeNormalCheckpointFlags(
+                    hasSap = hasSap,
+                    hasIceShell = hasIceShell,
+                    isChameleon = isChameleon,
+                    bombTimer = bombTimer
+                )
             }
         }
         return BubbleCheckpointCell(kind, mBubbleColor.ordinal, flags, mDiscover, decoyRevealed)
@@ -930,6 +910,19 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
 
     fun removeHint() {
         hinted = false
+    }
+
+    internal fun resetPooledState() {
+        setBubbleColor(BubbleColor.BLANK)
+        mEdges.fill(null)
+        mDiscover = false
+        hinted = false
+        targetHighlighted = false
+        decoyRevealed = false
+        clearSap(animate = false)
+        crackIceShell(animate = false)
+        setBombTimer(-1)
+        setChameleon(false)
     }
 
     companion object {
@@ -940,8 +933,32 @@ open class Bubble(game: Game, bubbleColor: BubbleColor, maxDimensionPx: Int = 0)
         private const val RIPPLE_DURATION_MS = 120L
         private const val INTRO_DROP_MS = 220L
         private const val INTRO_STAGGER_MS = 12L
-        private const val SAP_CHECKPOINT_FLAG = 0x100
-        private const val ICE_CHECKPOINT_FLAG = 0x200
+        internal const val SAP_CHECKPOINT_FLAG = 0x100
+        internal const val ICE_CHECKPOINT_FLAG = 0x200
+        internal const val CHAMELEON_CHECKPOINT_FLAG = 0x400
+        private const val BOMB_CHECKPOINT_SHIFT = 16
+        private const val BOMB_CHECKPOINT_MASK = 0xFF
         private val colorAssistPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+        internal fun encodeNormalCheckpointFlags(
+            hasSap: Boolean,
+            hasIceShell: Boolean,
+            isChameleon: Boolean,
+            bombTimer: Int
+        ): Int {
+            val bombBits = if (bombTimer > 0) (bombTimer.coerceAtMost(BOMB_CHECKPOINT_MASK) shl BOMB_CHECKPOINT_SHIFT) else 0
+            return (if (hasSap) SAP_CHECKPOINT_FLAG else 0) or
+                (if (hasIceShell) ICE_CHECKPOINT_FLAG else 0) or
+                (if (isChameleon) CHAMELEON_CHECKPOINT_FLAG else 0) or
+                bombBits
+        }
+
+        internal fun decodeChameleonCheckpointFlag(flags: Int): Boolean =
+            flags and CHAMELEON_CHECKPOINT_FLAG != 0
+
+        internal fun decodeBombTimerCheckpointFlag(flags: Int): Int {
+            val saved = (flags ushr BOMB_CHECKPOINT_SHIFT) and BOMB_CHECKPOINT_MASK
+            return if (saved > 0) saved else -1
+        }
     }
 }

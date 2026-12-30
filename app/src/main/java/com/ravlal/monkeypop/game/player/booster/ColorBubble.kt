@@ -14,8 +14,14 @@ import com.ravlal.ravlal_gameengine.entity.particles.ParticleSystem
 class ColorBubble(bubbleSystem: BubbleSystem, game: Game) :
     BoosterBubble(bubbleSystem, game, R.drawable.color_bubble) {
 
+    private val explosionCount: Int =
+        com.ravlal.monkeypop.services.performance.DevicePerformanceMonitor.scaleParticles(EXPLOSION_PARTICLES, game)
     private val mTrailParticleSystem: ParticleSystem =
-        ParticleSystem(game, R.drawable.sparkle, 50)
+        ParticleSystem(
+            game,
+            R.drawable.sparkle,
+            com.ravlal.monkeypop.services.performance.DevicePerformanceMonitor.scaleParticles(50, game)
+        )
             .setDurationPerParticle(300)
             .setEmissionRate(ParticleSystem.RATE_HIGH)
             .setAccelerationX(-2f, 2f)
@@ -25,7 +31,11 @@ class ColorBubble(bubbleSystem: BubbleSystem, game: Game) :
             .setScale(2f, 4f)
             .setLayer(mLayer - 1)
     private val mSparkleParticleSystem: ParticleSystem =
-        ParticleSystem(game, R.drawable.white_particle, 10)
+        ParticleSystem(
+            game,
+            R.drawable.white_particle,
+            com.ravlal.monkeypop.services.performance.DevicePerformanceMonitor.scaleParticles(10, game)
+        )
             .setDurationPerParticle(400)
             .setSpeedX(-1000f, 1000f)
             .setSpeedY(-1000f, 1000f)
@@ -35,7 +45,7 @@ class ColorBubble(bubbleSystem: BubbleSystem, game: Game) :
             .setScale(1f, 0.5f)
             .setLayer(mLayer - 1)
     private val mExplosionParticleSystem: ParticleSystem =
-        ParticleSystem(game, R.drawable.white_particle, EXPLOSION_PARTICLES)
+        ParticleSystem(game, R.drawable.white_particle, explosionCount)
             .setDurationPerParticle(600)
             .setSpeedAngle(-2500f, 2500f)
             .setAccelerationY(1f)
@@ -81,20 +91,34 @@ class ColorBubble(bubbleSystem: BubbleSystem, game: Game) :
     override fun onBubbleHit(bubble: Bubble) {
         if (!mConsume) {
             val newBubble = mBubbleSystem.getCollidedBubble(this, bubble) ?: bubble
+            val adjacentKeys = LinkedHashSet<com.ravlal.monkeypop.game.bubble.type.KeyPieceBubble>()
             for (b in newBubble.mEdges) {
                 if (b != null && isColoredBubble(b)) {
-                    bfs(b, b.mBubbleColor)
+                    bfs(b, b.mBubbleColor, adjacentKeys)
+                } else if (b is com.ravlal.monkeypop.game.bubble.type.KeyPieceBubble && b.isActiveKey) {
+                    adjacentKeys.add(b)
                 }
             }
+            adjacentKeys.forEach { it.popBubble() }
             newBubble.checkLockedBubble()
             newBubble.checkObstacleBubble()
             mExplosionParticleSystem.oneShot(
                 mX + mWidth / 2f,
                 mY + mHeight / 2f,
-                EXPLOSION_PARTICLES
+                explosionCount
             )
             mGame.soundManager.playSound(MySoundEvent.BOMB_EXPLODE)
             reset()
+        }
+    }
+
+    override fun onBubbleReachCeiling() {
+        if (mConsume) return
+        val target = mBubbleSystem.nearestCellForBooster(mX + mWidth / 2f, mY + mHeight / 2f)
+        if (target != null) {
+            onBubbleHit(target)
+        } else {
+            super.onBubbleReachCeiling()
         }
     }
 
@@ -107,13 +131,22 @@ class ColorBubble(bubbleSystem: BubbleSystem, game: Game) :
             bubble.mBubbleColor == BubbleColor.PINK
     }
 
-    private fun bfs(root: Bubble, color: BubbleColor) {
+    private fun bfs(
+        root: Bubble,
+        color: BubbleColor,
+        adjacentKeys: MutableSet<com.ravlal.monkeypop.game.bubble.type.KeyPieceBubble>
+    ) {
         val group = BubbleResolution.connectedDepths(
             root = root,
             neighbors = { it.mEdges.filterNotNull() },
             canTraverse = { it.mBubbleColor == color }
         )
         for ((b, depth) in group) {
+            b.mEdges.forEach { edge ->
+                if (edge is com.ravlal.monkeypop.game.bubble.type.KeyPieceBubble && edge.isActiveKey) {
+                    adjacentKeys.add(edge)
+                }
+            }
             b.mDepth = depth
             b.popBubble()
         }

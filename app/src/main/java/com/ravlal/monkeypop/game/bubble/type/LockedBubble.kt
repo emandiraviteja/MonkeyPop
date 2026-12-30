@@ -9,8 +9,10 @@ import com.ravlal.ravlal_gameengine.entity.particles.ParticleSystem
 class LockedBubble(game: Game, private val mUnlockBubbleColor: BubbleColor) :
     Bubble(game, BubbleColor.LOCKED) {
 
+    private val explosionCount: Int =
+        com.ravlal.monkeypop.services.performance.DevicePerformanceMonitor.scaleParticles(EXPLOSION_PARTICLES, game)
     private val mExplosionParticleSystem: ParticleSystem =
-        ParticleSystem(game, R.drawable.ice_particle, EXPLOSION_PARTICLES)
+        ParticleSystem(game, R.drawable.ice_particle, explosionCount)
             .setLayer(4)
             .setDurationPerParticle(600)
             .setSpeedX(-800f, 800f)
@@ -41,7 +43,7 @@ class LockedBubble(game: Game, private val mUnlockBubbleColor: BubbleColor) :
     }
 
     private fun unlock() {
-        mExplosionParticleSystem.oneShot(mX + mWidth / 2f, mY + mHeight / 2f, EXPLOSION_PARTICLES)
+        mExplosionParticleSystem.oneShot(mX + mWidth / 2f, mY + mHeight / 2f, explosionCount)
         setBubbleColor(mUnlockBubbleColor)
         mIsLocked = false
     }
