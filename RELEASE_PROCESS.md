@@ -8,8 +8,8 @@ Every MonkeyPop release **must** follow this exact 7-step workflow and branch st
 | --- | --- |
 | `dev` | Active workspace where all new levels, features, and bug fixes are built and committed |
 | `dev_audit` | Pre-release quality audit branch (keeps its own audit `README.md` & `PRODUCTION_READINESS_AUDIT.md` — never mixed into `dev` or `master`) |
-| `release/<versionName>` | Clean, immutable backup snapshot of each shipped release (e.g., `release/1.0.0.15`, `release/1.0.0.16`) |
-| `master` | Always fast-forwarded to match the latest verified `release/<versionName>` branch |
+| `test/<versionName>` | Clean, immutable backup snapshot of each internal-testing build (e.g., `test/1.0.0.15`, `test/1.0.0.16`) |
+| `master` | Always fast-forwarded to match the latest verified `test/<versionName>` branch |
 
 ---
 
@@ -57,23 +57,23 @@ Every MonkeyPop release **must** follow this exact 7-step workflow and branch st
 
 > Never commit signing keys, passwords, or `play-service-account.json` (`keystore.properties`, `monkeypop.jks`, `play-service-account.json` are git-ignored). Also leave local `.idea/*` files and untracked planning docs untouched unless explicitly intended.
 
-### 6. Create & push release snapshot (after QA passes)
+### 6. Create & push internal-test snapshot (after QA passes)
 ```sh
 git checkout dev
-git branch release/1.0.0.<N> dev
-git push -u origin release/1.0.0.<N>
+git branch test/1.0.0.<N> dev
+git push -u origin test/1.0.0.<N>
 ```
 
 ### 7. Fast-forward `master` & return to `dev`
 ```sh
-git fetch origin master release/1.0.0.<N>
+git fetch origin master test/1.0.0.<N>
 git checkout master
-git merge --ff-only release/1.0.0.<N>
+git merge --ff-only test/1.0.0.<N>
 git push origin master
 git checkout dev
 ```
 
-That keeps `dev_audit` isolated with its own audit docs, `release/1.0.0.<N>` as a clean immutable snapshot, `master` matching the latest verified release, and `dev` ready for the next version (`v1.0.0.<N+1>`).
+That keeps `dev_audit` isolated with its own audit docs, `test/1.0.0.<N>` as a clean immutable snapshot, `master` matching the latest verified internal-testing build, and `dev` ready for the next version (`v1.0.0.<N+1>`).
 
 ---
 
@@ -87,5 +87,5 @@ That keeps `dev_audit` isolated with its own audit docs, `release/1.0.0.<N>` as 
 - [ ] `:app:publishReleaseBundle` succeeds on `internal` track
 - [ ] Committed & pushed to `origin/dev`
 - [ ] Tested on Internal Testing — no issues
-- [ ] `release/1.0.0.<N>` created from `dev` & pushed
-- [ ] `master` fast-forwarded from `release/1.0.0.<N>` & pushed
+- [ ] `test/1.0.0.<N>` created from `dev` & pushed
+- [ ] `master` fast-forwarded from `test/1.0.0.<N>` & pushed
