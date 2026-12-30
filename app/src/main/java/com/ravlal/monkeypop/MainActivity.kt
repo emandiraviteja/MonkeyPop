@@ -164,7 +164,7 @@ class MainActivity : GameActivity() {
                     conflictToastShown = false
                     lifecycleScope.launch {
                         val result = saveClient.sync()
-                        Log.d("PlayGamesCloudSave", "Post manual sign-in sync status: $result")
+                        // Log.d("PlayGamesCloudSave", "Post manual sign-in sync status: $result")
                         handleSyncResult(saveClient, result)
                     }
                 } else {
@@ -384,7 +384,7 @@ class MainActivity : GameActivity() {
                             continue
                         }
                         val syncResult = cloudSave.sync()
-                        Log.d("PlayGamesCloudSave", "Sync status: $syncResult")
+                        // Log.d("PlayGamesCloudSave", "Sync status: $syncResult")
                         val succeeded = syncResult == PlayGamesCloudSave.Result.Synced ||
                             syncResult == PlayGamesCloudSave.Result.Restored ||
                             syncResult == PlayGamesCloudSave.Result.RestoreAvailable
@@ -401,13 +401,13 @@ class MainActivity : GameActivity() {
                                     PlayGames.getGamesSignInClient(this@MainActivity).signIn()
                                         .addOnCompleteListener { task ->
                                             if (task.isSuccessful) {
-                                                Log.d("PlayGamesCloudSave", "Sign-in authenticated: ${task.result.isAuthenticated}")
+                                                // Log.d("PlayGamesCloudSave", "Sign-in authenticated: ${task.result.isAuthenticated}")
                                                 _playGamesSignInFailed.value = !task.result.isAuthenticated
                                                 if (task.result.isAuthenticated) {
                                                     AnalyticsTracker.log(Event.CLOUD_SIGN_IN_SUCCEEDED, mapOf(Parameter.SOURCE to "auto"))
                                                     lifecycleScope.launch {
                                                         val result = cloudSave.sync()
-                                                        Log.d("PlayGamesCloudSave", "Post auto sign-in sync status: $result")
+                                                        // Log.d("PlayGamesCloudSave", "Post auto sign-in sync status: $result")
                                                         handleSyncResult(cloudSave, result)
                                                         requestCloudSync()
                                                     }

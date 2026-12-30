@@ -670,7 +670,7 @@ fun SampledImage(
             while ((outW / (sampleSize * 2)) >= targetW && (outH / (sampleSize * 2)) >= targetH) {
                 sampleSize *= 2
             }
-            // Also guard very wide/short banners (e.g. board_state 4308x408) where only one axis is huge.
+            // Also guard very wide/short banners where only one axis is huge.
             while ((outW / sampleSize) > targetW * 2 || (outH / sampleSize) > targetH * 2) {
                 sampleSize *= 2
             }

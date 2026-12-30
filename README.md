@@ -9,6 +9,29 @@
 
 ---
 
+## `v1.0.0.17` Pre-Release Audit Pass (`fc2ca49`)
+
+**Verdict: PASS — 0 blockers (`P0`/`P1`/`P2`).**
+
+| Check | Result |
+|---|---|
+| **`:app:testDebugUnitTest :app:assembleRelease`** | `BUILD SUCCESSFUL` (`234` passed, `0` skipped, `0` failed; R8 + `lintVitalRelease` clean) |
+| **Release APK Size** | **`23 MB`** (down from `24.34 MB` in `v1.0.0.16`) |
+| **Packaged `assets/`** | Only `levels.mpidx` (`142,508 B`) + baseline profiles (`data.xml` / `data copy.xml` excluded) |
+| **Audio (`res/raw/`)** | `21/21` uniform `.m4a` (`2.4 MB`), 1:1 match with `R.raw.*` refs (`0` orphans, `0` missing) |
+| **Drawables (`res/drawable*`)** | `148` non-XML assets, `0` duplicates, `0` broken refs to deleted files; all assets cleared/regenerated |
+| **Credits & Fonts** | Menu Music (CC BY 3.0), Gameplay Music (CC0 1.0), SFX (Mixkit), `animals-pop` & `Graph-in-Bubble-Shooter` (MIT, Oscar Liang), `naty-engine` (MIT, NativeGame), `baloo.ttf` (OFL 1.1), `supplycenter.ttf` (100% Free commercial) |
+| **SDK** | `minSdk 24`, `compileSdk 36`, `targetSdk 36` |
+
+### Fixes Applied (`dev_audit` → `dev`)
+
+| # | Severity | File | Change |
+|---|---|---|---|
+| 1 | `P3` | `GameEffects.kt:673` | Removed stale `(e.g. board_state 4308x408)` comment |
+| 2 | `P3` | `MainActivity.kt` | Commented out 4 `Log.d("PlayGamesCloudSave", ...)` lines (L167, L387, L404, L410); `Log.w` preserved |
+
+---
+
 ## What Was Found & Fixed on `dev_audit`
 
 ### Pass 1 (`c752d0f`)
