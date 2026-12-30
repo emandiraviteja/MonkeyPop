@@ -349,6 +349,7 @@ class MainActivity : GameActivity() {
             soundMgr.switchSoundState()
         }
         setSoundManager(soundMgr)
+        refreshAudioFocus()
 
         livesTimer = LivesTimer(this)
 
@@ -487,6 +488,7 @@ class MainActivity : GameActivity() {
                     if (manager.musicState != userProfileRepository.isMusicEnabled) manager.switchMusicState()
                     if (manager.soundState != userProfileRepository.isSoundEnabled) manager.switchSoundState()
                 }
+                refreshAudioFocus()
                 Toast.makeText(
                     this,
                     getString(R.string.txt_cloud_progress_restored),
@@ -570,6 +572,7 @@ class MainActivity : GameActivity() {
                     if (manager.musicState != userProfileRepository.isMusicEnabled) manager.switchMusicState()
                     if (manager.soundState != userProfileRepository.isSoundEnabled) manager.switchSoundState()
                 }
+                refreshAudioFocus()
                 requestCloudSync()
                 getString(R.string.txt_cloud_progress_restored)
             } else {
@@ -601,7 +604,7 @@ class MainActivity : GameActivity() {
         activityResumed = true
         com.ravlal.monkeypop.services.performance.DevicePerformanceMonitor.refresh(this)
         SmartNotificationScheduler.onAppOpened(this)
-        if (::audioManager.isInitialized) requestGameAudioFocus()
+        refreshAudioFocus()
         super.onResume()
         if (!audioFocusGranted) {
             (soundManager as? MySoundManager)?.setAudioFocusAllowed(false)
@@ -627,6 +630,20 @@ class MainActivity : GameActivity() {
         if (::inAppUpdateManager.isInitialized) inAppUpdateManager.release()
         if (::adManager.isInitialized) adManager.destroy()
         super.onDestroy()
+    }
+
+    internal fun refreshAudioFocus() {
+        if (!::audioManager.isInitialized) return
+        val manager = soundManager as? MySoundManager ?: return
+        val wantsAudio = manager.musicState || manager.soundState
+        if (!wantsAudio) {
+            abandonGameAudioFocus()
+            manager.setAudioFocusAllowed(false)
+            return
+        }
+        if (activityResumed && !audioFocusGranted) {
+            requestGameAudioFocus()
+        }
     }
 
     private fun requestGameAudioFocus() {

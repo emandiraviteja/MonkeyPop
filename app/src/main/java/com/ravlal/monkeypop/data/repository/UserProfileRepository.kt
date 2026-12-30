@@ -138,7 +138,7 @@ class UserProfileRepository private constructor(context: Context) {
         ioExecutor.execute { drainPendingRetriesOnExecutor() }
     }
 
-    private fun drainPendingRetriesOnExecutor() {
+    private fun drainPendingRetriesOnExecutor(includeLevelResults: Boolean = true) {
         if (!isStorageReady()) return
         try {
             pendingProfileRetry.getAndSet(null)?.let { retryProfile ->
@@ -167,27 +167,62 @@ class UserProfileRepository private constructor(context: Context) {
                     break
                 }
             }
-            var lvlAttempt = 0
-            val lvlLimit = pendingLevelResults.size
-            while (lvlAttempt < lvlLimit) {
-                val pending = pendingLevelResults.poll() ?: break
-                lvlAttempt++
-                try {
-                    val current = synchronized(lock) { snapshot }
-                    val update = LevelResultRoomWriter(db, dao).record(
-                        current, pending.level, pending.stars, pending.score
-                    )
-                    val signed = dao.getProfile() ?: update.profile
-                    synchronized(lock) { _profileFlow.value = signed }
-                } catch (error: Exception) {
-                    pendingLevelResults.offer(pending)
-                    _lastWriteFailed.value = true
-                    reportStorageError("level_result_retry_failed", error)
-                    break
-                }
+            if (includeLevelResults) {
+                drainPendingLevelResultsOnExecutor()
             }
         } catch (error: Exception) {
             reportStorageError("drain_pending_retries_failed", error)
+        }
+    }
+
+    private fun drainPendingLevelResultsOnExecutor() {
+        var lvlAttempt = 0
+        val lvlLimit = pendingLevelResults.size
+        while (lvlAttempt < lvlLimit) {
+            val pending = pendingLevelResults.poll() ?: break
+            lvlAttempt++
+            try {
+                val current = synchronized(lock) { snapshot }
+                val update = LevelResultRoomWriter(db, dao).record(
+                    current, pending.level, pending.stars, pending.score
+                )
+                val signed = dao.getProfile() ?: update.profile
+                val mergedForDisk: UserProfileEntity? = synchronized(lock) {
+                    if (_profileFlow.value === current) {
+                        _profileFlow.value = signed
+                        null
+                    } else {
+                        val latest = _profileFlow.value
+                        val coinDelta = update.profile.coins - current.coins
+                        val completedDelta = update.profile.completedLevels - current.completedLevels
+                        val starsDelta = update.profile.totalStars - current.totalStars
+                        val scoreDelta = update.profile.totalScore - current.totalScore
+                        val merged = latest.copy(
+                            updatedAt = System.currentTimeMillis(),
+                            coins = (latest.coins.toLong() + coinDelta)
+                                .coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+                            currentLevel = maxOf(latest.currentLevel, update.profile.currentLevel),
+                            completedLevels = (latest.completedLevels.toLong() + completedDelta)
+                                .coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+                            totalStars = (latest.totalStars.toLong() + starsDelta)
+                                .coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+                            totalScore = (latest.totalScore + scoreDelta).coerceAtLeast(0L)
+                        )
+                        _profileFlow.value = merged
+                        merged
+                    }
+                }
+                if (mergedForDisk != null) {
+                    dao.upsertProfile(
+                        mergedForDisk.copy(integrityHash = SecureKeyStoreManager.computeIntegrityHash(mergedForDisk))
+                    )
+                }
+            } catch (error: Exception) {
+                pendingLevelResults.offer(pending)
+                _lastWriteFailed.value = true
+                reportStorageError("level_result_retry_failed", error)
+                break
+            }
         }
     }
 
@@ -428,12 +463,13 @@ class UserProfileRepository private constructor(context: Context) {
             ioExecutor.execute {
                 try {
                     if (::dao.isInitialized) {
-                        drainPendingRetriesOnExecutor()
+                        drainPendingRetriesOnExecutor(includeLevelResults = false)
                         dao.upsertProfile(
                             signed.copy(integrityHash = SecureKeyStoreManager.computeIntegrityHash(signed))
                         )
                         pendingProfileRetry.compareAndSet(signed, null)
                         _lastWriteFailed.value = false
+                        drainPendingLevelResultsOnExecutor()
                     } else {
                         pendingProfileRetry.set(signed)
                         _lastWriteFailed.value = true

@@ -145,7 +145,7 @@ fun ShopNativeAd(modifier: Modifier = Modifier) {
                     typeface = Typeface.DEFAULT_BOLD
                     setTextColor(Color.WHITE)
                     background = ctaBg
-                    minHeight = dp(38)
+                    minHeight = dp(48)
                 }
 
                 content.addView(badgeRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
