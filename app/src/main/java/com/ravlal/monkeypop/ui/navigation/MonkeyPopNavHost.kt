@@ -321,6 +321,7 @@ private fun MenuRoute(
                 soundManager.switchMusicState()
                 val enabled = soundManager.musicState
                 repo.isMusicEnabled = enabled
+                mainActivity.refreshAudioFocus()
                 AnalyticsTracker.log(
                     Event.SETTING_CHANGED,
                     mapOf(Parameter.SETTING_NAME to "music", Parameter.SETTING_VALUE to enabled)
@@ -331,6 +332,7 @@ private fun MenuRoute(
                 soundManager.switchSoundState()
                 val enabled = soundManager.soundState
                 repo.isSoundEnabled = enabled
+                mainActivity.refreshAudioFocus()
                 AnalyticsTracker.log(
                     Event.SETTING_CHANGED,
                     mapOf(Parameter.SETTING_NAME to "sound", Parameter.SETTING_VALUE to enabled)
@@ -765,6 +767,7 @@ private fun MapRoute(
                         AnalyticsTracker.log(Event.PROFILE_RESET, mapOf(Parameter.SOURCE to "debug_reset"))
                         if (soundManager.musicState != repo.isMusicEnabled) soundManager.switchMusicState()
                         if (soundManager.soundState != repo.isSoundEnabled) soundManager.switchSoundState()
+                        mainActivity.refreshAudioFocus()
                         Toast.makeText(
                             mainActivity,
                             mainActivity.getString(R.string.txt_test_progress_reset),
@@ -792,6 +795,7 @@ private fun MapRoute(
                 soundManager.switchMusicState()
                 val enabled = soundManager.musicState
                 repo.isMusicEnabled = enabled
+                mainActivity.refreshAudioFocus()
                 AnalyticsTracker.log(
                     Event.SETTING_CHANGED,
                     mapOf(Parameter.SETTING_NAME to "music", Parameter.SETTING_VALUE to enabled)
@@ -802,6 +806,7 @@ private fun MapRoute(
                 soundManager.switchSoundState()
                 val enabled = soundManager.soundState
                 repo.isSoundEnabled = enabled
+                mainActivity.refreshAudioFocus()
                 AnalyticsTracker.log(
                     Event.SETTING_CHANGED,
                     mapOf(Parameter.SETTING_NAME to "sound", Parameter.SETTING_VALUE to enabled)
@@ -1477,6 +1482,7 @@ private fun GameRouteContent(
                 val enabled = soundManager.musicState
                 hudState.musicEnabled = enabled
                 mainActivity.userProfileRepository.isMusicEnabled = enabled
+                mainActivity.refreshAudioFocus()
                 AnalyticsTracker.log(
                     Event.SETTING_CHANGED,
                     mapOf(Parameter.SETTING_NAME to "music", Parameter.SETTING_VALUE to enabled)
@@ -1488,6 +1494,7 @@ private fun GameRouteContent(
                 val enabled = soundManager.soundState
                 hudState.soundEnabled = enabled
                 mainActivity.userProfileRepository.isSoundEnabled = enabled
+                mainActivity.refreshAudioFocus()
                 AnalyticsTracker.log(
                     Event.SETTING_CHANGED,
                     mapOf(Parameter.SETTING_NAME to "sound", Parameter.SETTING_VALUE to enabled)

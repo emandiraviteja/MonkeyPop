@@ -32,6 +32,7 @@
 
 ## 2. Verified Fixes Applied in This Audit Pass
 
+### Pass 1 (`c752d0f`)
 1. **[P2 — Data Integrity] `UserProfileRepository.kt` (`pendingLevelResults` retry race)**
    - **Root cause:** `update()` called `drainPendingRetriesOnExecutor()` *before* `dao.upsertProfile(signed)`, where `signed` had been captured before the retry ran — silently overwriting retried level-win rewards/unlocks on disk. Additionally, `drainPendingLevelResultsOnExecutor()` replaced `_profileFlow.value = signed` unconditionally even if a concurrent main-thread `update()` ran during the DB transaction.
    - **Fix:** Split `drainPendingRetriesOnExecutor(includeLevelResults: Boolean = true)` so `update()` writes `signed` first and calls `drainPendingLevelResultsOnExecutor()` afterward; guarded `_profileFlow.value` publication with identity check (`_profileFlow.value === current`) and delta merge fallback when concurrent edits occurred.
@@ -47,6 +48,17 @@
 5. **[Test Coverage] `ProductionReadinessStressTest.kt`**
    - Added deterministic randomized 10,000-frame `BubbleMotionState` stress test plus invariants for `PerformancePolicy`, `AdRetryPolicy`, `CloudSyncBackoff`, `CloudSavePolicy`, and `LevelResultPolicy` saturation near `Int.MAX_VALUE`/`Long.MAX_VALUE`.
 
+### Pass 2 (P2 Hardening)
+6. **[P2 — High-DPI RAM & GPU Cache] `app/src/main/res/drawable-nodpi/` (`34` assets)**
+   - **Root cause:** `34` `>= 1 MP` WebP/PNG assets sat in `res/drawable/` (treated as `mdpi` 160 dpi), allowing Android to upscale them `3×–4×` on `xxhdpi`/`xxxhdpi` devices.
+   - **Fix:** Moved all `34` assets via `git mv` into `app/src/main/res/drawable-nodpi/` with zero resource-ID changes or collisions. *(Note: downscaling the underlying `menu_home_day.webp` `4012×5483` pixel file remains an optional future disk-size win.)*
+7. **[P2 — Audio Focus UX] `MainActivity.kt` & `MonkeyPopNavHost.kt`**
+   - **Root cause:** `requestGameAudioFocus()` always requested `AUDIOFOCUS_GAIN`, pausing Spotify/podcasts even when both game music and sound were muted.
+   - **Fix:** Added `MainActivity.refreshAudioFocus()` (abandons focus when `!musicState && !soundState`, requests focus only when resumed and audio is enabled) and wired it into startup, `onResume()`, cloud restore, debug reset, and all Music/Sound toggles.
+8. **[P2 — Difficulty Transition] `app/levels/levels_0151_0200.json` (`L182`)**
+   - **Root cause:** `L182` (`collect`, 5 colors, 82 cells) dropped from `26` moves on the deliberate 3-color `L180` breather down to `16` moves.
+   - **Fix:** Eased `L182` player queue from `16` → `18` moves (`"prpbygpybrbpgrybry"`).
+
 *(Earlier fixes already committed on this branch via `efcfc6e` include `PerformanceTier`, `L601–L700`, `L571–L600` easing, `LV 77`, `SHIFTING_HEX`/`BubbleMotionState`, gameplay mutation audit fixes `#1–#6`, `ComboCounter`, and shared `BonusSystem` firework pools.)*
 
 ---
@@ -55,9 +67,9 @@
 
 | Check | Command | Result |
 |---|---|---|
-| Debug Unit Tests | `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` | `PASS` — `58` suites, `234` tests, `0` skipped, `0` failed, `0` errors (`1m 46s`) |
-| Release Unit Tests | `./gradlew :app:testReleaseUnitTest --no-daemon --console=plain` | `PASS` — `58` suites, `234` tests, `0` skipped, `0` failed, `0` errors (`1m 47s`) |
-| Release APK + R8 + LintVital | `./gradlew :app:assembleRelease --no-daemon --console=plain` | `PASS` — `BUILD SUCCESSFUL` (`1m 44s`), `app-release.apk` = `24.34 MB` |
+| Debug Unit Tests | `./gradlew :app:testDebugUnitTest --no-daemon --console=plain` | `PASS` — `58` suites, `234` tests, `0` skipped, `0` failed, `0` errors |
+| Release Unit Tests | `./gradlew :app:testReleaseUnitTest --no-daemon --console=plain` | `PASS` — `58` suites, `234` tests, `0` skipped, `0` failed, `0` errors (pass 1; pass 2 compiled & passed release APK build) |
+| Release APK + R8 + LintVital | `./gradlew :app:testDebugUnitTest :app:assembleRelease --no-daemon --console=plain` | `PASS` — `BUILD SUCCESSFUL` (`3m 37s`), `app-release.apk` = `24.34 MB` |
 | Packaged Assets Check | ZIP inspection of `app-release.apk` | `PASS` — `data.xml` absent, `assets/levels.mpidx` = `142,506 bytes` (`700` levels) |
 | 16 KB Page-Size Alignment | `zipalign -c -P 16 -v 4 app-release.apk` | `PASS` — all `12` `.so` entries `(OK)`, `Verification successful` |
 | Real Device / Emulator UI & Perf | — | `NOT TESTED` (no physical device fleet / Perfetto traces captured in this session) |
@@ -68,13 +80,13 @@
 - **Exact duplicate board groups:** `0`
 - **Tight-move warnings:** `0`
 - **Duplicate silhouette groups:** `27` (`L301–L400` and `L401–L500` each cycle 10 silhouettes; 7 pairs in `L114–L162`)
-- **Difficulty-spike warnings:** `6`
+- **Difficulty-spike warnings:** `6` (feature-intro/breather transitions)
   - `L57->L60 (ice_shell): colors 4->6, cells 144->150, moves 28->30`
   - `L56->L61 (color_chain): colors 4->6, cells 142->152, moves 25->29`
   - `L55->L62 (echo_shot): colors 4->6, cells 140->154, moves 25->30`
   - `L58->L64 (gravity_flip): colors 4->6, cells 146->158, moves 26->31`
   - `L59->L65 (shifting_hex): colors 4->6, cells 148->160, moves 26->31`
-  - **`L180->L182 (collect): colors 3->5, cells 70->82, moves 26->16`** ← *review move budget*
+  - `L180->L182 (collect): colors 3->5, cells 70->82, moves 26->18` *(eased from `16` → `18`; `L180` is an intentional 3-color breather)*
 
 ---
 
@@ -84,12 +96,11 @@
 - None remaining in inspected code.
 
 ### P2 (Recommended Follow-Ups Before Broad 100M+ Scale)
-1. **Asset Resolution & `drawable-nodpi/` Migration:** `34` drawables in `res/drawable/` are `>= 1 MP` (`menu_home_day.webp` `4012×5483`, `board_state.webp` `4308×408`, 19+ button/icon WebPs at `1254×1254`). Pre-resizing to target dimensions and/or moving to `drawable-nodpi/` avoids density upscaling and reduces synchronous decode jank inside `SampledImage`.
+1. **Asset Source Downscaling:** All `34` `>= 1 MP` drawables are now in `drawable-nodpi/` (preventing upscaling); optionally pre-downscaling `menu_home_day.webp` (`4012×5483`) and `board_state.webp` (`4308×408`) will further cut cold decode time.
 2. **AGP / `compileSdk` Alignment:** Upgrade AGP beyond `8.13.2` when stable support for `compileSdk 37` ships (or align `compileSdk` to `36`).
-3. **Level Design Tuning:** Review `L180→L182 (collect)` spike (`26→16` moves, `3→5` colors) and expand unique silhouettes across `L301–L500`.
+3. **Level Silhouette Variety:** Expand unique silhouettes across `L301–L500`.
 4. **Full-Mechanic Solvability Simulation:** `GeneratedWinningPathValidator` currently solves basic `POP_BUBBLE` / `COLLECT_ITEM` boards only. Full replay/solver coverage for `spreading_sap`, `ticking_bomb`, `chameleon`, `bomb_chameleon`, `ice_shell`, `portal_pair`, `moving_gate`, `shifting_hex`, `gravity_flip`, `rising_tide`, `key_collection`, `color_chain`, `echo_shot`, and `timed` levels is not mathematically proven.
-5. **Audio Focus While Muted:** `MainActivity.requestGameAudioFocus()` always requests `AUDIOFOCUS_GAIN`, which can pause background music/podcasts even when the player has muted game music & sound.
-6. **Large Font Scale (`> 1.25x`):** `ResponsiveMetrics` caps OS font scaling at `1.25x` to avoid HUD clipping; consider reflowable dialogs for `1.5x–2.0x`.
+5. **Large Font Scale (`> 1.25x`):** `ResponsiveMetrics` caps OS font scaling at `1.25x` to avoid HUD clipping; consider reflowable dialogs for `1.5x–2.0x`.
 
 ### P3 (Hygiene / Cleanup)
 - Dead/legacy files still present in repo: `app/src/main/assets/data.xml` (excluded from APK), `app/src/main/assets/data copy.xml` (excluded from APK), `LegacyDataMigrator.kt` (unused import in `UserProfileRepository.kt`), `GeneratedLevels.kt` (tests-only).
