@@ -427,12 +427,13 @@ MonkeyPop publishes **directly from Gradle to Google Play Store** — no manual 
 | **Credentials Order** | `PLAY_SERVICE_ACCOUNT_JSON` env var → `-PplayServiceAccountFile=...` → root `play-service-account.json` *(git-ignored)* |
 
 **Locked Internal Testing release flow** *(full guide: [`RELEASE_PROCESS.md`](RELEASE_PROCESS.md))* — follow for every release:
-1. Do all new work on `dev` (levels, features, bug fixes).
-2. Bump `versionCode` & `versionName` in [`app/build.gradle`](app/build.gradle).
-3. Update release notes in **both** [`WhatsNewManager.kt`](app/src/main/java/com/ravlal/monkeypop/services/update/WhatsNewManager.kt) (`ReleaseNotesCatalog` in-app dialog) and [`internal.txt`](app/src/main/play/release-notes/en-US/internal.txt) (Play Store, ≤ 500 chars), and update [`README.md`](README.md).
-4. Run `./gradlew :app:testDebugUnitTest` to verify all unit tests pass.
-5. Run `./gradlew :app:publishReleaseBundle` to build, R8-minify, sign, and upload directly to Play Store **Internal Testing** *(or `./gradlew :app:publishReleaseListing` for store text/graphics only)*. Once live, open the previous Play-installed build to verify the In-App Update dialog (`v1.0.0.<N-1> → v1.0.0.<N>`).
-6. Commit on `dev`, create `release/<versionName>` from `dev`, fast-forward `master` from `release/<versionName>`, and push `dev`, `release/<versionName>`, and `master` to `origin`.
+1. Work & test on `dev` (levels, features, bug fixes).
+2. Merge `dev` → `dev_audit` *(keep `dev_audit`'s separate audit `README.md`)*.
+3. Audit & fix on `dev_audit` *(document in `dev_audit`'s `README.md` & `PRODUCTION_READINESS_AUDIT.md`)*.
+4. Copy **only** `app/` fixes back to `dev` *(keep `dev`'s regular [`README.md`](README.md))*.
+5. On `dev`: bump `versionCode` & `versionName` in [`app/build.gradle`](app/build.gradle), update [`WhatsNewManager.kt`](app/src/main/java/com/ravlal/monkeypop/services/update/WhatsNewManager.kt), [`internal.txt`](app/src/main/play/release-notes/en-US/internal.txt) (≤ 500 chars), and [`README.md`](README.md), run `./gradlew :app:testDebugUnitTest`, run `./gradlew :app:publishReleaseBundle` (**Internal Testing**), commit & push `origin/dev`, then test on device *(verify `v1.0.0.<N-1> → v1.0.0.<N>` In-App Update dialog)*.
+6. Once no issues are found: create & push `release/<versionName>` from `dev`.
+7. Fast-forward `master` from `release/<versionName>`, push `origin/master`, and return to `dev`.
 
 > Keep signing keys, passwords, and `play-service-account.json` out of Git — all are listed in `.gitignore`.
 

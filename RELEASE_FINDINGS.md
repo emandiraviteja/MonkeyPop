@@ -162,7 +162,7 @@ Add each new release section below (newest at the top).
 
 ## v1.0.0.12 (`versionCode 12`) — In Progress
 
-> New features & UI/asset updates are tracked in [FEATURE_UPDATES.md](FEATURE_UPDATES.md).
+> *(Historical note: `FEATURE_UPDATES.md` was removed from the working tree after v1.0.0.16 and remains in Git history.)*
 
 | # | Area | Severity | Status | Finding / Fix | Notes |
 | --- | --- | --- | --- | --- | --- |
