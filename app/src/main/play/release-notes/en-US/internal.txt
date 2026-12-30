@@ -1,5 +1,5 @@
-v1.0.0.15 (Internal Testing)
-- Added aim-dot shimmer, swap arcs, bounce squash, neighbor snap ripple & level intro drop-in (all respect Reduced Motion)
-- Added Share / Challenge buttons on Win & Profile dialogs (+ share_clicked analytics)
-- Polished Daily Missions cards, armed-booster hint pill, empty-booster shake/Toast & low-move warning contrast
-- Streamlined to 600 verified JSON-only levels, debug-only StrictMode/Crashlytics gating & checkpoint hardening
+v1.0.0.16 (Internal Testing)
+- Added 100 new levels (L601-L700, 700 total) & eased L571-L600 and L182
+- Fixed SHIFTING_HEX alignment, LV 77 gravity flip, booster & checkpoint edge cases
+- Added adaptive PerformanceTier (battery/RAM scaling) & LevelQualityMonitor
+- Fixed high-DPI RAM usage (nodpi WebPs, RGB_565 map), audio focus & retry sync

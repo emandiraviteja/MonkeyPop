@@ -440,7 +440,7 @@ MonkeyPop publishes **directly from Gradle to Google Play Store** — no manual 
 
 ## Release History
 
-### `v1.0.0.16` — In Progress (Local on `dev`)
+### `v1.0.0.16` (`versionCode 16`) — Internal Testing
 
 - **Adaptive Battery & Performance Tier:** Added lightweight `PerformanceTier.kt` (`HIGH` / `BALANCED` / `SAVER` based on `isLowRamDevice`, `memoryClass`, `isPowerSaveMode`, and API 29+ thermal status) with stateless refresh on resume (`MainActivity`, `MyGame`), scaled particle pools/bursts across all `10` particle systems (locked so bursts never exceed pool size), and automatic decorative-motion gating via `effectiveReducedMotion` without mutating user preferences. Added `PerformanceTierTest.kt` (`5` tests).
 - **Built-in Level Quality Monitor:** Added `LevelQualityMonitorTest.kt` + `LevelCatalogTestLoader.loadJsonOnly()` (also switched `LevelProgressionTest.kt` to `loadJsonOnly()`). Hard-checks numbering, row width, odd-row col-10 == `'0'`, symbols, queues, targets, frames, keys/gates, balance rules, and hex ceiling connectivity; logs duplicate boards/silhouettes and same-mode difficulty spikes.
@@ -473,7 +473,11 @@ MonkeyPop publishes **directly from Gradle to Google Play Store** — no manual 
   5. **`SPREADING_SAP` Cluster Fallback Masking (`BubbleSystem.kt`):** Masked `hasSap` cells to `BubbleColor.BLANK` inside `getCollidedBubble()`'s `matchingClusterAttachTarget()` call (matching `addCollidedBubble` and `addCeilingBubble`). Added regression test in `BubbleResolutionTest.kt`.
   6. **Booster Guard on Bomb/Balance Failure (`GameController.kt`):** Added `!boosterManager.isShotPendingOrInFlight` to the `balanceFailed || mBubbleSystem.bombFailed` trigger so in-flight boosters resolve consistently with timer, blocked, and checkpoint checks.
 - **Blind-Spot Audit Polish (`ComboCounter` & Low-End `BonusSystem`):** Updated `ComboCounter.kt` to reset combo state instead of calling `removeFromGame()` on recoverable `GAME_OVER` (so combo banners & Daily Mission credit stay alive after extra-move/extra-time recovery), and updated `BonusSystem.kt` / `BonusBubble.kt` to share at most one firework `ParticleSystem` pool per `BubbleColor` (`fireworkBurstCount × 2` capacity) instead of allocating a full particle pool per leftover shot on win.
-- **Verified (local):** **`229/229` unit tests passed** (`57` suites, `0` failed, `0` skipped, `0` hard level errors, `0` floating bubbles, `0` exact duplicates, `0` new duplicate silhouettes or spikes).
+- **Production Readiness Audit Fixes (`dev_audit` → `dev`, `56f18eb`):**
+  - Fixed `UserProfileRepository.kt` pending level-result retry overwrite race (`drainPendingRetriesOnExecutor(includeLevelResults)` + delta-merge guard).
+  - Moved all `34` `>= 1 MP` WebP drawables to `res/drawable-nodpi/` to prevent `3×–4×` density upscaling on `xxhdpi`/`xxxhdpi`, switched `MapScreen.kt` backgrounds to `SampledImage(..., useRgb565 = true)`, and added `inScaled = false` to `GameScreen.kt` monkey sprite decodes.
+  - Raised `ShopNativeAd.kt` CTA `minHeight` from `38dp` to `48dp`, wired `MainActivity.refreshAudioFocus()` in `MonkeyPopNavHost.kt` to release/skip audio focus when muted, eased `L182` (`16 → 18` moves) in `app/levels/levels_0151_0200.json`, and added `ProductionReadinessStressTest.kt`.
+- **Verified (local):** **`234/234` unit tests passed** (`58` suites, `0` failed, `0` skipped, `0` hard level errors, `0` floating bubbles, `0` exact duplicates).
 
 ### `v1.0.0.15` (`versionCode 15`) — Internal Testing
 

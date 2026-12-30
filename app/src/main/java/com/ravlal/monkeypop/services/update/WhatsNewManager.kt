@@ -62,6 +62,23 @@ internal object WhatsNewPolicy {
  */
 object ReleaseNotesCatalog {
     private val notesByVersion: Map<Int, List<ReleaseNoteItem>> = mapOf(
+        16 to listOf(
+            ReleaseNoteItem(
+                icon = ReleaseNoteIcon.SPARKLE,
+                title = "100 New Levels (700 Total)",
+                description = "Added levels L601-L700 across 5 mechanics plus smoother pacing on L571-L600 and L182."
+            ),
+            ReleaseNoteItem(
+                icon = ReleaseNoteIcon.STAR,
+                title = "Smoother Gameplay & Fixes",
+                description = "Fixed Shifting Hex alignment, Gravity Flip ceiling sync, boosters, and checkpoint restores."
+            ),
+            ReleaseNoteItem(
+                icon = ReleaseNoteIcon.UPDATE,
+                title = "Performance & Audio Polish",
+                description = "Adaptive performance scaling, lower high-DPI memory usage, cleaner audio focus, and sync fixes."
+            )
+        ),
         15 to listOf(
             ReleaseNoteItem(
                 icon = ReleaseNoteIcon.SPARKLE,
