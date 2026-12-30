@@ -531,10 +531,11 @@ fun MapScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                Image(
-                    painter = painterResource(if (rememberIsNight()) R.drawable.map_fullscreen_night else R.drawable.map_fullscreen_day),
+                SampledImage(
+                    drawableRes = if (rememberIsNight()) R.drawable.map_fullscreen_night else R.drawable.map_fullscreen_day,
                     contentDescription = null,
                     contentScale = ContentScale.FillBounds,
+                    useRgb565 = true,
                     modifier = Modifier.fillMaxSize()
                 )
                 BoxWithConstraints(

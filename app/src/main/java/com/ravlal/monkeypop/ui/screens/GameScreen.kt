@@ -1621,11 +1621,11 @@ private fun GameBoardPreviewOverlay(
         val context = LocalContext.current
         val monkeyArtist = remember { MonkeyShooterArtist() }
         val idleMonkey = remember(context) {
-            val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+            val opts = BitmapFactory.Options().apply { inSampleSize = 4; inScaled = false }
             BitmapFactory.decodeResource(context.resources, R.drawable.monkey_sit, opts)
         }
         val actionMonkey = remember(context) {
-            val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+            val opts = BitmapFactory.Options().apply { inSampleSize = 4; inScaled = false }
             BitmapFactory.decodeResource(context.resources, R.drawable.home_monkey_catch, opts)
         }
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -1910,11 +1910,11 @@ private fun MonkeyShooterStateTile(
     val context = LocalContext.current
     val artist = remember { MonkeyShooterArtist() }
     val idleMonkey = remember(context) {
-        val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+        val opts = BitmapFactory.Options().apply { inSampleSize = 4; inScaled = false }
         BitmapFactory.decodeResource(context.resources, R.drawable.monkey_sit, opts)
     }
     val actionMonkey = remember(context) {
-        val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+        val opts = BitmapFactory.Options().apply { inSampleSize = 4; inScaled = false }
         BitmapFactory.decodeResource(context.resources, R.drawable.home_monkey_catch, opts)
     }
     Column(
