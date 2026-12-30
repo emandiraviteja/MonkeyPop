@@ -31,7 +31,7 @@ class MySoundManager(context: Context) : SoundManager(context) {
         loadSound(MySoundEvent.BUBBLE_SHOOT, R.raw.bubble_shoot)
         loadSound(MySoundEvent.FIRE_BUBBLE_SHOOT, R.raw.fire_bubble_shoot)
         loadSound(MySoundEvent.BOMB_EXPLODE, R.raw.bomb_explode)
-        loadSound(MySoundEvent.SWEEP_IN, R.raw.sweep_in)
+        loadSound(MySoundEvent.SWEEP_IN, R.raw.sweep_out)
         loadSound(MySoundEvent.SWEEP_OUT, R.raw.sweep_out)
         loadSound(MySoundEvent.START_GAME, R.raw.start_game)
         loadSound(MySoundEvent.COMBO, R.raw.add_combo)

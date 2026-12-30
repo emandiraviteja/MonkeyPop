@@ -3,7 +3,9 @@ package com.ravlal.monkeypop.ui.dialogs
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.widget.Toast
+import androidx.core.net.toUri
 import com.ravlal.monkeypop.BuildConfig
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -18,10 +20,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -113,6 +118,7 @@ fun SettingDialogOverlay(
 ) {
     var selectedTab by remember(visible) { mutableStateOf(SettingTab.SETTINGS) }
     var showWhatsNew by remember(visible) { mutableStateOf(false) }
+    var showCredits by remember(visible) { mutableStateOf(false) }
     val consentState = rememberConsentDialogState(visible = visible)
     val context = LocalContext.current
     val playerId = remember(visible) {
@@ -124,7 +130,7 @@ fun SettingDialogOverlay(
     }
 
     GameDialogOverlay(
-        visible = visible && !showWhatsNew,
+        visible = visible && !showWhatsNew && !showCredits,
         onDismissRequest = onDismiss,
         dismissOnScrimClick = true
     ) {
@@ -151,6 +157,7 @@ fun SettingDialogOverlay(
             userId = playerId,
             versionName = BuildConfig.VERSION_NAME,
             onOpenWhatsNew = { showWhatsNew = true },
+            onOpenCredits = { showCredits = true },
             onOpenMedals = onOpenMedals,
             onOpenHighScores = onOpenHighScores,
             onDismiss = onDismiss
@@ -160,6 +167,11 @@ fun SettingDialogOverlay(
     WhatsNewDialogOverlay(
         notes = if (visible && showWhatsNew) ReleaseNotesCatalog.forVersion() else null,
         onOk = { showWhatsNew = false }
+    )
+
+    CreditsDialogOverlay(
+        visible = visible && showCredits,
+        onClose = { showCredits = false }
     )
 }
 
@@ -267,6 +279,7 @@ internal fun SettingDialogContent(
     userId: String? = null,
     versionName: String = BuildConfig.VERSION_NAME,
     onOpenWhatsNew: () -> Unit = {},
+    onOpenCredits: () -> Unit = {},
     onOpenMedals: (() -> Unit)? = null,
     onOpenHighScores: (() -> Unit)? = null,
     notificationsEnabled: Boolean = false,
@@ -374,7 +387,8 @@ internal fun SettingDialogContent(
                         cardWidth = cardWidth,
                         userId = userId,
                         versionName = versionName,
-                        onOpenWhatsNew = onOpenWhatsNew
+                        onOpenWhatsNew = onOpenWhatsNew,
+                        onOpenCredits = onOpenCredits
                     )
                 }
                 SettingTab.LEADERBOARDS -> {
@@ -503,7 +517,8 @@ private fun HelpTabContent(
     cardWidth: Dp,
     userId: String?,
     versionName: String,
-    onOpenWhatsNew: () -> Unit
+    onOpenWhatsNew: () -> Unit,
+    onOpenCredits: () -> Unit
 ) {
     val context = LocalContext.current
     val titleSize = (cardWidth.value * 0.056f).coerceIn(15f, 18f).sp
@@ -604,6 +619,72 @@ private fun HelpTabContent(
                 )
                 Text(
                     text = "See changes in v$versionName",
+                    fontFamily = BalooFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = (bodySize.value - 1.5f).coerceAtLeast(10.5f).sp,
+                    color = ConsentMutedColor,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = "›",
+                fontFamily = BalooFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 20.sp,
+                color = ConsentTitleColor
+            )
+        }
+
+        // Credits & Licenses entry for mandatory music & third-party attributions
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFFFFFBF0), ConsentRowFill)
+                    )
+                )
+                .border(1.5.dp, ConsentRowBorder, RoundedCornerShape(12.dp))
+                .clickable(role = Role.Button, onClick = onOpenCredits)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xFF42A5F5), Color(0xFF1E6BC4))
+                        )
+                    )
+                    .border(
+                        width = 1.2.dp,
+                        color = Color(0xFF0E3E78).copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(10.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                MusicNoteGlyph(color = Color.White, size = 18.dp)
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Text(
+                    text = "Credits & Licenses",
+                    fontFamily = BalooFontFamily,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = (bodySize.value + 1f).sp,
+                    color = ConsentTitleColor,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "Music & asset credits",
                     fontFamily = BalooFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = (bodySize.value - 1.5f).coerceAtLeast(10.5f).sp,
@@ -1157,6 +1238,362 @@ private fun ShieldGlyph(color: Color, size: Dp) {
 }
 
 @Composable
+private fun CreditsDialogOverlay(
+    visible: Boolean,
+    onClose: () -> Unit
+) {
+    GameDialogOverlay(
+        visible = visible,
+        onDismissRequest = onClose,
+        dismissOnScrimClick = true
+    ) {
+        CreditsDialogContent(onClose = onClose)
+    }
+}
+
+private const val HAPPY_CHILDREN_URL =
+    "https://soundcloud.com/fm_freemusic/happy-and-joyful-children-positive-and-upbeat-instrumental-background-music-free-download"
+private const val CC_BY_3_URL = "https://creativecommons.org/licenses/by/3.0/"
+private const val HAPPY_ADVENTURE_URL =
+    "https://opengameart.org/content/happy-adventure-loop"
+private const val CC0_1_URL = "https://creativecommons.org/publicdomain/zero/1.0/"
+private const val MIXKIT_SFX_URL = "https://mixkit.co/free-sound-effects/"
+private const val MIXKIT_LICENSE_URL = "https://mixkit.co/license/"
+private const val ANIMALS_POP_URL = "https://github.com/natygames/animals-pop"
+private const val GRAPH_BUBBLE_URL = "https://github.com/natygames/Graph-in-Bubble-Shooter"
+private const val NATY_ENGINE_URL = "https://github.com/natygames/naty-engine"
+private const val ANIMALS_POP_LICENSE_URL =
+    "https://github.com/natygames/animals-pop/blob/master/LICENSE"
+private const val NATY_ENGINE_LICENSE_URL =
+    "https://github.com/natygames/naty-engine/blob/master/LICENSE"
+
+@Composable
+internal fun CreditsDialogContent(
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+    val dimens = MonkeyPopTheme.dimens
+    val cardWidth = compactDialogWidth(
+        dimens.dialog.width,
+        dimens.screenWidth,
+        dimens.screenHeight
+    )
+    val doneHeight = (cardWidth * 0.145f).coerceIn(48.dp, 56.dp)
+    val buttonTextSize = (cardWidth.value * 0.064f).coerceIn(17f, 21f).sp
+
+    fun openExternalUrl(url: String) {
+        val opened = runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, url.toUri()).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }.isSuccess
+        if (!opened) {
+            Toast.makeText(context, "Unable to open link", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    JungleDialogCard(
+        title = "Credits & Licenses",
+        cardWidth = cardWidth,
+        showCloseButton = false,
+        contentTopPadding = cardWidth * 0.18f,
+        contentBottomPadding = cardWidth * 0.115f,
+        contentHorizontalPadding = cardWidth * 0.10f,
+        modifier = Modifier.popInEntrance(delayIndex = 0)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            val creditLinkColor = Color(0xFF0D47A1)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = (dimens.screenHeight * 0.60f).coerceIn(320.dp, 560.dp))
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+            ConsentInfoSectionCard(
+                title = "Menu Music",
+                body = "\"Happy And Joyful Children\"\n" +
+                    "by Oleg Mazur (Free Music / fm_freemusic)\n" +
+                    "Licensed under Creative Commons: By Attribution 3.0 (CC BY 3.0).",
+                accentColor = AdsBlue,
+                icon = { color -> MusicNoteGlyph(color = color, size = 16.dp) }
+            ) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Track Source",
+                        fontFamily = BalooFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = creditLinkColor,
+                        textDecoration = TextDecoration.Underline,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(role = Role.Button) { openExternalUrl(HAPPY_CHILDREN_URL) }
+                            .padding(horizontal = 4.dp, vertical = 6.dp)
+                    )
+                    Text(
+                        text = "CC BY 3.0 License",
+                        fontFamily = BalooFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = creditLinkColor,
+                        textDecoration = TextDecoration.Underline,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(role = Role.Button) { openExternalUrl(CC_BY_3_URL) }
+                            .padding(horizontal = 4.dp, vertical = 6.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+
+            ConsentInfoSectionCard(
+                title = "Gameplay Music",
+                body = "\"Happy Adventure (Loop)\"\n" +
+                    "by TinyWorlds (OpenGameArt.org)\n" +
+                    "Licensed under CC0 1.0 Public Domain.",
+                accentColor = AdsBlue,
+                icon = { color -> MusicNoteGlyph(color = color, size = 16.dp) }
+            ) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Track Source",
+                        fontFamily = BalooFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = creditLinkColor,
+                        textDecoration = TextDecoration.Underline,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(role = Role.Button) { openExternalUrl(HAPPY_ADVENTURE_URL) }
+                            .padding(horizontal = 4.dp, vertical = 6.dp)
+                    )
+                    Text(
+                        text = "CC0 1.0 License",
+                        fontFamily = BalooFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = creditLinkColor,
+                        textDecoration = TextDecoration.Underline,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(role = Role.Button) { openExternalUrl(CC0_1_URL) }
+                            .padding(horizontal = 4.dp, vertical = 6.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+
+            ConsentInfoSectionCard(
+                title = "Sound Effects",
+                body = "Game sound effects from Mixkit (mixkit.co)\n" +
+                    "Used under the Mixkit Sound Effects Free License.",
+                accentColor = AdsBlue,
+                icon = { color -> MusicNoteGlyph(color = color, size = 16.dp) }
+            ) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Mixkit SFX",
+                        fontFamily = BalooFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = creditLinkColor,
+                        textDecoration = TextDecoration.Underline,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(role = Role.Button) { openExternalUrl(MIXKIT_SFX_URL) }
+                            .padding(horizontal = 4.dp, vertical = 6.dp)
+                    )
+                    Text(
+                        text = "License",
+                        fontFamily = BalooFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = creditLinkColor,
+                        textDecoration = TextDecoration.Underline,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(role = Role.Button) { openExternalUrl(MIXKIT_LICENSE_URL) }
+                            .padding(horizontal = 4.dp, vertical = 6.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+
+            ConsentInfoSectionCard(
+                title = "Open Source Licenses",
+                body = "animals-pop & Graph-in-Bubble-Shooter\n" +
+                    "Copyright (c) 2022 Oscar Liang (MIT License)\n" +
+                    "naty-engine\n" +
+                    "Copyright (c) 2022 NativeGame (MIT License)",
+                accentColor = AdsBlue,
+                icon = { color -> ShieldGlyph(color = color, size = 16.dp) }
+            ) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "animals-pop",
+                        fontFamily = BalooFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = creditLinkColor,
+                        textDecoration = TextDecoration.Underline,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(role = Role.Button) { openExternalUrl(ANIMALS_POP_URL) }
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                    )
+                    Text(
+                        text = "MIT License",
+                        fontFamily = BalooFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = creditLinkColor,
+                        textDecoration = TextDecoration.Underline,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(role = Role.Button) { openExternalUrl(ANIMALS_POP_LICENSE_URL) }
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Graph-in-Bubble-Shooter",
+                        fontFamily = BalooFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = creditLinkColor,
+                        textDecoration = TextDecoration.Underline,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(role = Role.Button) { openExternalUrl(GRAPH_BUBBLE_URL) }
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "naty-engine",
+                        fontFamily = BalooFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = creditLinkColor,
+                        textDecoration = TextDecoration.Underline,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(role = Role.Button) { openExternalUrl(NATY_ENGINE_URL) }
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                    )
+                    Text(
+                        text = "MIT License",
+                        fontFamily = BalooFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = creditLinkColor,
+                        textDecoration = TextDecoration.Underline,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(role = Role.Button) { openExternalUrl(NATY_ENGINE_LICENSE_URL) }
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+            JungleGlossyPillButton(
+                style = JungleButtonStyle.GREEN,
+                onClick = onClose,
+                height = doneHeight,
+                modifier = Modifier.fillMaxWidth(0.72f)
+            ) {
+                OutlinedBalooText(
+                    text = stringResource(id = R.string.txt_done),
+                    fontSize = buttonTextSize,
+                    fillColor = JungleButtonStyle.GREEN.textColor,
+                    outlineColor = JungleButtonStyle.GREEN.textOutline,
+                    outlineWidthDp = 2.dp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MusicNoteGlyph(color: Color, size: Dp) {
+    Canvas(modifier = Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = w * 0.11f
+        // Beamed pair of eighth notes
+        drawLine(
+            color = color,
+            start = Offset(w * 0.44f, h * 0.72f),
+            end = Offset(w * 0.44f, h * 0.18f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = color,
+            start = Offset(w * 0.80f, h * 0.62f),
+            end = Offset(w * 0.80f, h * 0.12f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = color,
+            start = Offset(w * 0.44f, h * 0.20f),
+            end = Offset(w * 0.80f, h * 0.12f),
+            strokeWidth = stroke * 1.2f,
+            cap = StrokeCap.Round
+        )
+        drawCircle(
+            color = color,
+            radius = w * 0.15f,
+            center = Offset(w * 0.31f, h * 0.74f)
+        )
+        drawCircle(
+            color = color,
+            radius = w * 0.15f,
+            center = Offset(w * 0.67f, h * 0.64f)
+        )
+    }
+}
+
+@Composable
 private fun MegaphoneGlyph(color: Color, size: Dp) {
     Canvas(modifier = Modifier.size(size)) {
         val w = this.size.width
@@ -1369,6 +1806,19 @@ private fun SettingHelpTabPreview() {
                 onToggleColorAssist = {},
                 onDismiss = {}
             )
+        }
+    }
+}
+
+@Preview(name = "Credits & Licenses Dialog")
+@Composable
+private fun CreditsDialogPreview() {
+    MonkeyPopTheme {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            CreditsDialogContent(onClose = {})
         }
     }
 }

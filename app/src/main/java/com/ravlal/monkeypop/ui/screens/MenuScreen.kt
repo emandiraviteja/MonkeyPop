@@ -285,7 +285,7 @@ internal fun MenuScreenContent(
     )
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Full-bleed edge-to-edge background (downsampled from 4012x5483 to screen size)
+        // Full-bleed edge-to-edge background (1073x1466 day/night, downsampled to screen size)
         SampledImage(
             drawableRes = if (rememberIsNight()) R.drawable.menu_home_night else R.drawable.menu_home_day,
             contentDescription = null,

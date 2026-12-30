@@ -588,14 +588,19 @@ class MainActivity : GameActivity() {
     }
 
     override fun onStop() {
-        if (!isChangingConfigurations) {
+        val shouldSyncReminders = !isChangingConfigurations
+        if (shouldSyncReminders) {
             AnalyticsTracker.log(Event.APP_BACKGROUNDED)
-            if (::userProfileRepository.isInitialized) {
-                SmartNotificationScheduler.syncAndSchedule(this, userProfileRepository)
-            }
         }
         if (::userProfileRepository.isInitialized) {
-            lifecycleScope.launch(Dispatchers.IO) { userProfileRepository.flushPendingWrites() }
+            val appContext = applicationContext
+            val repo = userProfileRepository
+            lifecycleScope.launch(Dispatchers.IO) {
+                if (shouldSyncReminders) {
+                    SmartNotificationScheduler.syncAndSchedule(appContext, repo)
+                }
+                repo.flushPendingWrites()
+            }
         }
         super.onStop()
     }
