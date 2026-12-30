@@ -62,6 +62,23 @@ internal object WhatsNewPolicy {
  */
 object ReleaseNotesCatalog {
     private val notesByVersion: Map<Int, List<ReleaseNoteItem>> = mapOf(
+        17 to listOf(
+            ReleaseNoteItem(
+                icon = ReleaseNoteIcon.SPARKLE,
+                title = "Refreshed Art & Boosters",
+                description = "Updated booster buttons, color/fire/bomb balls, wheel parts, tutorials, and extra-move visuals."
+            ),
+            ReleaseNoteItem(
+                icon = ReleaseNoteIcon.STAR,
+                title = "New Music & Sound Effects",
+                description = "Refreshed gameplay music loop and crisp standardized sound effects across menus and gameplay."
+            ),
+            ReleaseNoteItem(
+                icon = ReleaseNoteIcon.UPDATE,
+                title = "Credits & Stability Polish",
+                description = "Updated Credits & Licenses dialog, smaller app size, smoother background sync, and compileSdk 36."
+            )
+        ),
         16 to listOf(
             ReleaseNoteItem(
                 icon = ReleaseNoteIcon.SPARKLE,

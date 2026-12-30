@@ -441,6 +441,14 @@ MonkeyPop publishes **directly from Gradle to Google Play Store** — no manual 
 
 ## Release History
 
+### `v1.0.0.17` (`versionCode 17`) — Internal Testing
+
+- **Commercial Asset & Audio Licensing Overhaul:** Replaced/regenerated all remaining inherited drawables (`148` clean non-XML assets, `0` duplicates; `17` unused removed) including booster buttons, `color_bubble`, `product_color_ball`, `fire_bubble`, `fire_flame`, `product_fireball`, `bomb_hint`, `extra_move`, `wheel_axis`, `wheel_pointer`, and tutorial cards.
+- **Audio Standardization (`res/raw/`):** Standardized all `21` audio assets to `.m4a` (`2.4 MB` total) with a CC0 1.0 gameplay loop (`happy_adventure`), CC BY 3.0 menu music (`happy_and_joyful_children`), and Mixkit sound effects.
+- **Credits & Licenses Dialog (`SettingDialog.kt`):** Added cards for Menu Music, Gameplay Music, Sound Effects, and Open Source Licenses (`animals-pop`, `Graph-in-Bubble-Shooter`, `naty-engine`).
+- **SDK, Size & Audit Cleanup:** Upgraded `compileSdk = 36`, moved notification sync to `Dispatchers.IO`, downscaled `menu_home_day` & `board_state_field`, trimmed release APK to `23 MB`, removed stale `board_state` comment in `GameEffects.kt`, and commented out 4 `Log.d` calls in `MainActivity.kt`.
+- **Verified:** `:app:testDebugUnitTest` — **`234` passed, `0` skipped, `0` failed**; `dev_audit` pre-release audit passed (`0` blockers).
+
 ### `v1.0.0.16` (`versionCode 16`) — Internal Testing
 
 - **Adaptive Battery & Performance Tier:** Added lightweight `PerformanceTier.kt` (`HIGH` / `BALANCED` / `SAVER` based on `isLowRamDevice`, `memoryClass`, `isPowerSaveMode`, and API 29+ thermal status) with stateless refresh on resume (`MainActivity`, `MyGame`), scaled particle pools/bursts across all `10` particle systems (locked so bursts never exceed pool size), and automatic decorative-motion gating via `effectiveReducedMotion` without mutating user preferences. Added `PerformanceTierTest.kt` (`5` tests).
