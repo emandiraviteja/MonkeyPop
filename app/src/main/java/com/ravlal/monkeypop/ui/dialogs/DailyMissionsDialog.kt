@@ -342,66 +342,85 @@ private fun MissionStatusBanner(
     scale: Float
 ) {
     val total = status.entries.size.coerceAtLeast(1)
-    val pillShape = RoundedCornerShape(50)
-    Row(
+    val bannerShape = RoundedCornerShape((13f * scale).dp)
+    val timerShape = RoundedCornerShape(50)
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(pillShape)
-            .background(JunglePalette.RecessedPillBg)
-            .border(1.2.dp, JunglePalette.CreamInnerShadow.copy(alpha = 0.75f), pillShape)
-            .padding(horizontal = (10f * scale).dp, vertical = (5f * scale).dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+            .clip(bannerShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFFFFF8E6), Color(0xFFF4E1B8))
+                )
+            )
+            .border(1.6.dp, Color(0xFFC89B54), bannerShape)
+            .padding(horizontal = (10f * scale).dp, vertical = (7.5f * scale).dp),
+        verticalArrangement = Arrangement.spacedBy((6f * scale).dp)
     ) {
-        Text(
-            text = "${status.completedCount}/$total Done  •  ${DailyLoginPolicy.formatCountdown(remainingMs)}",
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MissionTightStyle.copy(
-                color = JunglePalette.TextDark,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = (10.5f * scale).coerceIn(9.5f, 12f).sp
-            ),
-            modifier = Modifier.weight(1f)
-        )
-
-        Spacer(modifier = Modifier.width(6.dp))
-
-        // Compact 5-dot state indicator aligned right inside the pill
         Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = if (status.hasClaimableReward) {
+                    "★ ${status.totalClaimableCount} Reward Ready!"
+                } else {
+                    "${status.completedCount} / $total Completed"
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MissionTightStyle.copy(
+                    color = if (status.hasClaimableReward) Color(0xFF9E5600) else JunglePalette.TextDark,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = (12.5f * scale).coerceIn(11f, 14f).sp
+                )
+            )
+            Box(
+                modifier = Modifier
+                    .clip(timerShape)
+                    .background(Color(0xFF6F4B1E).copy(alpha = 0.14f))
+                    .border(1.dp, Color(0xFF8B5A2B).copy(alpha = 0.30f), timerShape)
+                    .padding(horizontal = (8f * scale).dp, vertical = (3f * scale).dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = DailyLoginPolicy.formatCountdown(remainingMs),
+                    maxLines = 1,
+                    style = MissionTightStyle.copy(
+                        color = JunglePalette.TextDark,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = (9.6f * scale).coerceIn(8.6f, 10.8f).sp
+                    )
+                )
+            }
+        }
+
+        // Connected 5-step milestone bar
+        Row(
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy((4f * scale).dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             status.entries.forEach { entry ->
-                val fill = when (entry.state) {
-                    DailyMissionState.CLAIMED -> Color(0xFFC4B59A)
+                val segColor = when (entry.state) {
+                    DailyMissionState.CLAIMED -> Color(0xFF66B344)
                     DailyMissionState.READY_TO_CLAIM -> Color(0xFFFFC107)
-                    DailyMissionState.IN_PROGRESS -> Color(0xFFE3D2B2)
+                    DailyMissionState.IN_PROGRESS -> Color(0xFF7B5728).copy(alpha = 0.18f)
                 }
-                val ring = when (entry.state) {
-                    DailyMissionState.CLAIMED -> Color(0xFF8F7F66)
+                val segBorder = when (entry.state) {
+                    DailyMissionState.CLAIMED -> Color(0xFF3E7B24)
                     DailyMissionState.READY_TO_CLAIM -> Color(0xFFB26A00)
-                    DailyMissionState.IN_PROGRESS -> Color(0xFFB59462)
+                    DailyMissionState.IN_PROGRESS -> Color(0xFF9B7948).copy(alpha = 0.35f)
                 }
                 Box(
                     modifier = Modifier
-                        .size((13f * scale).coerceIn(11f, 15f).dp)
-                        .clip(CircleShape)
-                        .background(fill)
-                        .border(1.2.dp, ring, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (entry.state == DailyMissionState.CLAIMED) {
-                        CheckGlyph(color = Color.White, modifier = Modifier.size((7.5f * scale).dp))
-                    } else if (entry.state == DailyMissionState.READY_TO_CLAIM) {
-                        Box(
-                            modifier = Modifier
-                                .size((4f * scale).dp)
-                                .clip(CircleShape)
-                                .background(Color.White)
-                        )
-                    }
-                }
+                        .weight(1f)
+                        .height((9f * scale).coerceIn(7f, 11f).dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(segColor)
+                        .border(1.dp, segBorder, RoundedCornerShape(50))
+                )
             }
         }
     }
@@ -439,174 +458,187 @@ private fun MissionBonusChestCard(
         animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
         label = "chestProgress"
     )
+    val showDualActions = chestReady && chestBoosterAdAvailable
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {
                 if (chestReady) {
-                    scaleX = 1f + (pulseScale - 1f) * 0.28f
-                    scaleY = 1f + (pulseScale - 1f) * 0.28f
+                    scaleX = 1f + (pulseScale - 1f) * 0.20f
+                    scaleY = 1f + (pulseScale - 1f) * 0.20f
                 }
             }
             .clip(shape)
             .background(bgBrush)
             .border(width = if (chestReady) 2.dp else 1.4.dp, color = borderColor, shape = shape)
-            .padding(horizontal = (8f * scale).dp, vertical = (7f * scale).dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy((8f * scale).dp)
+            .padding(horizontal = (8.5f * scale).dp, vertical = (8f * scale).dp),
+        verticalArrangement = Arrangement.spacedBy((7f * scale).dp)
     ) {
-        // Left slot aligned with mission row icon badges
-        Box(
-            modifier = Modifier
-                .size(badgeSlot)
-                .clip(RoundedCornerShape((9f * scale).dp))
-                .background(if (chestReady) Color(0xFFFFFBE3) else Color.White.copy(alpha = 0.72f))
-                .border(1.2.dp, borderColor.copy(alpha = 0.72f), RoundedCornerShape((9f * scale).dp)),
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy((8f * scale).dp)
         ) {
-            Image(
-                painter = painterResource(R.drawable.banana_coin),
-                contentDescription = "Bonus Chest",
-                contentScale = ContentScale.Fit,
+            // Left slot aligned with mission row icon badges
+            Box(
                 modifier = Modifier
-                    .size(badgeSlot * 0.72f)
-                    .alpha(if (chestClaimed) 0.55f else 1f)
-            )
-            if (chestClaimed) {
-                Box(
+                    .size(badgeSlot)
+                    .clip(RoundedCornerShape((9f * scale).dp))
+                    .background(if (chestReady) Color(0xFFFFFBE3) else Color.White.copy(alpha = 0.72f))
+                    .border(1.2.dp, borderColor.copy(alpha = 0.72f), RoundedCornerShape((9f * scale).dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.banana_coin),
+                    contentDescription = "Bonus Chest",
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .offset(x = 2.dp, y = 2.dp)
-                        .size(14.dp)
-                        .clip(CircleShape)
-                        .background(JungleButtonStyle.GREEN.mid)
-                        .border(1.3.dp, JungleButtonStyle.GREEN.border, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CheckGlyph(color = Color.White, modifier = Modifier.size(8.dp))
+                        .size(badgeSlot * 0.72f)
+                        .alpha(if (chestClaimed) 0.55f else 1f)
+                )
+                if (chestClaimed) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(x = 2.dp, y = 2.dp)
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(JungleButtonStyle.GREEN.mid)
+                            .border(1.3.dp, JungleButtonStyle.GREEN.border, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CheckGlyph(color = Color.White, modifier = Modifier.size(8.dp))
+                    }
                 }
             }
-        }
 
-        // Middle column aligned with mission row text/progress
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.5.dp)
-        ) {
-            Text(
-                text = when {
-                    chestClaimed -> "5/5 Bonus Claimed"
-                    chestReady -> "5/5 Bonus Ready!"
-                    else -> "5/5 Bonus Chest"
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MissionTightStyle.copy(
-                    color = if (chestClaimed) Color(0xFF2E6B27) else JunglePalette.TextDark,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = (11.8f * scale).coerceIn(10.5f, 13.5f).sp
-                )
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            // Middle column aligned with mission row text/progress
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.5.dp)
             ) {
-                if (!chestClaimed) {
-                    Image(
-                        painter = painterResource(R.drawable.banana_coin),
-                        contentDescription = null,
-                        modifier = Modifier.size((12f * scale).dp)
-                    )
-                }
                 Text(
                     text = when {
-                        chestClaimed -> "Claimed for today"
-                        chestBoosterAdAvailable -> "+${reward.coins} or Ad: +${reward.adCoins} + 1 Booster"
-                        else -> "+${reward.coins} Bananas"
+                        chestClaimed -> "5/5 Bonus Claimed"
+                        chestReady -> "5/5 Bonus Ready!"
+                        else -> "5/5 Bonus Chest"
                     },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MissionTightStyle.copy(
-                        color = JunglePalette.TextDark.copy(alpha = if (chestClaimed) 0.65f else 0.85f),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = (9.4f * scale).coerceIn(8.2f, 10.6f).sp
+                        color = if (chestClaimed) Color(0xFF2E6B27) else JunglePalette.TextDark,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = (12.2f * scale).coerceIn(10.8f, 14f).sp
                     )
                 )
-            }
-            if (!chestClaimed) {
-                MissionProgressBar(
-                    fraction = frac,
-                    fillColor = if (chestReady) JungleButtonStyle.GREEN.mid else Color(0xFFF5A623),
-                    trackColor = Color(0xFF6F4B1E).copy(alpha = 0.20f),
-                    heightDp = (6f * scale).coerceIn(5f, 7f),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-
-        // Fixed-width right slot aligned with mission row actions
-        Box(
-            modifier = Modifier.width(actionSlot),
-            contentAlignment = Alignment.Center
-        ) {
-            when {
-                chestClaimed -> StatusPill(
-                    text = "Done",
-                    textColor = Color(0xFF726149),
-                    scale = scale,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                chestReady && chestBoosterAdAvailable -> Column(
-                    verticalArrangement = Arrangement.spacedBy((4f * scale).dp),
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    ClaimActionPill(
-                        label = "+${reward.coins}",
-                        subLabel = null,
-                        enabled = !claimInFlight,
-                        pulseScale = pulseScale,
-                        scale = scale * 0.92f,
-                        onClick = onClaimChest,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    ClaimActionPill(
-                        label = "AD",
-                        subLabel = "+${reward.adCoins}+1",
-                        enabled = !claimInFlight,
-                        pulseScale = 1f,
-                        scale = scale * 0.88f,
-                        onClick = onClaimChestBoosterAd,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                chestReady -> ClaimActionPill(
-                    label = "+${reward.coins}",
-                    subLabel = null,
-                    enabled = !claimInFlight,
-                    pulseScale = pulseScale,
-                    scale = scale,
-                    onClick = onClaimChest,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                else -> Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height((28f * scale).coerceIn(25f, 32f).dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color(0xFF8B5A2B).copy(alpha = 0.14f))
-                        .border(1.dp, Color(0xFF8B5A2B).copy(alpha = 0.35f), RoundedCornerShape(50)),
-                    contentAlignment = Alignment.Center
-                ) {
+                    if (!chestClaimed) {
+                        Image(
+                            painter = painterResource(R.drawable.banana_coin),
+                            contentDescription = null,
+                            modifier = Modifier.size((12f * scale).dp)
+                        )
+                    }
                     Text(
-                        text = "$completedCount/$totalCount",
+                        text = when {
+                            chestClaimed -> "Claimed for today"
+                            chestBoosterAdAvailable -> "Free +${reward.coins} or Ad: +${reward.adCoins} + 1 Booster"
+                            else -> "+${reward.coins} Bananas"
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         style = MissionTightStyle.copy(
-                            color = JunglePalette.TextDark,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = (10.5f * scale).coerceIn(9.5f, 12f).sp
+                            color = JunglePalette.TextDark.copy(alpha = if (chestClaimed) 0.65f else 0.85f),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = (9.6f * scale).coerceIn(8.4f, 10.8f).sp
                         )
                     )
                 }
+                if (!chestClaimed) {
+                    MissionProgressBar(
+                        fraction = frac,
+                        fillColor = if (chestReady) JungleButtonStyle.GREEN.mid else Color(0xFFF5A623),
+                        trackColor = Color(0xFF6F4B1E).copy(alpha = 0.20f),
+                        heightDp = (6.5f * scale).coerceIn(5.5f, 7.5f),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            if (!showDualActions) {
+                Box(
+                    modifier = Modifier.width(actionSlot),
+                    contentAlignment = Alignment.Center
+                ) {
+                    when {
+                        chestClaimed -> StatusPill(
+                            text = "Done",
+                            textColor = Color(0xFF726149),
+                            scale = scale,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        chestReady -> ClaimActionPill(
+                            label = "+${reward.coins}",
+                            subLabel = null,
+                            enabled = !claimInFlight,
+                            pulseScale = pulseScale,
+                            scale = scale,
+                            onClick = onClaimChest,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        else -> Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height((28f * scale).coerceIn(25f, 32f).dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xFF8B5A2B).copy(alpha = 0.14f))
+                                .border(1.dp, Color(0xFF8B5A2B).copy(alpha = 0.35f), RoundedCornerShape(50)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "$completedCount/$totalCount",
+                                style = MissionTightStyle.copy(
+                                    color = JunglePalette.TextDark,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = (10.5f * scale).coerceIn(9.5f, 12f).sp
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showDualActions) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy((7f * scale).dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ClaimActionPill(
+                    label = "FREE",
+                    subLabel = "+${reward.coins}",
+                    enabled = !claimInFlight,
+                    pulseScale = 1f,
+                    scale = scale,
+                    style = JungleButtonStyle.GREEN,
+                    onClick = onClaimChest,
+                    modifier = Modifier.weight(1f)
+                )
+                ClaimActionPill(
+                    label = "WATCH AD",
+                    subLabel = "+${reward.adCoins} + 1",
+                    enabled = !claimInFlight,
+                    pulseScale = pulseScale,
+                    scale = scale,
+                    style = JungleButtonStyle.BLUE,
+                    onClick = onClaimChestBoosterAd,
+                    modifier = Modifier.weight(1.25f)
+                )
             }
         }
     }
@@ -651,17 +683,35 @@ private fun DailyMissionRow(
         label = "missionBar"
     )
 
+    val accentColor = when (entry.state) {
+        DailyMissionState.CLAIMED -> Color(0xFFB4A389)
+        DailyMissionState.READY_TO_CLAIM -> Color(0xFFF5A623)
+        DailyMissionState.IN_PROGRESS -> Color(0xFFD5A664)
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (isClaimed) 0.78f else 1f)
+            .alpha(if (isClaimed) 0.76f else 1f)
             .clip(shape)
             .background(bgColor)
-            .border(width = if (isReady) 1.8.dp else 1.2.dp, color = borderColor, shape = shape)
-            .padding(horizontal = (7f * scale).dp, vertical = (6.5f * scale).dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy((8f * scale).dp)
+            .border(width = if (isReady) 2.dp else 1.2.dp, color = borderColor, shape = shape),
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        // Bold left accent strip for instant scannability
+        Box(
+            modifier = Modifier
+                .width((5f * scale).coerceIn(4f, 6f).dp)
+                .height((56f * scale).coerceIn(48f, 64f).dp)
+                .background(accentColor)
+        )
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = (7.5f * scale).dp, vertical = (7.5f * scale).dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy((8f * scale).dp)
+        ) {
         MissionKindBadge(entry = entry, sizeDp = badgeSlot)
 
         Column(
@@ -751,6 +801,7 @@ private fun DailyMissionRow(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+        }
         }
     }
 }
@@ -873,6 +924,7 @@ private fun MissionProgressBar(
             .height(heightDp.dp)
             .clip(shape)
             .background(trackColor)
+            .border(0.6.dp, Color(0xFF6F4B1E).copy(alpha = 0.18f), shape)
     ) {
         if (fraction > 0f) {
             Box(
@@ -880,7 +932,15 @@ private fun MissionProgressBar(
                     .fillMaxWidth(fraction.coerceIn(0.06f, 1f))
                     .fillMaxHeight()
                     .clip(shape)
-                    .background(fillColor)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.32f),
+                                fillColor,
+                                fillColor.copy(alpha = 0.90f)
+                            )
+                        )
+                    )
             )
         }
     }
@@ -926,7 +986,8 @@ private fun ClaimActionPill(
     pulseScale: Float,
     scale: Float,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    style: JungleButtonStyle = JungleButtonStyle.GREEN
 ) {
     Box(
         modifier = modifier
@@ -948,7 +1009,7 @@ private fun ClaimActionPill(
         contentAlignment = Alignment.Center
     ) {
         if (enabled) {
-            JunglePillFace(JungleButtonStyle.GREEN)
+            JunglePillFace(style)
         } else {
             val disabledShape = RoundedCornerShape(50)
             Box(
@@ -966,8 +1027,8 @@ private fun ClaimActionPill(
             OutlinedBalooText(
                 text = label,
                 fontSize = (10.2f * scale).coerceIn(9.2f, 11.5f).sp,
-                fillColor = JungleButtonStyle.GREEN.textColor,
-                outlineColor = if (enabled) JungleButtonStyle.GREEN.textOutline else Color(0xFF616161),
+                fillColor = style.textColor,
+                outlineColor = if (enabled) style.textOutline else Color(0xFF616161),
                 outlineWidthDp = 1.dp
             )
             if (subLabel != null) {

@@ -327,67 +327,96 @@ fun PlayerNameDialogOverlay(
             showCloseButton = !resetting,
             onCloseClick = handleClose,
             cardWidth = cardWidth,
-            contentTopPadding = cardWidth * 0.175f,
-            contentBottomPadding = cardWidth * 0.105f,
-            contentHorizontalPadding = cardWidth * 0.105f,
+            contentTopPadding = cardWidth * 0.162f,
+            contentBottomPadding = cardWidth * 0.085f,
+            contentHorizontalPadding = cardWidth * 0.085f,
             modifier = Modifier.popInEntrance(delayIndex = 0)
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(cardWidth * 0.038f)
+                verticalArrangement = Arrangement.spacedBy(cardWidth * 0.032f)
             ) {
                 when {
                     confirmingReset -> {
-                        Text(
-                            text = if (resetting) "Resetting your cloud save…" else
-                                "Reset to Level 1? Your progress, bananas and boosters will be erased on all devices.",
-                            fontFamily = BalooFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = progressTextSize,
-                            color = JunglePalette.TextDark,
-                            textAlign = TextAlign.Center
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color(0xFFFFEFEA), Color(0xFFFCDAD0))
+                                    )
+                                )
+                                .border(
+                                    width = 1.5.dp,
+                                    color = Color(0xFFD94A38).copy(alpha = 0.55f),
+                                    shape = RoundedCornerShape(16.dp)
+                                )
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (resetting) "Resetting your cloud save…" else
+                                    "Reset to Level 1? Your progress, bananas and boosters will be erased on all devices.",
+                                fontFamily = BalooFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = progressTextSize,
+                                color = JunglePalette.TextDark,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                         if (!resetting) {
-                            JungleGlossyPillButton(
-                                style = JungleButtonStyle.RED,
-                                onClick = onReset,
-                                height = cardWidth * 0.145f,
-                                modifier = Modifier.fillMaxWidth(0.84f)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.032f)
                             ) {
-                                OutlinedBalooText(
-                                    text = "Reset",
-                                    fontSize = buttonTextSize,
-                                    fillColor = JungleButtonStyle.RED.textColor,
-                                    outlineColor = JungleButtonStyle.RED.textOutline,
-                                    outlineWidthDp = 2.5.dp
-                                )
-                            }
-                            JungleGlossyPillButton(
-                                style = JungleButtonStyle.ORANGE,
-                                onClick = { confirmingReset = false },
-                                height = cardWidth * 0.145f,
-                                modifier = Modifier.fillMaxWidth(0.84f)
-                            ) {
-                                OutlinedBalooText(
-                                    text = "Cancel",
-                                    fontSize = buttonTextSize,
-                                    fillColor = JungleButtonStyle.ORANGE.textColor,
-                                    outlineColor = JungleButtonStyle.ORANGE.textOutline,
-                                    outlineWidthDp = 2.5.dp
-                                )
+                                JungleGlossyPillButton(
+                                    style = JungleButtonStyle.ORANGE,
+                                    onClick = { confirmingReset = false },
+                                    height = cardWidth * 0.145f,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    OutlinedBalooText(
+                                        text = "Cancel",
+                                        fontSize = buttonTextSize,
+                                        fillColor = JungleButtonStyle.ORANGE.textColor,
+                                        outlineColor = JungleButtonStyle.ORANGE.textOutline,
+                                        outlineWidthDp = 2.dp
+                                    )
+                                }
+                                JungleGlossyPillButton(
+                                    style = JungleButtonStyle.RED,
+                                    onClick = onReset,
+                                    height = cardWidth * 0.145f,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    OutlinedBalooText(
+                                        text = "Reset",
+                                        fontSize = buttonTextSize,
+                                        fillColor = JungleButtonStyle.RED.textColor,
+                                        outlineColor = JungleButtonStyle.RED.textOutline,
+                                        outlineWidthDp = 2.dp
+                                    )
+                                }
                             }
                         }
                     }
 
                     editingName -> {
                         val canSave = draftName.isNotEmpty()
+                        val liveInitial = draftName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: initial
+                        PlayerAvatarMedallion(
+                            avatarBitmap = avatarBitmap,
+                            initial = liveInitial,
+                            size = cardWidth * 0.18f
+                        )
                         Text(
                             text = "Up to ${UserProfileEntity.MAX_PLAYER_NAME_LENGTH} letters",
                             fontFamily = BalooFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = progressTextSize,
-                            color = JunglePalette.TextDark.copy(alpha = 0.8f),
+                            fontSize = statLabelSize,
+                            color = JunglePalette.WoodDark.copy(alpha = 0.85f),
                             textAlign = TextAlign.Center
                         )
                         Box(
@@ -397,15 +426,12 @@ fun PlayerNameDialogOverlay(
                                 .clip(RoundedCornerShape(percent = 50))
                                 .background(
                                     Brush.verticalGradient(
-                                        listOf(
-                                            JunglePalette.RecessedPillTopShadow,
-                                            JunglePalette.RecessedPillBg
-                                        )
+                                        listOf(Color(0xFFEAD2A4), Color(0xFFFFF8E5))
                                     )
                                 )
                                 .border(
-                                    width = 2.dp,
-                                    color = JunglePalette.WoodMid.copy(alpha = 0.7f),
+                                    width = 2.2.dp,
+                                    color = if (canSave) JunglePalette.LeafMid else JunglePalette.WoodMid.copy(alpha = 0.7f),
                                     shape = RoundedCornerShape(percent = 50)
                                 )
                                 .padding(horizontal = cardWidth * 0.065f),
@@ -442,21 +468,28 @@ fun PlayerNameDialogOverlay(
                                     fontFamily = BalooFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = nameTextSize,
-                                    color = JunglePalette.TextDark.copy(alpha = 0.45f),
+                                    color = JunglePalette.TextDark.copy(alpha = 0.42f),
                                     textAlign = TextAlign.Center
                                 )
                             }
                         }
-                        Text(
-                            text = "${draftName.length}/${UserProfileEntity.MAX_PLAYER_NAME_LENGTH}",
-                            fontFamily = BalooFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = statLabelSize,
-                            color = JunglePalette.TextDark.copy(alpha = 0.68f)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(percent = 50))
+                                .background(JunglePalette.WoodDark.copy(alpha = 0.14f))
+                                .padding(horizontal = 10.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "${draftName.length} / ${UserProfileEntity.MAX_PLAYER_NAME_LENGTH}",
+                                fontFamily = BalooFontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = statLabelSize,
+                                color = JunglePalette.WoodDark
+                            )
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.035f)
+                            horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.032f)
                         ) {
                             JungleGlossyPillButton(
                                 style = JungleButtonStyle.ORANGE,
@@ -464,7 +497,7 @@ fun PlayerNameDialogOverlay(
                                     keyboardController?.hide()
                                     editingName = false
                                 },
-                                height = cardWidth * 0.15f,
+                                height = cardWidth * 0.148f,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 OutlinedBalooText(
@@ -479,7 +512,7 @@ fun PlayerNameDialogOverlay(
                                 style = JungleButtonStyle.GREEN,
                                 onClick = { if (canSave) submitName() },
                                 enabled = canSave,
-                                height = cardWidth * 0.15f,
+                                height = cardWidth * 0.148f,
                                 modifier = Modifier
                                     .weight(1f)
                                     .alpha(if (canSave) 1f else 0.55f)
@@ -496,502 +529,387 @@ fun PlayerNameDialogOverlay(
                     }
 
                     else -> {
-                        // Hero Identity Card: Avatar initial + Player name + inline Edit pencil
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(
-                                            JunglePalette.RecessedPillTopShadow.copy(alpha = 0.85f),
-                                            JunglePalette.RecessedPillBg
-                                        )
-                                    )
-                                )
-                                .border(
-                                    width = 1.2.dp,
-                                    color = JunglePalette.WoodHighlight.copy(alpha = 0.65f),
-                                    shape = RoundedCornerShape(18.dp)
-                                )
-                                .padding(
-                                    horizontal = cardWidth * 0.038f,
-                                    vertical = cardWidth * 0.028f
-                                ),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.03f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(cardWidth * 0.132f)
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(JunglePalette.LeafBright, JunglePalette.LeafDark)
-                                        )
-                                    )
-                                    .border(
-                                        width = 2.dp,
-                                        color = JunglePalette.StarGoldMid,
-                                        shape = CircleShape
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (avatarBitmap != null && !avatarBitmap.isRecycled) {
-                                    val avatarImage = remember(avatarBitmap) { avatarBitmap.asImageBitmap() }
-                                    Image(
-                                        bitmap = avatarImage,
-                                        contentDescription = "Player avatar",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clip(CircleShape)
-                                    )
-                                } else {
-                                    OutlinedBalooText(
-                                        text = initial,
-                                        fontSize = (cardWidth.value * 0.075f).coerceIn(20f, 26f).sp,
-                                        fillColor = JunglePalette.TitleCream,
-                                        outlineColor = JunglePalette.LeafDark,
-                                        outlineWidthDp = 1.8.dp
-                                    )
-                                }
-                            }
-
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy((-7).dp)
-                            ) {
-                                Text(
-                                    text = playerName,
-                                    style = TextStyle(
-                                        fontFamily = BalooFontFamily,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = nameTextSize,
-                                        lineHeight = (nameTextSize.value * 0.95f).sp,
-                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                        color = JunglePalette.TextDark
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = PlayGamesStats.titleForCompletedLevels(safeCompleted),
-                                    style = TextStyle(
-                                        fontFamily = BalooFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = statLabelSize,
-                                        lineHeight = (statLabelSize.value * 1.0f).sp,
-                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                        color = JunglePalette.WoodDark.copy(alpha = 0.85f)
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            // Circular edit-name pencil button
-                            Box(
-                                modifier = Modifier
-                                    .size((cardWidth * 0.108f).coerceIn(34.dp, 40.dp))
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(JunglePalette.StarGoldTop, JunglePalette.StarGoldBottom)
-                                        )
-                                    )
-                                    .border(
-                                        width = 1.5.dp,
-                                        color = JunglePalette.OutlineDark,
-                                        shape = CircleShape
-                                    )
-                                    .clickable(
-                                        role = Role.Button,
-                                        onClick = { editingName = true }
-                                    )
-                                    .semantics { contentDescription = "Edit player name" },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Canvas(modifier = Modifier.size((cardWidth * 0.056f).coerceIn(17.dp, 22.dp))) {
-                                    val w = size.width
-                                    val h = size.height
-                                    val stroke = Stroke(
-                                        width = w * 0.14f,
-                                        cap = StrokeCap.Round,
-                                        join = StrokeJoin.Round
-                                    )
-                                    val body = Path().apply {
-                                        moveTo(w * 0.24f, h * 0.76f)
-                                        lineTo(w * 0.72f, h * 0.28f)
-                                        lineTo(w * 0.84f, h * 0.40f)
-                                        lineTo(w * 0.36f, h * 0.88f)
-                                        lineTo(w * 0.16f, h * 0.90f)
-                                        close()
-                                    }
-                                    drawPath(body, color = JunglePalette.OutlineDark, style = stroke)
-                                    drawLine(
-                                        color = JunglePalette.OutlineDark,
-                                        start = Offset(w * 0.62f, h * 0.38f),
-                                        end = Offset(w * 0.74f, h * 0.50f),
-                                        strokeWidth = w * 0.12f,
-                                        cap = StrokeCap.Round
-                                    )
-                                }
-                            }
-                        }
-
-                        // Compact 2-tile stat row: Current Level + Total Stars (earned / max)
                         val maxPossibleStars = safeCompleted * 3
                         val safeTotalStars = totalStars.coerceIn(0, maxPossibleStars)
                         val safeThreeStar = threeStarLevels.coerceIn(0, safeCompleted)
                         val masteryFraction = if (safeCompleted > 0) {
                             (safeThreeStar.toFloat() / safeCompleted.toFloat()).coerceIn(0f, 1f)
                         } else 0f
+                        val rankTitle = PlayGamesStats.titleForCompletedLevels(safeCompleted)
 
-                        val statPillHeight = (cardWidth * 0.092f).coerceIn(28.dp, 32.dp)
-                        val statPillTextSize = (cardWidth.value * 0.045f).coerceIn(13f, 16f).sp
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.03f)
+                        // 1. Premium Hero Crest Banner: gold-rimmed avatar + name + rank badge + edit button
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(JunglePalette.WoodDark.copy(alpha = 0.25f))
+                                .padding(bottom = 3.dp)
                         ) {
-                            // Current Level tile
-                            Column(
+                            Row(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(20.dp))
                                     .background(
                                         Brush.verticalGradient(
                                             listOf(
-                                                JunglePalette.CreamTop,
-                                                JunglePalette.RecessedPillBg.copy(alpha = 0.88f)
+                                                Color(0xFFFFDF8F),
+                                                Color(0xFFF3B34C),
+                                                Color(0xFFD98E2E)
                                             )
                                         )
                                     )
                                     .border(
-                                        width = 1.2.dp,
-                                        color = JunglePalette.WoodHighlight.copy(alpha = 0.65f),
-                                        shape = RoundedCornerShape(16.dp)
+                                        width = 1.6.dp,
+                                        color = JunglePalette.OutlineDark.copy(alpha = 0.7f),
+                                        shape = RoundedCornerShape(20.dp)
                                     )
                                     .padding(
-                                        horizontal = cardWidth * 0.03f,
-                                        vertical = cardWidth * 0.026f
+                                        horizontal = cardWidth * 0.036f,
+                                        vertical = cardWidth * 0.030f
                                     ),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.032f)
                             ) {
-                                Text(
-                                    text = "Current Level",
-                                    style = TextStyle(
-                                        fontFamily = BalooFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = statLabelSize,
-                                        lineHeight = (statLabelSize.value * 1.05f).sp,
-                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                        color = JunglePalette.WoodDark
-                                    ),
-                                    maxLines = 1
+                                PlayerAvatarMedallion(
+                                    avatarBitmap = avatarBitmap,
+                                    initial = initial,
+                                    size = (cardWidth * 0.17f).coerceIn(50.dp, 62.dp)
                                 )
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    OutlinedBalooText(
+                                        text = playerName,
+                                        fontSize = (cardWidth.value * 0.068f).coerceIn(18f, 24f).sp,
+                                        fillColor = Color.White,
+                                        outlineColor = JunglePalette.OutlineDark,
+                                        outlineWidthDp = 2.dp
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(percent = 50))
+                                            .background(JunglePalette.OutlineDark.copy(alpha = 0.30f))
+                                            .border(
+                                                width = 1.dp,
+                                                color = Color.White.copy(alpha = 0.32f),
+                                                shape = RoundedCornerShape(percent = 50)
+                                            )
+                                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Image(
+                                            painter = painterResource(id = R.drawable.star),
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier.size((cardWidth * 0.036f).coerceIn(11.dp, 13.dp))
+                                        )
+                                        Text(
+                                            text = rankTitle,
+                                            style = TextStyle(
+                                                fontFamily = BalooFontFamily,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = (cardWidth.value * 0.034f).coerceIn(10f, 12f).sp,
+                                                lineHeight = 12.sp,
+                                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                                color = JunglePalette.TitleCream
+                                            ),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                // Glossy circular Edit-Name button with crisp filled pencil icon
                                 Box(
                                     modifier = Modifier
-                                        .height(statPillHeight)
-                                        .clip(RoundedCornerShape(percent = 50))
+                                        .size((cardWidth * 0.112f).coerceIn(34.dp, 40.dp))
+                                        .clip(CircleShape)
                                         .background(
                                             Brush.verticalGradient(
-                                                listOf(JunglePalette.LeafBright, JunglePalette.LeafDark)
+                                                listOf(Color(0xFFFFF8D6), Color(0xFFFFD864))
                                             )
                                         )
                                         .border(
-                                            width = 1.5.dp,
-                                            color = JunglePalette.OutlineDark.copy(alpha = 0.55f),
-                                            shape = RoundedCornerShape(percent = 50)
+                                            width = 1.8.dp,
+                                            color = JunglePalette.OutlineDark,
+                                            shape = CircleShape
                                         )
-                                        .padding(horizontal = 16.dp),
+                                        .clickable(
+                                            role = Role.Button,
+                                            onClick = { editingName = true }
+                                        )
+                                        .semantics { contentDescription = "Edit player name" },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    OutlinedBalooText(
-                                        text = "$safeCurrent",
-                                        fontSize = statPillTextSize,
-                                        fillColor = JunglePalette.TitleCream,
-                                        outlineColor = JunglePalette.LeafDark,
-                                        outlineWidthDp = 1.5.dp
-                                    )
+                                    Canvas(modifier = Modifier.size((cardWidth * 0.056f).coerceIn(16.dp, 20.dp))) {
+                                        val w = size.width
+                                        val h = size.height
+                                        val body = Path().apply {
+                                            moveTo(w * 0.25f, h * 0.72f)
+                                            lineTo(w * 0.68f, h * 0.22f)
+                                            lineTo(w * 0.84f, h * 0.36f)
+                                            lineTo(w * 0.41f, h * 0.86f)
+                                            lineTo(w * 0.15f, h * 0.90f)
+                                            close()
+                                        }
+                                        drawPath(body, color = Color(0xFFE67E22))
+                                        drawPath(
+                                            body,
+                                            color = JunglePalette.OutlineDark,
+                                            style = Stroke(width = w * 0.11f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                        )
+                                        // Crisp tip
+                                        val tip = Path().apply {
+                                            moveTo(w * 0.25f, h * 0.72f)
+                                            lineTo(w * 0.41f, h * 0.86f)
+                                            lineTo(w * 0.15f, h * 0.90f)
+                                            close()
+                                        }
+                                        drawPath(tip, color = JunglePalette.OutlineDark)
+                                        // Eraser collar line
+                                        drawLine(
+                                            color = Color.White.copy(alpha = 0.85f),
+                                            start = Offset(w * 0.59f, h * 0.33f),
+                                            end = Offset(w * 0.74f, h * 0.46f),
+                                            strokeWidth = w * 0.10f,
+                                            cap = StrokeCap.Round
+                                        )
+                                    }
                                 }
                             }
+                        }
 
-                            // Total Stars tile (earned / max for completed levels)
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(
-                                                JunglePalette.CreamTop,
-                                                JunglePalette.RecessedPillBg.copy(alpha = 0.88f)
+                        // 2. Clean 3D Stat Showcase Duo (no boxy nested pills!)
+                        val statNumberSize = (cardWidth.value * 0.082f).coerceIn(22f, 28f).sp
+                        val statKickerSize = (cardWidth.value * 0.032f).coerceIn(9.5f, 11.5f).sp
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.030f)
+                        ) {
+                            PlayerStatCard(
+                                kicker = "CURRENT LEVEL",
+                                primaryValue = safeCurrent.toString(),
+                                secondaryValue = null,
+                                accentTop = JunglePalette.LeafBright,
+                                accentBottom = JunglePalette.LeafDark,
+                                lipColor = Color(0xFF145208),
+                                numberSize = statNumberSize,
+                                kickerSize = statKickerSize,
+                                modifier = Modifier.weight(1f),
+                                icon = {
+                                    // Crisp glossy flag/map beacon dot
+                                    Box(
+                                        modifier = Modifier
+                                            .size((cardWidth * 0.068f).coerceIn(20.dp, 24.dp))
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.24f))
+                                            .border(1.2.dp, Color.White.copy(alpha = 0.65f), CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Canvas(modifier = Modifier.size(11.dp)) {
+                                            val w = size.width
+                                            val h = size.height
+                                            drawLine(
+                                                color = Color.White,
+                                                start = Offset(w * 0.25f, h * 0.14f),
+                                                end = Offset(w * 0.25f, h * 0.90f),
+                                                strokeWidth = w * 0.16f,
+                                                cap = StrokeCap.Round
                                             )
-                                        )
-                                    )
-                                    .border(
-                                        width = 1.2.dp,
-                                        color = JunglePalette.WoodHighlight.copy(alpha = 0.65f),
-                                        shape = RoundedCornerShape(16.dp)
-                                    )
-                                    .padding(
-                                        horizontal = cardWidth * 0.03f,
-                                        vertical = cardWidth * 0.026f
-                                    ),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Text(
-                                    text = "Total Stars",
-                                    style = TextStyle(
-                                        fontFamily = BalooFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = statLabelSize,
-                                        lineHeight = (statLabelSize.value * 1.05f).sp,
-                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                        color = JunglePalette.WoodDark
-                                    ),
-                                    maxLines = 1
-                                )
-                                Row(
-                                    modifier = Modifier
-                                        .height(statPillHeight)
-                                        .clip(RoundedCornerShape(percent = 50))
-                                        .background(
-                                            Brush.verticalGradient(
-                                                listOf(JunglePalette.StarGoldTop, JunglePalette.StarGoldBottom)
-                                            )
-                                        )
-                                        .border(
-                                            width = 1.5.dp,
-                                            color = JunglePalette.OutlineDark.copy(alpha = 0.55f),
-                                            shape = RoundedCornerShape(percent = 50)
-                                        )
-                                        .padding(horizontal = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
+                                            val flag = Path().apply {
+                                                moveTo(w * 0.28f, h * 0.16f)
+                                                lineTo(w * 0.88f, h * 0.36f)
+                                                lineTo(w * 0.28f, h * 0.56f)
+                                                close()
+                                            }
+                                            drawPath(flag, color = Color.White)
+                                        }
+                                    }
+                                }
+                            )
+
+                            PlayerStatCard(
+                                kicker = "TOTAL STARS",
+                                primaryValue = safeTotalStars.toString(),
+                                secondaryValue = if (safeCompleted > 0) "/ $maxPossibleStars" else null,
+                                accentTop = Color(0xFFFFC933),
+                                accentBottom = Color(0xFFE07A00),
+                                lipColor = Color(0xFF9C4D00),
+                                numberSize = statNumberSize,
+                                kickerSize = statKickerSize,
+                                modifier = Modifier.weight(1f),
+                                icon = {
                                     Image(
                                         painter = painterResource(id = R.drawable.star),
                                         contentDescription = null,
                                         contentScale = ContentScale.Fit,
-                                        modifier = Modifier.size((cardWidth * 0.048f).coerceIn(14.dp, 17.dp))
-                                    )
-                                    OutlinedBalooText(
-                                        text = if (safeCompleted > 0) "$safeTotalStars/$maxPossibleStars" else "0",
-                                        fontSize = statPillTextSize,
-                                        fillColor = JunglePalette.TitleCream,
-                                        outlineColor = JunglePalette.OutlineDark,
-                                        outlineWidthDp = 1.4.dp
+                                        modifier = Modifier.size((cardWidth * 0.070f).coerceIn(21.dp, 25.dp))
                                     )
                                 }
-                            }
+                            )
                         }
 
-                        // 3-Star Mastery bar (e.g., 26 / 30 -> 30 / 30 on replay)
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.star),
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Fit,
-                                        modifier = Modifier.size((cardWidth * 0.044f).coerceIn(13.dp, 16.dp))
-                                    )
-                                    Text(
-                                        text = "3-Star Levels",
-                                        style = TextStyle(
-                                            fontFamily = BalooFontFamily,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = statLabelSize,
-                                            lineHeight = (statLabelSize.value * 1.1f).sp,
-                                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                            color = JunglePalette.WoodDark
-                                        )
-                                    )
-                                }
-                                Text(
-                                    text = "$safeThreeStar / $safeCompleted",
-                                    style = TextStyle(
-                                        fontFamily = BalooFontFamily,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = statLabelSize,
-                                        lineHeight = (statLabelSize.value * 1.1f).sp,
-                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                        color = JunglePalette.StarGoldBottom
-                                    )
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height((cardWidth * 0.040f).coerceIn(11.dp, 14.dp))
-                                    .clip(RoundedCornerShape(percent = 50))
-                                    .background(JunglePalette.WoodDark.copy(alpha = 0.28f))
-                                    .border(
-                                        width = 1.2.dp,
-                                        color = JunglePalette.OutlineDark.copy(alpha = 0.55f),
-                                        shape = RoundedCornerShape(percent = 50)
-                                    )
-                            ) {
-                                if (masteryFraction > 0f) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxHeight()
-                                            .fillMaxWidth(masteryFraction.coerceAtLeast(0.04f))
-                                            .clip(RoundedCornerShape(percent = 50))
-                                            .background(
-                                                Brush.verticalGradient(
-                                                    listOf(
-                                                        JunglePalette.StarGoldTop,
-                                                        JunglePalette.StarGoldMid,
-                                                        JunglePalette.StarGoldBottom
-                                                    )
-                                                )
-                                            )
-                                    )
-                                }
-                            }
-                        }
-
-                        // Chapter / Journey progress bar (always visible)
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = progressLabel,
-                                    style = TextStyle(
-                                        fontFamily = BalooFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = statLabelSize,
-                                        lineHeight = (statLabelSize.value * 1.1f).sp,
-                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                        color = JunglePalette.WoodDark
-                                    )
-                                )
-                                Text(
-                                    text = progressValueText,
-                                    style = TextStyle(
-                                        fontFamily = BalooFontFamily,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = statLabelSize,
-                                        lineHeight = (statLabelSize.value * 1.1f).sp,
-                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                        color = JunglePalette.LeafDark
-                                    )
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height((cardWidth * 0.040f).coerceIn(11.dp, 14.dp))
-                                    .clip(RoundedCornerShape(percent = 50))
-                                    .background(JunglePalette.WoodDark.copy(alpha = 0.28f))
-                                    .border(
-                                        width = 1.2.dp,
-                                        color = JunglePalette.OutlineDark.copy(alpha = 0.55f),
-                                        shape = RoundedCornerShape(percent = 50)
-                                    )
-                            ) {
-                                if (progressFraction > 0f) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxHeight()
-                                            .fillMaxWidth(progressFraction.coerceAtLeast(0.04f))
-                                            .clip(RoundedCornerShape(percent = 50))
-                                            .background(
-                                                Brush.verticalGradient(
-                                                    listOf(
-                                                        JunglePalette.LeafHighlight,
-                                                        JunglePalette.LeafMid,
-                                                        JunglePalette.LeafDark
-                                                    )
-                                                )
-                                            )
-                                    )
-                                }
-                            }
-                        }
-
-                        // Next Star / 3-Star badge mini-goal right above Medals button
+                        // 3. Unified Recessed Progress Panel (both glossy bars + Next Badge milestone)
                         val nextGoal = PlayGamesStats.nextStarGoal(
                             totalStars = safeTotalStars,
                             threeStarLevels = safeThreeStar
                         )
-                        val hintTextSize = (cardWidth.value * 0.036f).coerceIn(10.5f, 12.5f).sp
-                        val hintText = if (nextGoal != null) {
-                            val unit = if (nextGoal.isThreeStarGoal) "3★" else "★"
-                            "Next: ${nextGoal.title} (${nextGoal.current}/${nextGoal.target} $unit)"
-                        } else {
-                            "All Star Badges Unlocked!"
-                        }
-                        Row(
+                        val barHeight = (cardWidth * 0.044f).coerceIn(13.dp, 15.dp)
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(18.dp))
                                 .background(
-                                    Brush.horizontalGradient(
+                                    Brush.verticalGradient(
                                         listOf(
-                                            JunglePalette.StarGoldTop.copy(alpha = 0.24f),
-                                            JunglePalette.CreamTop
+                                            JunglePalette.RecessedPillTopShadow.copy(alpha = 0.70f),
+                                            JunglePalette.CreamTop.copy(alpha = 0.85f)
                                         )
                                     )
                                 )
                                 .border(
-                                    width = 1.dp,
-                                    color = JunglePalette.StarGoldBottom.copy(alpha = 0.48f),
-                                    shape = RoundedCornerShape(12.dp)
+                                    width = 1.2.dp,
+                                    color = JunglePalette.WoodHighlight.copy(alpha = 0.55f),
+                                    shape = RoundedCornerShape(18.dp)
                                 )
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.star),
-                                contentDescription = null,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.size((cardWidth * 0.044f).coerceIn(13.dp, 16.dp))
-                            )
-                            Text(
-                                text = hintText,
-                                style = TextStyle(
-                                    fontFamily = BalooFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = hintTextSize,
-                                    lineHeight = (hintTextSize.value * 1.15f).sp,
-                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                    color = JunglePalette.WoodDark
+                                .padding(
+                                    horizontal = cardWidth * 0.040f,
+                                    vertical = cardWidth * 0.032f
                                 ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                            verticalArrangement = Arrangement.spacedBy(cardWidth * 0.026f)
+                        ) {
+                            PlayerGlossyProgressRow(
+                                label = "3-Star Levels",
+                                valueText = "$safeThreeStar / $safeCompleted",
+                                valueColor = Color(0xFFB55D00),
+                                fraction = masteryFraction,
+                                fillColors = listOf(
+                                    JunglePalette.StarGoldTop,
+                                    JunglePalette.StarGoldMid,
+                                    JunglePalette.StarGoldBottom
+                                ),
+                                barHeight = barHeight,
+                                labelSize = statLabelSize,
+                                leadingIcon = {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.star),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.size((cardWidth * 0.046f).coerceIn(13.dp, 16.dp))
+                                    )
+                                }
                             )
+
+                            PlayerGlossyProgressRow(
+                                label = progressLabel,
+                                valueText = progressValueText,
+                                valueColor = JunglePalette.LeafDark,
+                                fraction = progressFraction,
+                                fillColors = listOf(
+                                    JunglePalette.LeafHighlight,
+                                    JunglePalette.LeafMid,
+                                    JunglePalette.LeafDark
+                                ),
+                                barHeight = barHeight,
+                                labelSize = statLabelSize,
+                                leadingIcon = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size((cardWidth * 0.036f).coerceIn(10.dp, 12.dp))
+                                            .clip(CircleShape)
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    listOf(JunglePalette.LeafBright, JunglePalette.LeafDark)
+                                                )
+                                            )
+                                            .border(1.dp, JunglePalette.OutlineDark.copy(alpha = 0.45f), CircleShape)
+                                    )
+                                }
+                            )
+
+                            // Integrated Next Badge Goal footer ribbon
+                            val hintTextSize = (cardWidth.value * 0.035f).coerceIn(10.5f, 12.5f).sp
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                JunglePalette.StarGoldTop.copy(alpha = 0.34f),
+                                                JunglePalette.StarGoldMid.copy(alpha = 0.14f)
+                                            )
+                                        )
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        color = JunglePalette.StarGoldBottom.copy(alpha = 0.45f),
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.star),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.size((cardWidth * 0.044f).coerceIn(13.dp, 15.dp))
+                                    )
+                                    Text(
+                                        text = if (nextGoal != null) "Next: ${nextGoal.title}" else "All Star Badges Unlocked!",
+                                        style = TextStyle(
+                                            fontFamily = BalooFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = hintTextSize,
+                                            lineHeight = (hintTextSize.value * 1.15f).sp,
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                            color = JunglePalette.TextDark
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (nextGoal != null) {
+                                    val unit = if (nextGoal.isThreeStarGoal) "3★" else "★"
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(percent = 50))
+                                            .background(JunglePalette.WoodDark.copy(alpha = 0.14f))
+                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "${nextGoal.current}/${nextGoal.target} $unit",
+                                            style = TextStyle(
+                                                fontFamily = BalooFontFamily,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontSize = (hintTextSize.value - 0.5f).sp,
+                                                lineHeight = (hintTextSize.value * 1.1f).sp,
+                                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                                color = Color(0xFF9C4D00)
+                                            ),
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
                         }
 
-                        // Quick access to Play Games Medals & Leaderboards right from Profile
+                        // 4. Balanced Action Row: Medals (Orange) | Scores (Green) | Share (Blue)
                         val actionBtnHeight = (cardWidth * 0.145f).coerceIn(42.dp, 48.dp)
                         val actionTextSize = (cardWidth.value * 0.048f).coerceIn(13f, 16f).sp
-                        val actionIconSize = (cardWidth * 0.062f).coerceIn(18.dp, 21.dp)
+                        val actionIconSize = (cardWidth * 0.060f).coerceIn(18.dp, 21.dp)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.03f)
+                            horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.028f)
                         ) {
                             JungleGlossyPillButton(
                                 style = JungleButtonStyle.ORANGE,
@@ -1058,7 +976,7 @@ fun PlayerNameDialogOverlay(
                             }
 
                             JungleGlossyCircleButton(
-                                style = JungleButtonStyle.ORANGE,
+                                style = JungleButtonStyle.BLUE,
                                 size = actionBtnHeight,
                                 onClick = {
                                     ShareChallenge.shareProfile(
@@ -1071,7 +989,7 @@ fun PlayerNameDialogOverlay(
                             ) {
                                 JungleShareIcon(
                                     color = Color.White,
-                                    modifier = Modifier.size(actionBtnHeight * 0.50f)
+                                    modifier = Modifier.size(actionBtnHeight * 0.48f)
                                 )
                             }
                         }
@@ -1079,40 +997,270 @@ fun PlayerNameDialogOverlay(
                         if (showCloudSignIn) {
                             val retryDesc = stringResource(id = R.string.txt_cloud_signin_retry_desc)
                             JungleGlossyPillButton(
-                                style = JungleButtonStyle.ORANGE,
+                                style = JungleButtonStyle.BLUE,
                                 onClick = onCloudSignIn,
-                                height = cardWidth * 0.145f,
+                                height = (cardWidth * 0.125f).coerceIn(38.dp, 44.dp),
                                 modifier = Modifier
-                                    .fillMaxWidth(0.86f)
+                                    .fillMaxWidth()
                                     .semantics { contentDescription = retryDesc }
                             ) {
                                 OutlinedBalooText(
                                     text = stringResource(id = R.string.txt_cloud_signin_retry),
                                     fontSize = progressTextSize,
-                                    fillColor = JungleButtonStyle.ORANGE.textColor,
-                                    outlineColor = JungleButtonStyle.ORANGE.textOutline,
-                                    outlineWidthDp = 2.dp
+                                    fillColor = JungleButtonStyle.BLUE.textColor,
+                                    outlineColor = JungleButtonStyle.BLUE.textOutline,
+                                    outlineWidthDp = 1.8.dp
                                 )
                             }
                         }
 
+                        // Subtle debug-only reset action so it doesn't overpower the profile layout
                         if (allowTestReset) {
-                            JungleGlossyPillButton(
-                                style = JungleButtonStyle.RED,
-                                onClick = { confirmingReset = true },
-                                height = cardWidth * 0.145f,
-                                modifier = Modifier.fillMaxWidth(0.86f)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(percent = 50))
+                                    .background(Color(0xFFD94A38).copy(alpha = 0.12f))
+                                    .border(
+                                        width = 1.dp,
+                                        color = Color(0xFFD94A38).copy(alpha = 0.45f),
+                                        shape = RoundedCornerShape(percent = 50)
+                                    )
+                                    .clickable(role = Role.Button, onClick = { confirmingReset = true })
+                                    .padding(horizontal = 16.dp, vertical = 6.dp)
                             ) {
-                                OutlinedBalooText(
+                                Text(
                                     text = "Reset Test Progress",
-                                    fontSize = progressTextSize,
-                                    fillColor = JungleButtonStyle.RED.textColor,
-                                    outlineColor = JungleButtonStyle.RED.textOutline,
-                                    outlineWidthDp = 2.dp
+                                    fontFamily = BalooFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = statLabelSize,
+                                    color = Color(0xFFAA2E1E)
                                 )
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerAvatarMedallion(
+    avatarBitmap: Bitmap?,
+    initial: String,
+    size: androidx.compose.ui.unit.Dp
+) {
+    val ringWidth = (size * 0.065f).coerceAtLeast(2.5.dp)
+    Box(
+        modifier = Modifier.size(size),
+        contentAlignment = Alignment.Center
+    ) {
+        // Subtle grounding shadow
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .offset(y = 2.dp)
+                .clip(CircleShape)
+                .background(JunglePalette.OutlineDark.copy(alpha = 0.30f))
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(JunglePalette.StarGoldTop, JunglePalette.StarGoldBottom)
+                    )
+                )
+                .border(1.5.dp, JunglePalette.OutlineDark.copy(alpha = 0.75f), CircleShape)
+                .padding(ringWidth)
+                .clip(CircleShape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(JunglePalette.LeafBright, JunglePalette.LeafDark)
+                    )
+                )
+                .border(1.2.dp, Color.White.copy(alpha = 0.80f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            if (avatarBitmap != null && !avatarBitmap.isRecycled) {
+                val avatarImage = remember(avatarBitmap) { avatarBitmap.asImageBitmap() }
+                Image(
+                    bitmap = avatarImage,
+                    contentDescription = "Player avatar",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                OutlinedBalooText(
+                    text = initial,
+                    fontSize = (size.value * 0.44f).coerceIn(18f, 26f).sp,
+                    fillColor = JunglePalette.TitleCream,
+                    outlineColor = JunglePalette.LeafDark,
+                    outlineWidthDp = 2.dp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerStatCard(
+    kicker: String,
+    primaryValue: String,
+    secondaryValue: String?,
+    accentTop: Color,
+    accentBottom: Color,
+    lipColor: Color,
+    numberSize: androidx.compose.ui.unit.TextUnit,
+    kickerSize: androidx.compose.ui.unit.TextUnit,
+    modifier: Modifier = Modifier,
+    icon: @Composable () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(lipColor)
+            .padding(bottom = 3.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(Brush.verticalGradient(listOf(accentTop, accentBottom)))
+                .border(
+                    width = 1.6.dp,
+                    color = JunglePalette.OutlineDark.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(18.dp)
+                )
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                icon()
+                OutlinedBalooText(
+                    text = primaryValue,
+                    fontSize = numberSize,
+                    fillColor = Color.White,
+                    outlineColor = JunglePalette.OutlineDark,
+                    outlineWidthDp = 2.dp
+                )
+                if (secondaryValue != null) {
+                    Text(
+                        text = secondaryValue,
+                        style = TextStyle(
+                            fontFamily = BalooFontFamily,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = (kickerSize.value + 1.5f).sp,
+                            lineHeight = (kickerSize.value + 2f).sp,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            color = Color.White.copy(alpha = 0.90f)
+                        ),
+                        maxLines = 1
+                    )
+                }
+            }
+            Text(
+                text = kicker,
+                style = TextStyle(
+                    fontFamily = BalooFontFamily,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = kickerSize,
+                    lineHeight = (kickerSize.value * 1.1f).sp,
+                    letterSpacing = 0.6.sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    color = Color.White.copy(alpha = 0.92f)
+                ),
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlayerGlossyProgressRow(
+    label: String,
+    valueText: String,
+    valueColor: Color,
+    fraction: Float,
+    fillColors: List<Color>,
+    barHeight: androidx.compose.ui.unit.Dp,
+    labelSize: androidx.compose.ui.unit.TextUnit,
+    leadingIcon: @Composable () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                leadingIcon()
+                Text(
+                    text = label,
+                    style = TextStyle(
+                        fontFamily = BalooFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = labelSize,
+                        lineHeight = (labelSize.value * 1.1f).sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        color = JunglePalette.TextDark
+                    ),
+                    maxLines = 1
+                )
+            }
+            Text(
+                text = valueText,
+                style = TextStyle(
+                    fontFamily = BalooFontFamily,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = labelSize,
+                    lineHeight = (labelSize.value * 1.1f).sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    color = valueColor
+                ),
+                maxLines = 1
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(barHeight)
+                .clip(RoundedCornerShape(percent = 50))
+                .background(JunglePalette.WoodDark.copy(alpha = 0.28f))
+                .border(
+                    width = 1.2.dp,
+                    color = JunglePalette.OutlineDark.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(percent = 50)
+                )
+        ) {
+            if (fraction > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(fraction.coerceAtLeast(0.05f))
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(Brush.verticalGradient(fillColors))
+                ) {
+                    // Crisp top specular gloss highlight
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(0.38f)
+                            .padding(horizontal = 3.dp, vertical = 1.5.dp)
+                            .clip(RoundedCornerShape(percent = 50))
+                            .background(Color.White.copy(alpha = 0.42f))
+                    )
                 }
             }
         }

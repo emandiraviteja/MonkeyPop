@@ -195,16 +195,91 @@ fun DailyLoginDialogOverlay(
                 maxBodyHeight = maxBodyHeight,
                 modifier = Modifier.popInEntrance(delayIndex = 0)
             ) {
-                // Pinned day progress pill (recovery prompt only appears when tapping a missed AD tile)
-                StatusChip(
-                    text = "Day ${status.todayIndex + 1}/${DailyLoginPolicy.TOTAL_DAYS} • ${status.claimedCount} done",
-                    textColor = JunglePalette.TextDark,
-                    bgColor = JunglePalette.RecessedPillBg,
-                    borderColor = JunglePalette.CreamInnerShadow.copy(alpha = 0.7f),
-                    fontSize = chipFont,
-                    height = chipHeight,
-                    modifier = Modifier.fillMaxWidth(0.62f)
-                )
+                // Hero streak banner matching DailyMissionsDialog (shows status + 7-segment progress)
+                val bannerShape = RoundedCornerShape((13f * scale).dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(bannerShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0xFFFFF8E6), Color(0xFFF4E1B8))
+                            )
+                        )
+                        .border(1.6.dp, Color(0xFFC89B54), bannerShape)
+                        .padding(horizontal = (10f * scale).dp, vertical = (6.5f * scale).dp),
+                    verticalArrangement = Arrangement.spacedBy((5f * scale).dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (status.canClaimToday) {
+                                "★ Day ${status.todayIndex + 1} Gift Ready!"
+                            } else {
+                                "Day ${status.todayIndex + 1} of ${DailyLoginPolicy.TOTAL_DAYS} • ${status.claimedCount} Claimed"
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TightTextStyle.copy(
+                                color = if (status.canClaimToday) Color(0xFF9E5600) else JunglePalette.TextDark,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = (11.8f * scale).coerceIn(10.2f, 13.5f).sp
+                            )
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xFF6F4B1E).copy(alpha = 0.14f))
+                                .border(1.dp, Color(0xFF8B5A2B).copy(alpha = 0.30f), RoundedCornerShape(50))
+                                .padding(horizontal = (7f * scale).dp, vertical = (2.5f * scale).dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Week ${status.cycle}",
+                                maxLines = 1,
+                                style = TightTextStyle.copy(
+                                    color = JunglePalette.TextDark,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = (9.2f * scale).coerceIn(8.2f, 10.5f).sp
+                                )
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy((3.5f * scale).dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        status.entries.forEach { entry ->
+                            val segColor = when (entry.state) {
+                                DailyDayState.CLAIMED -> Color(0xFF66B344)
+                                DailyDayState.TODAY -> Color(0xFFFFC107)
+                                DailyDayState.MISSED_RECOVERABLE -> Color(0xFFE67E22)
+                                DailyDayState.MISSED_LOCKED -> Color(0xFFB4A389)
+                                DailyDayState.UPCOMING -> Color(0xFF7B5728).copy(alpha = 0.18f)
+                            }
+                            val segBorder = when (entry.state) {
+                                DailyDayState.CLAIMED -> Color(0xFF3E7B24)
+                                DailyDayState.TODAY -> Color(0xFFB26A00)
+                                DailyDayState.MISSED_RECOVERABLE -> Color(0xFF9C4D00)
+                                DailyDayState.MISSED_LOCKED -> Color(0xFF84745C)
+                                DailyDayState.UPCOMING -> Color(0xFF9B7948).copy(alpha = 0.35f)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height((8f * scale).coerceIn(6f, 10f).dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(segColor)
+                                    .border(1.dp, segBorder, RoundedCornerShape(50))
+                            )
+                        }
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(gapAfterChips))
 
