@@ -9,7 +9,7 @@
 Developed by **Emandi Raviteja**
 
 [![Get it on Google Play](https://img.shields.io/badge/Google_Play-Download_Now-414141?style=for-the-badge&logo=google-play&logoColor=white)](https://play.google.com/store/apps/details?id=com.ravlal.monkeypop)
-![Version](https://img.shields.io/badge/Version-1.0.0.15_(15)-2E9B12?style=for-the-badge)
+![Version](https://img.shields.io/badge/Version-1.0.0.18_(18)-2E9B12?style=for-the-badge)
 ![Android](https://img.shields.io/badge/Android-7.0%2B_(API_24--37)-3DDC84?style=for-the-badge&logo=android&logoColor=white)
 ![Levels](https://img.shields.io/badge/Levels-700%2B-F5A623?style=for-the-badge)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack_Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
@@ -40,8 +40,8 @@ Developed by **Emandi Raviteja**
 | --- | --- |
 | **Google Play Store** | [play.google.com/store/apps/details?id=com.ravlal.monkeypop](https://play.google.com/store/apps/details?id=com.ravlal.monkeypop) |
 | **Application ID** | `com.ravlal.monkeypop` |
-| **Version** | **`1.0.0.15`** (`versionCode 15`) |
-| **Android SDK** | Min `24` (Android 7.0) · Target `36` · Compile `37` |
+| **Version** | **`1.0.0.18`** (`versionCode 18`) |
+| **Android SDK** | Min `24` (Android 7.0) · Target `36` · Compile `36` |
 | **Tech Stack** | Kotlin, Jetpack Compose, Material 3, custom `RavLal-GameEngine` |
 | **Levels** | **700 verified levels** (`L1–L700` JSON-only under `app/levels/`, no `data.xml`) + auto-expansion |
 | **Play Games Services** | **3 Leaderboards** · **42 Achievements** (`1,175 / 2,000 pts`) · Saved Games cloud sync |
@@ -440,6 +440,13 @@ MonkeyPop publishes **directly from Gradle to Google Play Store** — no manual 
 ---
 
 ## Release History
+
+### `v1.0.0.18` (`versionCode 18`) — Internal Testing
+
+- **Daily Spin Wheel Overhaul:** Restored original glossy `wheel.webp` artwork with repainted `15`/`25`/`40` banana & `×1` bomb wedges (untouched `Color Ball` slice), added centered `monkey_sit` hub medallion, `10+` round ease-out spin with peg-synced pointer flapper, and tightened odds (`50%` `15`, `35%` `25`, `12%` `40`, `2%` Color Ball, `1%` Bomb). Debug builds include a `BuildConfig.DEBUG`-gated 1,000 free spin test override.
+- **7-Day Daily Login & Anti-Cheat:** Streamlined 9→7 day cycle (`10 / 15 / Color Ball / 20 / 30 / 40 / 75 + Bomb`), safe bitmask migration, clock rollback & same-boot monotonic skew guards, idempotent per-`(cycle, day)` receipts, and redesigned `3 + 3 + Day 7 jackpot` UI.
+- **Economy, Daily Missions & Milestone Bonus:** Tightened fresh-install/shop economy (`product_coin_25`), strict either/or 5/5 Daily Missions chest (`15` bananas free vs `10` + random booster ad), and dedicated Map **Milestone Bonus!** popup every 10th level.
+- **UI/UX, Share & Gameplay Polish:** Redesigned Player profile, Daily Login & Daily Missions dialogs, diversified all 700 level silhouettes, livelier `BonusBubble`/`BonusSystem` bursts, and daily share reward policy (`249/249` unit tests passed, R8 release & lintVital green).
 
 ### `v1.0.0.17` (`versionCode 17`) — Internal Testing
 

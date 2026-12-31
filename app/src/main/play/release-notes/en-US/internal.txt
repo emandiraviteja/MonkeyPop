@@ -1,2 +1,5 @@
-v1.0.0.17 (Internal Testing)
-- Refreshed booster, color/fire/bomb ball, wheel, extra-move & tutorial visuals
+v1.0.0.18 (Internal Testing)
+- Updated original Daily Spin Wheel artwork, centered monkey hub, 10+ round peg-synced spin & tighter booster odds
+- Streamlined 7-day Daily Login calendar with Day 7 jackpot & stronger anti-cheat
+- Tightened Daily Missions chest (free 15 bananas vs ad 10 + random booster) & Milestone Bonus popup
+- Redesigned Player, Daily Login & Missions dialogs; polished bonus bursts, daily share reward & 700 level silhouettes

@@ -62,6 +62,23 @@ internal object WhatsNewPolicy {
  */
 object ReleaseNotesCatalog {
     private val notesByVersion: Map<Int, List<ReleaseNoteItem>> = mapOf(
+        18 to listOf(
+            ReleaseNoteItem(
+                icon = ReleaseNoteIcon.SPARKLE,
+                title = "Refreshed Spin Wheel & Rewards",
+                description = "Original glossy wheel updated with new banana & bomb wedges, centered monkey hub, smoother 10+ round spins, and fairer odds."
+            ),
+            ReleaseNoteItem(
+                icon = ReleaseNoteIcon.STAR,
+                title = "7-Day Daily Login & Missions",
+                description = "Streamlined 7-day login calendar with Day 7 jackpot, tighter Daily Missions chest choices, and Milestone Bonus popups."
+            ),
+            ReleaseNoteItem(
+                icon = ReleaseNoteIcon.UPDATE,
+                title = "Profile UI & Gameplay Polish",
+                description = "Redesigned Player profile, Daily Login & Missions dialogs, livelier bonus bubble bursts, daily share reward, and 700 diversified levels."
+            )
+        ),
         17 to listOf(
             ReleaseNoteItem(
                 icon = ReleaseNoteIcon.SPARKLE,
