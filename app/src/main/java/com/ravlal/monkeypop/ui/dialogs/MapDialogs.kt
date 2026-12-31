@@ -5,9 +5,8 @@ import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -48,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -97,7 +97,9 @@ import com.ravlal.monkeypop.data.repository.WheelStatus
 import com.ravlal.monkeypop.services.ads.findActivity
 import com.ravlal.monkeypop.services.cloud.PlayGamesStats
 import com.ravlal.monkeypop.services.share.ShareChallenge
+import com.ravlal.monkeypop.shop.PrizeManager
 import com.ravlal.monkeypop.ui.components.GameDialogOverlay
+import kotlin.math.pow
 import com.ravlal.monkeypop.ui.components.ShopNativeAd
 import com.ravlal.monkeypop.ui.components.popInEntrance
 import com.ravlal.monkeypop.ui.compactCount
@@ -1460,7 +1462,7 @@ fun AdCoinDialogOverlay(
                     verticalArrangement = Arrangement.spacedBy(cardWidth * 0.045f)
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.product_coin_50),
+                        painter = painterResource(id = R.drawable.product_coin_25),
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.size(iconSize)
@@ -1751,7 +1753,7 @@ fun WheelDialogOverlay(
 ) {
     val dimens = MonkeyPopTheme.dimens
     val wheelRotation = remember { Animatable(0f) }
-    val pointerRotation = remember { Animatable(0f) }
+    var pointerAngle by remember { mutableFloatStateOf(0f) }
     var isSpinning by remember { mutableStateOf(false) }
     var remainingMs by remember(visible, wheelStatus.effectiveToday, wheelStatus.millisUntilReset) {
         mutableLongStateOf(wheelStatus.millisUntilReset)
@@ -1776,21 +1778,33 @@ fun WheelDialogOverlay(
         if (spinTriggerToken == 0 || !visible) return@LaunchedEffect
         isSpinning = true
         onSpinSound()
-        wheelRotation.snapTo(0f)
-        val pointerJob = launch {
-            repeat(16) {
-                pointerRotation.animateTo(-28f, tween(110, easing = FastOutSlowInEasing))
-                pointerRotation.animateTo(0f, tween(110, easing = FastOutSlowInEasing))
+
+        // Normalize current angle (no visual jump on repeat spins) and always spin >= 10 full rounds.
+        val currentMod = ((wheelRotation.value % 360f) + 360f) % 360f
+        val desiredMod = ((targetDegree % 360) + 360) % 360
+        val forwardRemainder = (desiredMod.toFloat() - currentMod + 360f) % 360f
+        val extraRounds = maxOf(PrizeManager.WHEEL_MIN_SPIN_ROUNDS, targetDegree / 360)
+        val endDegree = currentMod + extraRounds * 360f + forwardRemainder
+        val segmentDeg = UserProfileEntity.WHEEL_REWARD_SEGMENT_DEGREES.toFloat()
+        val wheelEaseOut = Easing { fraction -> 1f - (1f - fraction).pow(3.2f) }
+
+        wheelRotation.snapTo(currentMod)
+        pointerAngle = 0f
+        wheelRotation.animateTo(
+            targetValue = endDegree,
+            animationSpec = tween(durationMillis = 4200, easing = wheelEaseOut)
+        ) {
+            // Peg-synced flapper deflection: bends as each divider nears 0° and snaps back right past it.
+            val posInSeg = ((value % segmentDeg) + segmentDeg) % segmentDeg
+            pointerAngle = when {
+                posInSeg >= segmentDeg - 14f -> -28f * ((posInSeg - (segmentDeg - 14f)) / 14f)
+                posInSeg <= 7f -> -28f * (1f - posInSeg / 7f)
+                else -> 0f
             }
         }
-        wheelRotation.animateTo(
-            targetValue = targetDegree.toFloat(),
-            animationSpec = tween(durationMillis = 3800, easing = LinearOutSlowInEasing)
-        )
-        pointerJob.cancel()
-        pointerRotation.animateTo(0f, tween(120))
+        pointerAngle = 0f
         isSpinning = false
-        onSpinComplete(targetDegree % 360)
+        onSpinComplete(desiredMod)
     }
 
     GameDialogOverlay(
@@ -1839,12 +1853,65 @@ fun WheelDialogOverlay(
                             .fillMaxSize()
                             .graphicsLayer { rotationZ = wheelRotation.value }
                     )
-                    Image(
-                        painter = painterResource(id = R.drawable.wheel_axis),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(dimens.image.wheelAxis)
-                    )
+                    val hubOuterSize = wheelSize * 0.24f
+                    val hubRimWidth = (wheelSize * 0.012f).coerceAtLeast(3.dp)
+                    val hubInnerSize = hubOuterSize - hubRimWidth * 2f
+                    val monkeyBoxSize = hubInnerSize * 0.80f
+                    Box(
+                        modifier = Modifier.size(hubOuterSize),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        // Soft contact shadow so the center hub floats crisply above the wheel.
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .offset(y = 2.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.24f))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.radialGradient(
+                                        colors = listOf(
+                                            Color(0xFFFFFFFF),
+                                            Color(0xFFFFF4D2),
+                                            Color(0xFFFFDE92)
+                                        )
+                                    )
+                                )
+                                .border(
+                                    width = hubRimWidth,
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(Color(0xFFFFE585), Color(0xFFC9780E))
+                                    ),
+                                    shape = CircleShape
+                                )
+                                .padding(hubRimWidth)
+                                .border(
+                                    width = 1.5.dp,
+                                    color = White.copy(alpha = 0.85f),
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            // Centered using monkey_sit's enclosing-circle center so ears, tail, and feet
+                            // share even clearance from the rim instead of touching the bottom edge.
+                            Image(
+                                painter = painterResource(id = R.drawable.monkey_sit),
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .size(monkeyBoxSize)
+                                    .offset(
+                                        x = monkeyBoxSize * 0.025f,
+                                        y = -monkeyBoxSize * 0.017f
+                                    )
+                            )
+                        }
+                    }
                     Image(
                         painter = painterResource(id = R.drawable.wheel_pointer),
                         contentDescription = null,
@@ -1855,7 +1922,7 @@ fun WheelDialogOverlay(
                             .aspectRatio(2f / 3f)
                             .graphicsLayer {
                                 transformOrigin = TransformOrigin(0.5f, 0.35f)
-                                rotationZ = pointerRotation.value
+                                rotationZ = pointerAngle
                             }
                     )
                 }
@@ -1995,7 +2062,7 @@ private fun ShopDialogPreview() {
         ShopDialogOverlay(
             visible = true,
             products = listOf(
-                ShopProductUi("coins", "50 Coins", 0, R.drawable.product_coin_50),
+                ShopProductUi("coins", "25 Coins", 0, R.drawable.product_coin_25),
                 ShopProductUi("color", "Color Bubble", UserProfileEntity.COLOR_BALL_PRICE, R.drawable.product_color_ball),
                 ShopProductUi("fire", "Fire Bubble", UserProfileEntity.FIREBALL_PRICE, R.drawable.product_fireball),
                 ShopProductUi("bomb", "Bomb Bubble", UserProfileEntity.BOMB_PRICE, R.drawable.product_bomb)

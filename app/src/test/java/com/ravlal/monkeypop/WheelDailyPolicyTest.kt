@@ -52,7 +52,7 @@ class WheelDailyPolicyTest {
         assertTrue(status.canWatchAd)
         assertFalse(status.isDailyLimitReached)
         assertNull(WheelDailyPolicy.applyFreeSpin(afterFree, Item.COIN, 50, spinAt + 60_000L, utc))
-        assertEquals(50 + 50, afterFree.coins)
+        assertEquals(UserProfileEntity.INITIAL_COINS + 50, afterFree.coins)
     }
 
     @Test
@@ -138,5 +138,35 @@ class WheelDailyPolicyTest {
         assertNull(WheelDailyPolicy.applyAdSpin(afterFree, "unknown", 50, now, utc))
         assertNull(WheelDailyPolicy.applyAdSpin(afterFree, Item.COIN, 0, now, utc))
         assertNull(WheelDailyPolicy.applyAdSpin(afterFree, Item.COIN, -10, now, utc))
+    }
+
+    @Test
+    fun weightedWheelOddsFavorCoinsAndKeepBoostersRare() {
+        val segments = com.ravlal.monkeypop.shop.PrizeManager.WHEEL_SEGMENTS
+        assertEquals(100, segments.sumOf { it.weight })
+
+        val rng = kotlin.random.Random(12345)
+        val counts = mutableMapOf<String, Int>()
+        val trials = 10_000
+        repeat(trials) {
+            val degree = com.ravlal.monkeypop.shop.PrizeManager.pickWeightedTargetDegree(rng)
+            assertTrue(
+                "Expected at least ${com.ravlal.monkeypop.shop.PrizeManager.WHEEL_MIN_SPIN_ROUNDS} full rounds, got $degree°",
+                degree >= com.ravlal.monkeypop.shop.PrizeManager.WHEEL_MIN_SPIN_ROUNDS * 360
+            )
+            val offsetInSlice = (degree % 360) % 72
+            assertTrue("Offset $offsetInSlice too close to divider", offsetInSlice in 8..63)
+            val key = com.ravlal.monkeypop.shop.PrizeManager.segmentForDegree(degree).prizeKey
+            counts[key] = (counts[key] ?: 0) + 1
+        }
+        val c15 = counts[com.ravlal.monkeypop.shop.PrizeManager.PRIZE_COIN_15] ?: 0
+        val c25 = counts[com.ravlal.monkeypop.shop.PrizeManager.PRIZE_COIN_25] ?: 0
+        val c40 = counts[com.ravlal.monkeypop.shop.PrizeManager.PRIZE_COIN_40] ?: 0
+        val cColor = counts[com.ravlal.monkeypop.shop.PrizeManager.PRIZE_COLOR_BALL] ?: 0
+        val cBomb = counts[com.ravlal.monkeypop.shop.PrizeManager.PRIZE_BOMB] ?: 0
+        assertTrue("Expected 15 > 25 > 40 > ColorBall > Bomb, got $counts",
+            c15 > c25 && c25 > c40 && c40 > cColor && cColor > cBomb)
+        assertTrue("Expected 15+25 >= 80% of spins, got $c15 + $c25", c15 + c25 >= 8_000)
+        assertTrue("Expected boosters <= 4% of spins, got $cColor + $cBomb", cColor + cBomb <= 400)
     }
 }

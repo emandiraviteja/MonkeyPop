@@ -1,12 +1,15 @@
 package com.ravlal.monkeypop.game
 
+import com.ravlal.monkeypop.data.local.UserProfileEntity
+
 /**
- * Pure policy rules for the opt-in Win dialog rewarded video 2x banana boost.
- * Watching the ad adds an extra [bonusAmount] equal to the base level reward
- * (e.g. +2 earned + +2 bonus = +4 total) and is only offered when base reward > 0.
+ * Pure policy rules for the opt-in Win dialog rewarded video bonus banana boost.
+ * Watching the ad adds a flat [UserProfileEntity.WIN_BONUS_AD_REWARD] bonus (+7)
+ * on first-clear wins (e.g. 3 base + 7 bonus = 10 total) when base reward > 0.
  */
 internal object WinBonusAdPolicy {
-    fun bonusAmount(baseCoinReward: Int): Int = baseCoinReward.coerceAtLeast(0)
+    fun bonusAmount(baseCoinReward: Int): Int =
+        if (baseCoinReward > 0) UserProfileEntity.WIN_BONUS_AD_REWARD else 0
 
     fun canShowOffer(
         adsEnabled: Boolean,

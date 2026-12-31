@@ -1056,6 +1056,14 @@ class GameController(
             val reward = maxOf(earlyReceipt.coinReward, finalReceipt.coinReward)
             flushMissionDelta(won = true, starsEarned = stars, bonusCoinsEarned = reward)
             val milestoneReached = earlyReceipt.milestoneReached || finalReceipt.milestoneReached
+            if (milestoneReached) {
+                activity.pendingMilestoneLevel = number
+            }
+            val winDisplayReward = if (milestoneReached) {
+                (reward - UserProfileEntity.LEVEL_MILESTONE_BONUS).coerceAtLeast(0)
+            } else {
+                reward
+            }
             val bonusAdAmount = WinBonusAdPolicy.bonusAmount(reward)
             if (reward > 0 && AdManager.ADS_ENABLED && !activity.adManager.hasRewardAd(AdManager.Reward.BANANAS)) {
                 activity.adManager.requestAd(AdManager.Reward.BANANAS)
@@ -1075,7 +1083,7 @@ class GameController(
                 level = number,
                 score = score,
                 stars = stars,
-                coinReward = reward,
+                coinReward = winDisplayReward,
                 milestoneReached = milestoneReached,
                 bonusAdAmount = bonusAdAmount,
                 bonusAdAvailable = WinBonusAdPolicy.canShowOffer(

@@ -75,7 +75,6 @@ import com.ravlal.monkeypop.data.repository.DailyMissionState
 import com.ravlal.monkeypop.data.repository.DailyMissionStatus
 import com.ravlal.monkeypop.game.mission.DailyMissionGenerator
 import com.ravlal.monkeypop.game.mission.DailyMissionKind
-import com.ravlal.monkeypop.shop.Item
 import com.ravlal.monkeypop.ui.components.GameDialogOverlay
 import com.ravlal.monkeypop.ui.components.LocalReduceMotionEnabled
 import com.ravlal.monkeypop.ui.components.popInEntrance
@@ -99,6 +98,8 @@ fun DailyMissionsDialogOverlay(
     claimInFlight: Boolean,
     onClaimMission: (String) -> Unit,
     onClaimChest: () -> Unit,
+    onClaimChestBoosterAd: () -> Unit = {},
+    chestBoosterAdAvailable: Boolean = true,
     onCountdownFinished: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
@@ -189,19 +190,21 @@ fun DailyMissionsDialogOverlay(
 
                     Spacer(modifier = Modifier.height(gapSm))
 
-                    // 5/5 Bonus Chest Banner (10 bananas + 1 booster, strictly no ads)
+                    // 5/5 Bonus Chest Banner (strictly either 15 bananas free OR ad for 10 bananas + 1 random booster)
                     MissionBonusChestCard(
                         completedCount = status.claimedCount,
                         totalCount = status.entries.size.coerceAtLeast(1),
                         reward = status.chestReward,
                         chestReady = status.chestReady,
                         chestClaimed = status.chestClaimed,
+                        chestBoosterAdAvailable = chestBoosterAdAvailable,
                         claimInFlight = claimInFlight,
                         badgeSlot = badgeSlot,
                         actionSlot = actionSlot,
                         pulseScale = if (status.chestReady) pulseScale else 1f,
                         scale = scale,
-                        onClaimChest = onClaimChest
+                        onClaimChest = onClaimChest,
+                        onClaimChestBoosterAd = onClaimChestBoosterAd
                     )
 
                     Spacer(modifier = Modifier.height(gapSm))
@@ -411,12 +414,14 @@ private fun MissionBonusChestCard(
     reward: DailyMissionChestReward,
     chestReady: Boolean,
     chestClaimed: Boolean,
+    chestBoosterAdAvailable: Boolean,
     claimInFlight: Boolean,
     badgeSlot: Dp,
     actionSlot: Dp,
     pulseScale: Float,
     scale: Float,
-    onClaimChest: () -> Unit
+    onClaimChest: () -> Unit,
+    onClaimChestBoosterAd: () -> Unit
 ) {
     val shape = RoundedCornerShape((13f * scale).dp)
     val bgBrush = when {
@@ -461,8 +466,8 @@ private fun MissionBonusChestCard(
             contentAlignment = Alignment.Center
         ) {
             Image(
-                painter = painterResource(boosterDrawable(reward.boosterItem)),
-                contentDescription = DailyMissionPolicy.boosterDisplayName(reward.boosterItem),
+                painter = painterResource(R.drawable.banana_coin),
+                contentDescription = "Bonus Chest",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .size(badgeSlot * 0.72f)
@@ -507,19 +512,25 @@ private fun MissionBonusChestCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Image(
-                    painter = painterResource(R.drawable.banana_coin),
-                    contentDescription = null,
-                    modifier = Modifier.size((12f * scale).dp)
-                )
+                if (!chestClaimed) {
+                    Image(
+                        painter = painterResource(R.drawable.banana_coin),
+                        contentDescription = null,
+                        modifier = Modifier.size((12f * scale).dp)
+                    )
+                }
                 Text(
-                    text = "+${reward.coins} + 1 ${DailyMissionPolicy.boosterDisplayName(reward.boosterItem)}",
+                    text = when {
+                        chestClaimed -> "Claimed for today"
+                        chestBoosterAdAvailable -> "+${reward.coins} or Ad: +${reward.adCoins} + 1 Booster"
+                        else -> "+${reward.coins} Bananas"
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MissionTightStyle.copy(
                         color = JunglePalette.TextDark.copy(alpha = if (chestClaimed) 0.65f else 0.85f),
                         fontWeight = FontWeight.Bold,
-                        fontSize = (9.6f * scale).coerceIn(8.5f, 11f).sp
+                        fontSize = (9.4f * scale).coerceIn(8.2f, 10.6f).sp
                     )
                 )
             }
@@ -546,8 +557,31 @@ private fun MissionBonusChestCard(
                     scale = scale,
                     modifier = Modifier.fillMaxWidth()
                 )
+                chestReady && chestBoosterAdAvailable -> Column(
+                    verticalArrangement = Arrangement.spacedBy((4f * scale).dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    ClaimActionPill(
+                        label = "+${reward.coins}",
+                        subLabel = null,
+                        enabled = !claimInFlight,
+                        pulseScale = pulseScale,
+                        scale = scale * 0.92f,
+                        onClick = onClaimChest,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    ClaimActionPill(
+                        label = "AD",
+                        subLabel = "+${reward.adCoins}+1",
+                        enabled = !claimInFlight,
+                        pulseScale = 1f,
+                        scale = scale * 0.88f,
+                        onClick = onClaimChestBoosterAd,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 chestReady -> ClaimActionPill(
-                    label = "OPEN",
+                    label = "+${reward.coins}",
                     subLabel = null,
                     enabled = !claimInFlight,
                     pulseScale = pulseScale,
@@ -1145,13 +1179,6 @@ private fun TrophyGlyph(color: Color, modifier: Modifier = Modifier) {
             cornerRadius = CornerRadius(4f, 4f)
         )
     }
-}
-
-private fun boosterDrawable(item: String): Int = when (item) {
-    Item.COLOR_BALL -> R.drawable.product_color_ball
-    Item.FIREBALL -> R.drawable.product_fireball
-    Item.BOMB -> R.drawable.product_bomb
-    else -> R.drawable.product_color_ball
 }
 
 @Preview(name = "Daily Missions", device = "spec:width=360dp,height=800dp,dpi=420")

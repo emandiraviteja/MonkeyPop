@@ -25,7 +25,11 @@ internal object LevelResultPolicy {
         val previousScore = previous?.score ?: 0
         val bestStars = maxOf(previousStars, stars.coerceIn(0, 3))
         val bestScore = maxOf(previousScore, score.coerceAtLeast(0))
-        val reward = if (firstClear) UserProfileEntity.LEVEL_WIN_REWARD else 0
+        val milestoneReached = firstClear && level % MILESTONE_INTERVAL == 0
+        val reward = if (firstClear) {
+            UserProfileEntity.LEVEL_WIN_REWARD +
+                if (milestoneReached) UserProfileEntity.LEVEL_MILESTONE_BONUS else 0
+        } else 0
         val scoreIncrease = (bestScore - previousScore).toLong()
         val updated = before.copy(
             updatedAt = System.currentTimeMillis(),
@@ -48,7 +52,7 @@ internal object LevelResultPolicy {
             progress = LevelProgress(level, bestStars, bestScore),
             coinReward = reward,
             firstClear = firstClear,
-            milestoneReached = firstClear && level % MILESTONE_INTERVAL == 0
+            milestoneReached = milestoneReached
         )
     }
 

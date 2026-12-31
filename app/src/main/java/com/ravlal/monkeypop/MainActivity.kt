@@ -104,6 +104,8 @@ class MainActivity : GameActivity() {
     internal val appUpdateState = _appUpdateState.asStateFlow()
     private val _pendingWhatsNew = MutableStateFlow<ReleaseNotes?>(null)
     internal val pendingWhatsNew = _pendingWhatsNew.asStateFlow()
+    @Volatile
+    internal var pendingMilestoneLevel: Int = 0
 
     private val inAppUpdateLauncher = registerForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()

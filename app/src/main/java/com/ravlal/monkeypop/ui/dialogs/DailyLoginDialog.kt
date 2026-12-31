@@ -171,10 +171,13 @@ fun DailyLoginDialogOverlay(
                 maxBodyHeight - innerPadTop - innerPadBottom -
                     chipHeight - gapAfterChips - gapBeforeCta - footerReserve
                 ).coerceAtLeast(120.dp)
-            // Compute plump square-ish 3×3 tile height guaranteed to fit ALL 9 tiles with zero scrolling.
-            val idealTileHeight = if (isLandscape) 54.dp else if (isCompactHeight) 74.dp else (86f * scale).dp
-            val tileHeight = ((availableTrayHeight - trayPad * 2 - tileGap * 2) / 3f)
-                .coerceAtMost(idealTileHeight)
+            // Compute plump 3 + 3 + wide Day 7 height guaranteed to fit ALL 7 days with zero scrolling.
+            val idealTileHeight = if (isLandscape) 52.dp else if (isCompactHeight) 74.dp else (86f * scale).dp
+            val idealJackpotHeight = if (isLandscape) 50.dp else if (isCompactHeight) 66.dp else (78f * scale).dp
+            val rawRegularHeight = ((availableTrayHeight - trayPad * 2 - tileGap * 2) * 0.355f)
+            val tileHeight = rawRegularHeight.coerceAtMost(idealTileHeight).coerceAtLeast(44.dp)
+            val jackpotHeight = (availableTrayHeight - trayPad * 2 - tileGap * 2 - tileHeight * 2)
+                .coerceAtMost(idealJackpotHeight)
                 .coerceAtLeast(44.dp)
             val trayShape = RoundedCornerShape((14f * scale).dp)
 
@@ -205,7 +208,9 @@ fun DailyLoginDialogOverlay(
 
                 Spacer(modifier = Modifier.height(gapAfterChips))
 
-                // Recessed 3 × 3 calendar tray (all 9 days always visible, zero scrolling)
+                // Recessed 3 + 3 + featured Day 7 calendar tray (all 7 days always visible, zero scrolling)
+                val firstSix = status.entries.take(6)
+                val daySeven = status.entries.getOrNull(6)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -219,7 +224,7 @@ fun DailyLoginDialogOverlay(
                         .padding(trayPad),
                     verticalArrangement = Arrangement.spacedBy(tileGap)
                 ) {
-                    status.entries.chunked(3).forEach { rowEntries ->
+                    firstSix.chunked(3).forEach { rowEntries ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(tileGap)
@@ -232,9 +237,9 @@ fun DailyLoginDialogOverlay(
                                     height = tileHeight,
                                     scale = scale,
                                     compact = isLandscape,
-                                    pulseScale = if (entry.state == DailyDayState.TODAY) todayPulse else 1f,
+                                    pulseScale = if (entry.state == DailyDayState.TODAY && !status.clockTamperDetected) todayPulse else 1f,
                                     onClick = {
-                                        if (entry.state == DailyDayState.MISSED_RECOVERABLE && !claimInFlight) {
+                                        if (entry.state == DailyDayState.MISSED_RECOVERABLE && !claimInFlight && !status.clockTamperDetected) {
                                             selectedMissedDay = entry
                                         } else if (entry.state == DailyDayState.TODAY) {
                                             selectedMissedDay = null
@@ -245,12 +250,56 @@ fun DailyLoginDialogOverlay(
                             }
                         }
                     }
+
+                    if (daySeven != null) {
+                        DailyJackpotTile(
+                            entry = daySeven,
+                            isToday = daySeven.dayIndex == status.todayIndex,
+                            selected = selectedMissedDay?.dayIndex == daySeven.dayIndex,
+                            height = jackpotHeight,
+                            scale = scale,
+                            compact = isLandscape,
+                            pulseScale = if (daySeven.state == DailyDayState.TODAY && !status.clockTamperDetected) todayPulse else 1f,
+                            onClick = {
+                                if (daySeven.state == DailyDayState.MISSED_RECOVERABLE && !claimInFlight && !status.clockTamperDetected) {
+                                    selectedMissedDay = daySeven
+                                } else if (daySeven.state == DailyDayState.TODAY) {
+                                    selectedMissedDay = null
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(gapBeforeCta))
 
                 // Footer action zone
                 when {
+                    status.clockTamperDetected -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(percent = 50))
+                                .background(Color(0xFFFFE5D0))
+                                .border(1.4.dp, Color(0xFFD86C00), RoundedCornerShape(percent = 50))
+                                .padding(vertical = 8.dp, horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Device date changed — restore automatic time",
+                                style = TightTextStyle.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = (11f * scale).coerceIn(9.5f, 13f).sp,
+                                    color = Color(0xFF7D2E00),
+                                    textAlign = TextAlign.Center
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
                     missed != null && missed.state == DailyDayState.MISSED_RECOVERABLE -> {
                         Column(
                             modifier = Modifier
@@ -440,15 +489,17 @@ private fun DailyDayTile(
     modifier: Modifier = Modifier
 ) {
     val isMilestone = entry.reward.isMilestone
-    val isGrand = entry.reward.day == DailyLoginPolicy.TOTAL_DAYS
 
-    // Clean state colors: all normal days share 1 color, Today is 1 color, Claimed is 1 color.
     val bgBrush = when (entry.state) {
         DailyDayState.TODAY -> Brush.verticalGradient(listOf(Color(0xFFFFF8B0), Color(0xFFFFB800)))
         DailyDayState.CLAIMED -> Brush.verticalGradient(listOf(Color(0xFFD6F7C2), Color(0xFF8CD964)))
         DailyDayState.MISSED_RECOVERABLE -> Brush.verticalGradient(listOf(Color(0xFFFFDFC2), Color(0xFFFFA764)))
         DailyDayState.MISSED_LOCKED -> Brush.verticalGradient(listOf(Color(0xFFE0D7CA), Color(0xFFC0B19D)))
-        DailyDayState.UPCOMING -> Brush.verticalGradient(listOf(Color(0xFFFFFAF0), Color(0xFFF3DAA9)))
+        DailyDayState.UPCOMING -> if (isMilestone) {
+            Brush.verticalGradient(listOf(Color(0xFFFFF5D0), Color(0xFFFFDC7A)))
+        } else {
+            Brush.verticalGradient(listOf(Color(0xFFFFFAF0), Color(0xFFF3DAA9)))
+        }
     }
     val borderColor = when {
         selected -> Color(0xFFB83B00)
@@ -456,6 +507,7 @@ private fun DailyDayTile(
         entry.state == DailyDayState.CLAIMED -> Color(0xFF1B7A0D)
         entry.state == DailyDayState.MISSED_RECOVERABLE -> Color(0xFFB83B00)
         entry.state == DailyDayState.MISSED_LOCKED -> Color(0xFF8B7D6B)
+        isMilestone -> Color(0xFFD48806)
         else -> Color(0xFFC69C62)
     }
     val headerBg = when (entry.state) {
@@ -463,13 +515,10 @@ private fun DailyDayTile(
         DailyDayState.CLAIMED -> Color(0xFF1B7A0D)
         DailyDayState.MISSED_RECOVERABLE -> Color(0xFFB83B00)
         DailyDayState.MISSED_LOCKED -> Color(0xFF8B7D6B)
-        DailyDayState.UPCOMING -> Color(0xFF9C7240)
+        DailyDayState.UPCOMING -> if (isMilestone) Color(0xFFC47A00) else Color(0xFF9C7240)
     }
     val labelText = if (isToday) "Today" else "Day ${entry.reward.day}"
-    val amountText = when {
-        isGrand -> "+${entry.reward.amount} +3★"
-        else -> "+${entry.reward.amount}"
-    }
+    val amountText = "+${entry.reward.amount}"
     val amountColor = when (entry.state) {
         DailyDayState.TODAY -> Color(0xFF6B2B00)
         DailyDayState.CLAIMED -> Color(0xFF145C08)
@@ -493,7 +542,7 @@ private fun DailyDayTile(
             .clip(RoundedCornerShape(corner))
             .background(bgBrush)
             .border(
-                width = if (entry.state == DailyDayState.TODAY || selected || isGrand) 2.4.dp else 1.6.dp,
+                width = if (entry.state == DailyDayState.TODAY || selected || isMilestone) 2.2.dp else 1.6.dp,
                 color = borderColor,
                 shape = RoundedCornerShape(corner)
             )
@@ -510,7 +559,6 @@ private fun DailyDayTile(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Color-coded top ribbon with centered label and optional right badge
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -556,7 +604,7 @@ private fun DailyDayTile(
                         )
                     }
 
-                    isGrand || isMilestone -> {
+                    isMilestone -> {
                         Text(
                             text = "★",
                             style = TightTextStyle.copy(
@@ -593,12 +641,157 @@ private fun DailyDayTile(
     }
 }
 
+@Composable
+private fun DailyJackpotTile(
+    entry: DailyDayEntry,
+    isToday: Boolean,
+    selected: Boolean,
+    height: Dp,
+    scale: Float,
+    compact: Boolean,
+    pulseScale: Float,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bgBrush = when (entry.state) {
+        DailyDayState.TODAY -> Brush.horizontalGradient(listOf(Color(0xFFFFF4A3), Color(0xFFFFB703), Color(0xFFFFE57F)))
+        DailyDayState.CLAIMED -> Brush.horizontalGradient(listOf(Color(0xFFD6F7C2), Color(0xFF8CD964)))
+        DailyDayState.MISSED_RECOVERABLE -> Brush.horizontalGradient(listOf(Color(0xFFFFDFC2), Color(0xFFFFA764)))
+        DailyDayState.MISSED_LOCKED -> Brush.horizontalGradient(listOf(Color(0xFFE0D7CA), Color(0xFFC0B19D)))
+        DailyDayState.UPCOMING -> Brush.horizontalGradient(listOf(Color(0xFFFFF2B8), Color(0xFFFFD166), Color(0xFFFFE8A3)))
+    }
+    val borderColor = when {
+        selected -> Color(0xFFB83B00)
+        entry.state == DailyDayState.TODAY -> Color(0xFFD86C00)
+        entry.state == DailyDayState.CLAIMED -> Color(0xFF1B7A0D)
+        entry.state == DailyDayState.MISSED_RECOVERABLE -> Color(0xFFB83B00)
+        entry.state == DailyDayState.MISSED_LOCKED -> Color(0xFF8B7D6B)
+        else -> Color(0xFFCC7A00)
+    }
+    val headerBg = when (entry.state) {
+        DailyDayState.TODAY -> Color(0xFFD86C00)
+        DailyDayState.CLAIMED -> Color(0xFF1B7A0D)
+        DailyDayState.MISSED_RECOVERABLE -> Color(0xFFB83B00)
+        DailyDayState.MISSED_LOCKED -> Color(0xFF8B7D6B)
+        DailyDayState.UPCOMING -> Color(0xFFB86B00)
+    }
+    val fontScaleClamp = LocalDensity.current.fontScale.let { if (it > 1.25f) 1.25f / it else 1f }
+    val corner = (if (compact) 10f else 13f * scale).dp
+    val headerHeight = (if (compact) 15f else 20f * scale).dp
+    val headerFont = ((if (compact) 8.5f else (11f * scale).coerceIn(9.5f, 13f)) * fontScaleClamp).sp
+    val amtFont = ((if (compact) 12f else (15f * scale).coerceIn(12f, 18f)) * fontScaleClamp).sp
+    val iconSize = (height.value * (if (compact) 0.48f else 0.54f)).coerceIn(24f, 44f).dp
+    val ribbonText = when {
+        isToday -> "TODAY ★ GRAND REWARD"
+        entry.state == DailyDayState.CLAIMED -> "DAY 7 ★ CLAIMED ✓"
+        entry.state == DailyDayState.MISSED_RECOVERABLE -> "DAY 7 ★ TAP AD"
+        else -> "DAY 7 ★ GRAND REWARD"
+    }
+    val bonusItem = entry.reward.bonusItem
+
+    Box(
+        modifier = modifier
+            .height(height)
+            .graphicsLayer {
+                scaleX = pulseScale
+                scaleY = pulseScale
+            }
+            .clip(RoundedCornerShape(corner))
+            .background(bgBrush)
+            .border(
+                width = if (entry.state == DailyDayState.TODAY || selected) 2.6.dp else 2.2.dp,
+                color = borderColor,
+                shape = RoundedCornerShape(corner)
+            )
+            .clickable(
+                enabled = entry.state == DailyDayState.MISSED_RECOVERABLE || entry.state == DailyDayState.TODAY,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            )
+            .alpha(if (entry.state == DailyDayState.MISSED_LOCKED) 0.60f else 1f)
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(headerHeight)
+                    .background(headerBg)
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = ribbonText,
+                    style = TightTextStyle.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = headerFont,
+                        color = Color(0xFFFFF8D6),
+                        textAlign = TextAlign.Center
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Image(
+                    painter = painterResource(id = rewardDrawableRes(entry.reward.item)),
+                    contentDescription = "Bananas",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(iconSize)
+                )
+                Text(
+                    text = " +${entry.reward.amount}",
+                    style = TightTextStyle.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = amtFont,
+                        color = if (entry.state == DailyDayState.CLAIMED) Color(0xFF145C08) else Color(0xFF5D2600)
+                    ),
+                    maxLines = 1
+                )
+                if (bonusItem != null && entry.reward.bonusAmount > 0) {
+                    Text(
+                        text = "  +  ",
+                        style = TightTextStyle.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = amtFont,
+                            color = Color(0xFF8C4A00)
+                        )
+                    )
+                    Image(
+                        painter = painterResource(id = rewardDrawableRes(bonusItem)),
+                        contentDescription = "Bomb",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(iconSize)
+                    )
+                    Text(
+                        text = " ×${entry.reward.bonusAmount}",
+                        style = TightTextStyle.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = amtFont,
+                            color = if (entry.state == DailyDayState.CLAIMED) Color(0xFF145C08) else Color(0xFF5D2600)
+                        ),
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
 private fun rewardDrawableRes(item: String): Int = when (item) {
-    Item.COIN -> R.drawable.banana_plus
+    Item.COIN -> R.drawable.banana_coin
     Item.COLOR_BALL -> R.drawable.product_color_ball
     Item.FIREBALL -> R.drawable.product_fireball
     Item.BOMB -> R.drawable.product_bomb
-    else -> R.drawable.banana_plus
+    else -> R.drawable.banana_coin
 }
 
 private fun sampleDailyStatus(): DailyLoginStatus {
@@ -607,7 +800,7 @@ private fun sampleDailyStatus(): DailyLoginStatus {
     val sampleProfile = UserProfileEntity(
         dailyCycle = 1,
         dailyStartDay = startDay,
-        dailyClaimedMask = 0b0011, // Days 1 & 2 claimed; Day 3 missed (AD); Day 4 TODAY
+        dailyClaimedMask = 0b0011, // Days 1 & 2 claimed; Day 3 ★ missed (AD); Day 4 TODAY
         dailyRecoveriesUsed = 0,
         dailyLastSeenDay = startDay + 3
     )

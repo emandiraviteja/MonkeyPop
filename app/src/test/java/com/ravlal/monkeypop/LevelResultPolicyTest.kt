@@ -8,14 +8,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LevelResultPolicyTest {
-    @Test fun firstClearPaysTwoAndAddsProgressOnce() {
+    @Test fun firstClearMilestoneAddsBonusAndProgressOnce() {
         val before = UserProfileEntity(coins = 50, currentLevel = 10)
         val result = LevelResultPolicy.apply(before, null, level = 10, stars = 2, score = 400)
 
-        assertEquals(2, result.coinReward)
+        val expected = UserProfileEntity.LEVEL_WIN_REWARD + UserProfileEntity.LEVEL_MILESTONE_BONUS
+        assertEquals(expected, result.coinReward)
         assertTrue(result.firstClear)
         assertTrue(result.milestoneReached)
-        assertEquals(52, result.profile.coins)
+        assertEquals(50 + expected, result.profile.coins)
         assertEquals(11, result.profile.currentLevel)
         assertEquals(1, result.profile.completedLevels)
         assertEquals(2, result.profile.totalStars)
@@ -23,7 +24,7 @@ class LevelResultPolicyTest {
     }
 
     @Test fun replayOnlyImprovesBestStarsAndScoreWithoutCoinsOrDuplicateProgress() {
-        val before = UserProfileEntity(coins = 52, currentLevel = 11, completedLevels = 1,
+        val before = UserProfileEntity(coins = 63, currentLevel = 11, completedLevels = 1,
             totalStars = 2, totalScore = 400)
         val result = LevelResultPolicy.apply(before,
             com.ravlal.monkeypop.data.local.LevelProgress(10, 2, 400),
@@ -32,7 +33,7 @@ class LevelResultPolicyTest {
         assertEquals(0, result.coinReward)
         assertFalse(result.firstClear)
         assertFalse(result.milestoneReached)
-        assertEquals(52, result.profile.coins)
+        assertEquals(63, result.profile.coins)
         assertEquals(1, result.profile.completedLevels)
         assertEquals(3, result.profile.totalStars)
         assertEquals(650L, result.profile.totalScore)
@@ -41,7 +42,7 @@ class LevelResultPolicyTest {
     }
 
     @Test fun replayWithLowerResultIsIdempotent() {
-        val before = UserProfileEntity(coins = 52, currentLevel = 11, completedLevels = 1,
+        val before = UserProfileEntity(coins = 63, currentLevel = 11, completedLevels = 1,
             totalStars = 3, totalScore = 650)
         val result = LevelResultPolicy.apply(before,
             com.ravlal.monkeypop.data.local.LevelProgress(10, 3, 650),
@@ -58,7 +59,7 @@ class LevelResultPolicyTest {
 
     @Test fun nonMilestoneFirstClearKeepsFlatReward() {
         val result = LevelResultPolicy.apply(UserProfileEntity(), null, level = 11, stars = 0, score = 0)
-        assertEquals(2, result.coinReward)
+        assertEquals(UserProfileEntity.LEVEL_WIN_REWARD, result.coinReward)
         assertTrue(result.firstClear)
         assertFalse(result.milestoneReached)
         assertEquals(1, result.profile.completedLevels)

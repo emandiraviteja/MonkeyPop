@@ -1,9 +1,12 @@
 package com.ravlal.monkeypop
 
 import com.ravlal.monkeypop.data.local.UserProfileEntity
+import com.ravlal.monkeypop.data.repository.DailyClockGuard
 import com.ravlal.monkeypop.data.repository.DailyDayState
 import com.ravlal.monkeypop.data.repository.DailyLoginPolicy
+import com.ravlal.monkeypop.shop.Item
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -18,28 +21,134 @@ class DailyLoginPolicyTest {
     private val ist = TimeZone.getTimeZone("Asia/Kolkata")
 
     @Test
+    fun allSevenDaysMatchLockedRewardTable() {
+        assertEquals(7, DailyLoginPolicy.TOTAL_DAYS)
+        assertEquals(0x7F, DailyLoginPolicy.FULL_MASK)
+        assertEquals(7, DailyLoginPolicy.rewards.size)
+
+        val expected = listOf(
+            Triple(1, Item.COIN, 10),
+            Triple(2, Item.COIN, 15),
+            Triple(3, Item.COLOR_BALL, 1),
+            Triple(4, Item.COIN, 20),
+            Triple(5, Item.COIN, 30),
+            Triple(6, Item.COIN, 40),
+            Triple(7, Item.COIN, 75)
+        )
+        expected.forEachIndexed { idx, (day, item, amount) ->
+            val reward = DailyLoginPolicy.rewards[idx]
+            assertEquals(day, reward.day)
+            assertEquals(item, reward.item)
+            assertEquals(amount, reward.amount)
+        }
+        assertTrue(DailyLoginPolicy.rewards[2].isMilestone)
+        assertTrue(DailyLoginPolicy.rewards[6].isMilestone)
+        assertEquals(Item.BOMB, DailyLoginPolicy.rewards[6].bonusItem)
+        assertEquals(1, DailyLoginPolicy.rewards[6].bonusAmount)
+    }
+
+    @Test
     fun firstOpenStartsOnDay1AndClaimsOnce() {
-        val fresh = UserProfileEntity(coins = 50)
+        val fresh = UserProfileEntity(coins = 30)
         val status = DailyLoginPolicy.evaluate(fresh, baseDay * dayMs, utc)
         assertEquals(0, status.todayIndex)
         assertTrue(status.canClaimToday)
 
         val claimed = DailyLoginPolicy.applyClaim(fresh, 0, multiplier = 1, isRecovery = false, nowMillis = baseDay * dayMs, timeZone = utc)
         assertNotNull(claimed)
-        assertEquals(75, claimed!!.coins)
+        assertEquals(40, claimed!!.coins)
+        // Double-claim idempotency: same (cycle, dayIndex) cannot be granted twice.
         assertNull(DailyLoginPolicy.applyClaim(claimed, 0, multiplier = 1, isRecovery = false, nowMillis = baseDay * dayMs, timeZone = utc))
+        assertNull(DailyLoginPolicy.applyClaim(claimed, 0, multiplier = 2, isRecovery = false, nowMillis = baseDay * dayMs, timeZone = utc))
     }
 
     @Test
     fun doubleClaimGrantsDoubleReward() {
-        val fresh = UserProfileEntity(coins = 50)
+        val fresh = UserProfileEntity(coins = 30)
         val claimed2x = DailyLoginPolicy.applyClaim(fresh, 0, multiplier = 2, isRecovery = false, nowMillis = baseDay * dayMs, timeZone = utc)
         assertNotNull(claimed2x)
-        assertEquals(100, claimed2x!!.coins)
+        assertEquals(50, claimed2x!!.coins)
     }
 
     @Test
-    fun recoveryAllowsMaxOneMissedDayPerCycle() {
+    fun day7GrandPrizeGrants75BananasAndOneBombAndSupports2x() {
+        val day7Profile = UserProfileEntity(
+            coins = 0,
+            bombs = 0,
+            dailyCycle = 1,
+            dailyStartDay = baseDay,
+            dailyClaimedMask = 0b0111111, // Days 1..6 claimed
+            dailyRecoveriesUsed = 0,
+            dailyLastSeenDay = baseDay + 5
+        )
+        val day7Ms = (baseDay + 6) * dayMs
+        val claimed1x = DailyLoginPolicy.applyClaim(day7Profile, 6, multiplier = 1, isRecovery = false, nowMillis = day7Ms, timeZone = utc)
+        assertNotNull(claimed1x)
+        assertEquals(75, claimed1x!!.coins)
+        assertEquals(1, claimed1x.bombs)
+
+        val claimed2x = DailyLoginPolicy.applyClaim(day7Profile, 6, multiplier = 2, isRecovery = false, nowMillis = day7Ms, timeZone = utc)
+        assertNotNull(claimed2x)
+        assertEquals(150, claimed2x!!.coins)
+        assertEquals(2, claimed2x.bombs)
+
+        // Day 7 summary text reflects bananas + bomb.
+        assertEquals("+75 Bananas + 1 Bomb", DailyLoginPolicy.formatRewardSummary(DailyLoginPolicy.rewards[6], 1))
+        assertEquals("+150 Bananas + 2 Bombs", DailyLoginPolicy.formatRewardSummary(DailyLoginPolicy.rewards[6], 2))
+    }
+
+    @Test
+    fun cycleRollsOverAfterDay7() {
+        val profile = UserProfileEntity(
+            coins = 0,
+            dailyCycle = 1,
+            dailyStartDay = baseDay,
+            dailyClaimedMask = DailyLoginPolicy.FULL_MASK,
+            dailyRecoveriesUsed = 1,
+            dailyLastSeenDay = baseDay + 6
+        )
+        val nextCycle = DailyLoginPolicy.evaluate(profile, (baseDay + 7) * dayMs, utc)
+        assertEquals(2, nextCycle.cycle)
+        assertEquals(0, nextCycle.todayIndex)
+        assertEquals(0, nextCycle.recoveriesUsed)
+        assertEquals(0, nextCycle.claimedMask)
+        assertTrue(nextCycle.canClaimToday)
+    }
+
+    @Test
+    fun legacy9DayMidCycleMigratesSafelyWithoutBreakingStreakOrReclaiming() {
+        // Mid-cycle player on old Day 4 with legacy bits 7 and 8 also set.
+        val legacyMid = UserProfileEntity(
+            coins = 100,
+            dailyCycle = 3,
+            dailyStartDay = baseDay,
+            dailyClaimedMask = 0b110000111, // Days 1, 2, 3 + legacy bits 8 & 9
+            dailyRecoveriesUsed = 0,
+            dailyLastSeenDay = baseDay + 3
+        )
+        val migrated = DailyLoginPolicy.evaluate(legacyMid, (baseDay + 3) * dayMs, utc)
+        assertEquals(3, migrated.cycle)
+        assertEquals(3, migrated.todayIndex)
+        assertEquals(0b0000111, migrated.claimedMask)
+        assertEquals(DailyDayState.CLAIMED, migrated.entries[0].state)
+        assertEquals(DailyDayState.CLAIMED, migrated.entries[1].state)
+        assertEquals(DailyDayState.CLAIMED, migrated.entries[2].state)
+        assertEquals(DailyDayState.TODAY, migrated.entries[3].state)
+        // Cannot re-claim already-claimed Day 1..3.
+        assertNull(DailyLoginPolicy.applyClaim(legacyMid, 0, multiplier = 1, isRecovery = false, nowMillis = (baseDay + 3) * dayMs, timeZone = utc))
+        assertNull(DailyLoginPolicy.applyClaim(legacyMid, 2, multiplier = 1, isRecovery = false, nowMillis = (baseDay + 3) * dayMs, timeZone = utc))
+
+        // Player on old Day 8 or Day 9 rolls cleanly to next cycle Day 1.
+        val legacyDay8 = legacyMid.copy(dailyLastSeenDay = baseDay + 7)
+        val rolled = DailyLoginPolicy.evaluate(legacyDay8, (baseDay + 7) * dayMs, utc)
+        assertEquals(4, rolled.cycle)
+        assertEquals(0, rolled.todayIndex)
+        assertEquals(0, rolled.claimedMask)
+        assertTrue(rolled.canClaimToday)
+    }
+
+    @Test
+    fun recoveryAllowsMaxOneMissedDayPerCycleAndBlocks2x() {
         var profile = UserProfileEntity(
             coins = 0,
             dailyCycle = 1,
@@ -54,9 +163,12 @@ class DailyLoginPolicyTest {
         assertEquals(DailyDayState.MISSED_RECOVERABLE, statusBefore.entries[1].state)
         assertEquals(DailyDayState.MISSED_RECOVERABLE, statusBefore.entries[2].state)
 
-        // Recover Day 2 (index 1) -> allowed
+        // Recovery must never allow 2× multiplier.
+        assertNull(DailyLoginPolicy.applyClaim(profile, 1, multiplier = 2, isRecovery = true, nowMillis = day4Ms, timeZone = utc))
+
+        // Recover Day 2 (index 1, 15 Bananas) -> allowed
         profile = DailyLoginPolicy.applyClaim(profile, 1, multiplier = 1, isRecovery = true, nowMillis = day4Ms, timeZone = utc)!!
-        assertEquals(40, profile.coins)
+        assertEquals(15, profile.coins)
         assertEquals(1, profile.dailyRecoveriesUsed)
 
         // Attempt to recover Day 3 (index 2) -> locked/blocked
@@ -69,7 +181,7 @@ class DailyLoginPolicyTest {
     }
 
     @Test
-    fun clockRollbackDoesNotAllowReclaimOrReset() {
+    fun clockRollbackBlocksClaimAndClampsCountdown() {
         val profile = UserProfileEntity(
             coins = 50,
             dailyCycle = 1,
@@ -79,25 +191,65 @@ class DailyLoginPolicyTest {
             dailyLastSeenDay = baseDay + 5
         )
         val rolledBack = DailyLoginPolicy.evaluate(profile, (baseDay + 1) * dayMs, utc)
+        assertTrue(rolledBack.clockTamperDetected)
+        assertFalse(rolledBack.canClaimToday)
         assertEquals(5, rolledBack.todayIndex)
         assertEquals(1, rolledBack.recoveriesUsed)
+        assertTrue(rolledBack.millisUntilNextUnlock <= 25L * 3_600_000L)
+        assertNull(DailyLoginPolicy.applyClaim(profile, 5, multiplier = 1, isRecovery = false, nowMillis = (baseDay + 1) * dayMs, timeZone = utc))
+
+        // Wall-clock rollback behind lastClaimWallMillis also blocks claim.
+        val guardRollback = DailyClockGuard(lastClaimWallMillis = baseDay * dayMs + 10_000L)
+        assertNull(DailyLoginPolicy.applyClaim(UserProfileEntity(), 0, 1, false, baseDay * dayMs, utc, guardRollback))
     }
 
     @Test
-    fun cycleRollsOverAfterDay9() {
+    fun forwardClockJumpIsBlockedWhileLegitimateOvernightAndDstSucceed() {
+        val day1ClaimTime = baseDay * dayMs + 22 * 3_600_000L // Day 1 22:00 UTC
+        val day1Elapsed = 1_000_000L
         val profile = UserProfileEntity(
-            coins = 0,
+            coins = 10,
             dailyCycle = 1,
             dailyStartDay = baseDay,
-            dailyClaimedMask = DailyLoginPolicy.FULL_MASK,
-            dailyRecoveriesUsed = 1,
-            dailyLastSeenDay = baseDay + 8
+            dailyClaimedMask = 0b1, // Day 1 claimed
+            dailyLastSeenDay = baseDay
         )
-        val nextCycle = DailyLoginPolicy.evaluate(profile, (baseDay + 9) * dayMs, utc)
-        assertEquals(2, nextCycle.cycle)
-        assertEquals(0, nextCycle.todayIndex)
-        assertEquals(0, nextCycle.recoveriesUsed)
-        assertTrue(nextCycle.canClaimToday)
+
+        // Cheater jumps clock forward +24h while monotonic clock only advanced 15 seconds.
+        val fakeDay2Time = day1ClaimTime + dayMs
+        val fakeGuard = DailyClockGuard(
+            lastClaimWallMillis = day1ClaimTime,
+            lastClaimElapsedMillis = day1Elapsed,
+            nowElapsedMillis = day1Elapsed + 15_000L,
+            lastClaimEpochDay = baseDay
+        )
+        val tamperedStatus = DailyLoginPolicy.evaluate(profile, fakeDay2Time, utc, fakeGuard)
+        assertTrue(tamperedStatus.clockTamperDetected)
+        assertFalse(tamperedStatus.canClaimToday)
+        assertEquals(0, tamperedStatus.todayIndex)
+        assertNull(DailyLoginPolicy.applyClaim(profile, 1, 1, false, fakeDay2Time, utc, fakeGuard))
+
+        // Legitimate overnight player (+10h wall, +9h real simulating DST spring-forward +1h) -> allowed!
+        val realDay2Time = day1ClaimTime + 10 * 3_600_000L
+        val realGuard = DailyClockGuard(
+            lastClaimWallMillis = day1ClaimTime,
+            lastClaimElapsedMillis = day1Elapsed,
+            nowElapsedMillis = day1Elapsed + 9 * 3_600_000L,
+            lastClaimEpochDay = baseDay
+        )
+        val validStatus = DailyLoginPolicy.evaluate(profile, realDay2Time, utc, realGuard)
+        assertFalse(validStatus.clockTamperDetected)
+        assertTrue(validStatus.canClaimToday)
+        val claimedDay2 = DailyLoginPolicy.applyClaim(profile, 1, 1, false, realDay2Time, utc, realGuard)
+        assertNotNull(claimedDay2)
+        assertEquals(25, claimedDay2!!.coins)
+    }
+
+    @Test
+    fun expectedCycleGuardBlocksCloudSyncOrRolloverRace() {
+        val fresh = UserProfileEntity(dailyCycle = 2)
+        assertNull(DailyLoginPolicy.applyClaim(fresh, 0, 1, false, baseDay * dayMs, utc, expectedCycle = 1))
+        assertNotNull(DailyLoginPolicy.applyClaim(fresh, 0, 1, false, baseDay * dayMs, utc, expectedCycle = 2))
     }
 
     @Test
@@ -107,50 +259,5 @@ class DailyLoginPolicyTest {
         val status = DailyLoginPolicy.evaluate(UserProfileEntity(), nowMs, ist)
         assertEquals(2 * 3_600_000L, status.millisUntilNextUnlock)
         assertEquals("02h 00m 00s", DailyLoginPolicy.formatCountdown(status.millisUntilNextUnlock))
-    }
-
-    @Test
-    fun day9GrandPrizeGrantsCoinsAndAllBoostersWith2xAndBlocksRecovery2x() {
-        val day9Profile = UserProfileEntity(
-            coins = 0,
-            colorBalls = 0,
-            fireballs = 0,
-            bombs = 0,
-            dailyCycle = 1,
-            dailyStartDay = baseDay,
-            dailyClaimedMask = 0b011111111, // Days 1..8 claimed
-            dailyRecoveriesUsed = 0,
-            dailyLastSeenDay = baseDay + 7
-        )
-        val day9Ms = (baseDay + 8) * dayMs
-        val claimed2x = DailyLoginPolicy.applyClaim(day9Profile, 8, multiplier = 2, isRecovery = false, nowMillis = day9Ms, timeZone = utc)
-        assertNotNull(claimed2x)
-        assertEquals(400, claimed2x!!.coins)
-        assertEquals(2, claimed2x.colorBalls)
-        assertEquals(2, claimed2x.fireballs)
-        assertEquals(2, claimed2x.bombs)
-
-        // Recovery must never allow 2× multiplier.
-        val missedProfile = UserProfileEntity(
-            dailyCycle = 1,
-            dailyStartDay = baseDay,
-            dailyClaimedMask = 1,
-            dailyRecoveriesUsed = 0,
-            dailyLastSeenDay = baseDay + 2
-        )
-        assertNull(DailyLoginPolicy.applyClaim(missedProfile, 1, multiplier = 2, isRecovery = true, nowMillis = (baseDay + 2) * dayMs, timeZone = utc))
-    }
-
-    @Test
-    fun backwardClockRollbackClampsCountdownToMax25Hours() {
-        val futureProfile = UserProfileEntity(
-            dailyCycle = 1,
-            dailyStartDay = baseDay,
-            dailyClaimedMask = 1,
-            dailyLastSeenDay = baseDay + 5
-        )
-        // Device clock rolled back 5 days behind dailyLastSeenDay.
-        val status = DailyLoginPolicy.evaluate(futureProfile, baseDay * dayMs, utc)
-        assertTrue(status.millisUntilNextUnlock <= 25L * 3_600_000L)
     }
 }

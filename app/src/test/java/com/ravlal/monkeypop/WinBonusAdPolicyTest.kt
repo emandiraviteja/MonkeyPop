@@ -9,11 +9,11 @@ import org.junit.Test
 class WinBonusAdPolicyTest {
 
     @Test
-    fun bonusAmount_matchesExactBaseRewardToDoubleTotal() {
+    fun bonusAmount_returnsConfiguredFlatBonusForPositiveBaseReward() {
         assertEquals(0, WinBonusAdPolicy.bonusAmount(0))
         assertEquals(0, WinBonusAdPolicy.bonusAmount(-5))
-        assertEquals(2, WinBonusAdPolicy.bonusAmount(2))
-        assertEquals(10, WinBonusAdPolicy.bonusAmount(10))
+        assertEquals(7, WinBonusAdPolicy.bonusAmount(3))
+        assertEquals(7, WinBonusAdPolicy.bonusAmount(13))
     }
 
     @Test

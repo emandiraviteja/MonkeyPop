@@ -19,6 +19,7 @@ enum class DailyMissionState {
 
 data class DailyMissionChestReward(
     val coins: Int = DailyMissionPolicy.CHEST_COIN_REWARD,
+    val adCoins: Int = DailyMissionPolicy.CHEST_AD_COIN_REWARD,
     val boosterItem: String,
     val boosterAmount: Int = 1
 )
@@ -70,24 +71,29 @@ data class DailyMissionStatus(
 /**
  * Pure, testable Daily Missions policy:
  * - 5 deterministic missions per local calendar day via [DailyMissionGenerator].
- * - Mission rewards: strictly 1..5 bananas (coins) each.
- * - 5/5 bonus chest: 10 bananas + 1 rotating booster (no rewarded ads).
+ * - Mission rewards: strictly 2..4 bananas (coins) each.
+ * - 5/5 bonus chest (strictly either/or): 15 bananas free, OR watch an ad for 10 bananas + 1 random booster.
  */
 object DailyMissionPolicy {
-    const val CHEST_COIN_REWARD = 10
-    const val MIN_MISSION_REWARD = 1
-    const val MAX_MISSION_REWARD = 5
+    const val CHEST_COIN_REWARD = 15
+    const val CHEST_AD_COIN_REWARD = 10
+    const val MIN_MISSION_REWARD = 2
+    const val MAX_MISSION_REWARD = 4
 
-    private val rotatingBoosters = listOf(Item.COLOR_BALL, Item.FIREBALL, Item.BOMB)
+    internal val rotatingBoosters = listOf(Item.COLOR_BALL, Item.FIREBALL, Item.BOMB)
 
     fun chestRewardForDay(epochDay: Long): DailyMissionChestReward {
         val idx = ((epochDay % rotatingBoosters.size) + rotatingBoosters.size) % rotatingBoosters.size
         return DailyMissionChestReward(
             coins = CHEST_COIN_REWARD,
+            adCoins = CHEST_AD_COIN_REWARD,
             boosterItem = rotatingBoosters[idx.toInt()],
             boosterAmount = 1
         )
     }
+
+    fun pickRandomBooster(random: kotlin.random.Random = kotlin.random.Random.Default): String =
+        rotatingBoosters[random.nextInt(rotatingBoosters.size)]
 
     fun boosterDisplayName(item: String): String = when (item) {
         Item.COLOR_BALL -> "Color Ball"
@@ -98,14 +104,10 @@ object DailyMissionPolicy {
 
     fun rewardCoinsFor(mission: DailyMission): Int {
         val raw = when (mission.kind) {
-            DailyMissionKind.WIN_WITHOUT_BOOSTERS -> 5
-            DailyMissionKind.WIN_WITHIN_SHOT_LIMIT -> if (mission.target <= 16) 5 else 4
+            DailyMissionKind.WIN_WITHOUT_BOOSTERS -> 4
+            DailyMissionKind.WIN_WITHIN_SHOT_LIMIT -> 4
             DailyMissionKind.WIN_LEVELS -> (1 + mission.target).coerceIn(2, 4)
-            DailyMissionKind.EARN_STARS -> when {
-                mission.target >= 7 -> 5
-                mission.target >= 5 -> 4
-                else -> 3
-            }
+            DailyMissionKind.EARN_STARS -> if (mission.target >= 6) 4 else 3
             DailyMissionKind.POP_BUBBLES -> when {
                 mission.target >= 75 -> 4
                 mission.target >= 50 -> 3
@@ -132,9 +134,8 @@ object DailyMissionPolicy {
                 else -> 2
             }
             DailyMissionKind.PLAY_LEVELS -> when {
-                mission.target >= 5 -> 3
-                mission.target >= 3 -> 2
-                else -> 1
+                mission.target >= 4 -> 3
+                else -> 2
             }
         }
         return raw.coerceIn(MIN_MISSION_REWARD, MAX_MISSION_REWARD)
@@ -369,8 +370,13 @@ class DailyMissionStore private constructor(context: Context) {
         }
     }
 
-    /** Marks today's 5/5 bonus chest claimed (idempotent). Returns reward or null if ineligible. */
+    /**
+     * Marks today's 5/5 bonus chest claimed (strictly either/or, idempotent).
+     * - [watchedAd] = false -> 15 bananas only (no booster).
+     * - [watchedAd] = true  -> 10 bananas + 1 random booster.
+     */
     fun markChestClaimed(
+        watchedAd: Boolean = false,
         nowMillis: Long = System.currentTimeMillis(),
         timeZone: TimeZone = TimeZone.getDefault()
     ): DailyMissionChestReward? = synchronized(lock) {
@@ -380,18 +386,34 @@ class DailyMissionStore private constructor(context: Context) {
             val rolled = rollDayIfNeeded(profile, nowMillis, timeZone)
             val status = buildStatus(rolled, nowMillis, timeZone)
             if (!status.chestReady) return@updateDailyMissions profile
-            reward = status.chestReward
+            reward = if (watchedAd) {
+                DailyMissionChestReward(
+                    coins = DailyMissionPolicy.CHEST_AD_COIN_REWARD,
+                    adCoins = DailyMissionPolicy.CHEST_AD_COIN_REWARD,
+                    boosterItem = DailyMissionPolicy.pickRandomBooster(),
+                    boosterAmount = 1
+                )
+            } else {
+                DailyMissionChestReward(
+                    coins = DailyMissionPolicy.CHEST_COIN_REWARD,
+                    adCoins = DailyMissionPolicy.CHEST_AD_COIN_REWARD,
+                    boosterItem = "",
+                    boosterAmount = 0
+                )
+            }
             day = status.effectiveDay
             rolled.copy(missionClaimedMask = rolled.missionClaimedMask or CHEST_CLAIMED_BIT)
         }
         reward?.let { r ->
+            val type = if (watchedAd) "bonus_chest_ad" else "bonus_chest"
+            val rewardType = if (watchedAd) "${Item.COIN}+${r.boosterItem}" else Item.COIN
             AnalyticsTracker.log(
                 Event.DAILY_MISSION_CLAIMED,
                 mapOf(
                     Parameter.MISSION_ID to "$day-chest",
-                    Parameter.MISSION_TYPE to "bonus_chest",
+                    Parameter.MISSION_TYPE to type,
                     Parameter.MISSION_TARGET to DailyMissionGenerator.MISSIONS_PER_DAY,
-                    Parameter.REWARD_TYPE to "${Item.COIN}+${r.boosterItem}",
+                    Parameter.REWARD_TYPE to rewardType,
                     Parameter.REWARD_AMOUNT to r.coins
                 )
             )

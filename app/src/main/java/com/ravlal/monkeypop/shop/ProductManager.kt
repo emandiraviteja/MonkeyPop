@@ -8,7 +8,7 @@ class ProductManager(activity: Activity) {
 
     val allProducts: List<Product> = listOf(
         Product(Item.COIN, UserProfileEntity.AD_COIN_PRODUCT_PRICE).apply {
-            setView(R.drawable.product_coin_50)
+            setView(R.drawable.product_coin_25)
             description = activity.getString(R.string.txt_coins)
         },
         Product(Item.COLOR_BALL, UserProfileEntity.COLOR_BALL_PRICE).apply {

@@ -961,8 +961,40 @@ class UserProfileRepository private constructor(context: Context) {
         update { p -> p.copy(wheelLastSpinTime = timeMillis.coerceAtLeast(0L)) }
     }
 
-    fun getWheelStatus(nowMillis: Long = System.currentTimeMillis()): WheelStatus =
-        WheelDailyPolicy.evaluate(snapshot, nowMillis)
+    private val isDebugWheelFreeSpinsEnabled: Boolean
+        get() = com.ravlal.monkeypop.BuildConfig.DEBUG && !com.ravlal.monkeypop.BuildConfig.RELEASE_LIKE_TEST
+
+    private val debugWheelPrefs by lazy {
+        appContext.getSharedPreferences("debug_wheel_override", Context.MODE_PRIVATE)
+    }
+
+    private fun debugFreeSpinsUsed(effectiveToday: Long): Int {
+        if (!isDebugWheelFreeSpinsEnabled) return Int.MAX_VALUE
+        val savedDay = debugWheelPrefs.getLong("day", 0L)
+        return if (savedDay == effectiveToday) {
+            debugWheelPrefs.getInt("used", 0).coerceAtLeast(0)
+        } else {
+            0
+        }
+    }
+
+    private fun recordDebugFreeSpin(effectiveToday: Long) {
+        if (!isDebugWheelFreeSpinsEnabled) return
+        val nextUsed = debugFreeSpinsUsed(effectiveToday) + 1
+        debugWheelPrefs.edit()
+            .putLong("day", effectiveToday)
+            .putInt("used", nextUsed)
+            .apply()
+    }
+
+    fun getWheelStatus(nowMillis: Long = System.currentTimeMillis()): WheelStatus {
+        val status = WheelDailyPolicy.evaluate(snapshot, nowMillis)
+        return if (isDebugWheelFreeSpinsEnabled && debugFreeSpinsUsed(status.effectiveToday) < DEBUG_WHEEL_FREE_SPINS_PER_DAY) {
+            status.copy(freeSpinAvailable = true)
+        } else {
+            status
+        }
+    }
 
     /**
      * Atomically records a free or rewarded-ad wheel spin and grants its prize in the
@@ -1005,8 +1037,18 @@ class UserProfileRepository private constructor(context: Context) {
             }
 
             val before = snapshot
+            val statusBefore = WheelDailyPolicy.evaluate(before, nowMillis)
+            val useDebugFreeBypass = freeSpin &&
+                isDebugWheelFreeSpinsEnabled &&
+                debugFreeSpinsUsed(statusBefore.effectiveToday) < DEBUG_WHEEL_FREE_SPINS_PER_DAY
             val after = if (freeSpin) {
-                WheelDailyPolicy.applyFreeSpin(before, name, delta, nowMillis)
+                WheelDailyPolicy.applyFreeSpin(
+                    before,
+                    name,
+                    delta,
+                    nowMillis,
+                    bypassDailyLimit = useDebugFreeBypass
+                )
             } else {
                 WheelDailyPolicy.applyAdSpin(before, name, delta, nowMillis)
             } ?: return@synchronized WheelSpinClaimResult.INELIGIBLE
@@ -1028,6 +1070,9 @@ class UserProfileRepository private constructor(context: Context) {
                 if (result.status == EconomyTransactionRoomWriter.Status.APPLIED ||
                     result.status == EconomyTransactionRoomWriter.Status.DUPLICATE
                 ) {
+                    if (useDebugFreeBypass && result.status == EconomyTransactionRoomWriter.Status.APPLIED) {
+                        recordDebugFreeSpin(statusBefore.effectiveToday)
+                    }
                     result.persistedProfile?.let { _profileFlow.value = it }
                     WheelSpinClaimResult.COMMITTED
                 } else {
@@ -1063,8 +1108,57 @@ class UserProfileRepository private constructor(context: Context) {
         }
     }
 
+    private val dailyGuardPrefs by lazy {
+        appContext.getSharedPreferences("daily_login_guard", Context.MODE_PRIVATE)
+    }
+
+    private fun currentBootCount(): Int = try {
+        android.provider.Settings.Global.getInt(
+            appContext.contentResolver,
+            android.provider.Settings.Global.BOOT_COUNT,
+            -1
+        )
+    } catch (_: Exception) {
+        -1
+    }
+
+    private fun loadDailyClockGuard(
+        nowElapsedMillis: Long = android.os.SystemClock.elapsedRealtime()
+    ): DailyClockGuard {
+        val lastWall = dailyGuardPrefs.getLong("last_claim_wall_ms", 0L)
+        val savedElapsed = dailyGuardPrefs.getLong("last_claim_elapsed_ms", -1L)
+        val savedBoot = dailyGuardPrefs.getInt("last_claim_boot_count", -1)
+        val lastEpochDay = dailyGuardPrefs.getLong("last_claim_epoch_day", 0L)
+        val sameBoot = savedBoot >= 0 && savedBoot == currentBootCount() && savedElapsed >= 0L
+        return DailyClockGuard(
+            lastClaimWallMillis = lastWall,
+            lastClaimElapsedMillis = if (sameBoot) savedElapsed else null,
+            nowElapsedMillis = nowElapsedMillis,
+            lastClaimEpochDay = lastEpochDay
+        )
+    }
+
+    private fun recordDailyClockClaim(
+        nowMillis: Long,
+        nowElapsedMillis: Long,
+        epochDay: Long
+    ) {
+        val prevWall = dailyGuardPrefs.getLong("last_claim_wall_ms", 0L)
+        val prevDay = dailyGuardPrefs.getLong("last_claim_epoch_day", 0L)
+        dailyGuardPrefs.edit()
+            .putLong("last_claim_wall_ms", maxOf(prevWall, nowMillis))
+            .putLong("last_claim_elapsed_ms", nowElapsedMillis)
+            .putInt("last_claim_boot_count", currentBootCount())
+            .putLong("last_claim_epoch_day", maxOf(prevDay, epochDay))
+            .apply()
+    }
+
     fun getDailyLoginStatus(nowMillis: Long = System.currentTimeMillis()): DailyLoginStatus =
-        DailyLoginPolicy.evaluate(snapshot, nowMillis)
+        DailyLoginPolicy.evaluate(
+            profile = snapshot,
+            nowMillis = nowMillis,
+            clockGuard = loadDailyClockGuard()
+        )
 
     /** Atomically updates synced Daily Mission state inside the encrypted Room profile. */
     internal fun updateDailyMissions(
@@ -1080,9 +1174,14 @@ class UserProfileRepository private constructor(context: Context) {
         multiplier: Int,
         isRecovery: Boolean,
         transactionId: String,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        expectedCycle: Int? = null
     ): Boolean {
-        val status = DailyLoginPolicy.evaluate(snapshot, nowMillis)
+        val nowElapsed = android.os.SystemClock.elapsedRealtime()
+        val clockGuard = loadDailyClockGuard(nowElapsed)
+        val status = DailyLoginPolicy.evaluate(snapshot, nowMillis, clockGuard = clockGuard)
+        if (expectedCycle != null && status.cycle != expectedCycle) return false
+        if (status.clockTamperDetected) return false
         val reward = status.entries.getOrNull(dayIndex)?.reward ?: return false
         val primaryDelta = (reward.amount.toLong() * multiplier).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         val operation = when {
@@ -1090,7 +1189,7 @@ class UserProfileRepository private constructor(context: Context) {
             multiplier == 2 -> "daily-login-2x"
             else -> "daily-login-claim"
         }
-        return commitItemTransaction(
+        val committed = commitItemTransaction(
             item = reward.item,
             operation = operation,
             transactionId = transactionId,
@@ -1099,8 +1198,24 @@ class UserProfileRepository private constructor(context: Context) {
                     receipt.itemDelta == primaryDelta
             }
         ) { profile ->
-            DailyLoginPolicy.applyClaim(profile, dayIndex, multiplier, isRecovery, nowMillis)
+            DailyLoginPolicy.applyClaim(
+                profile = profile,
+                dayIndex = dayIndex,
+                multiplier = multiplier,
+                isRecovery = isRecovery,
+                nowMillis = nowMillis,
+                clockGuard = clockGuard,
+                expectedCycle = expectedCycle
+            )
         }
+        if (committed) {
+            recordDailyClockClaim(
+                nowMillis = nowMillis,
+                nowElapsedMillis = nowElapsed,
+                epochDay = status.effectiveToday
+            )
+        }
+        return committed
     }
 
     // -------------------------------------------------------------------------
@@ -1214,6 +1329,7 @@ class UserProfileRepository private constructor(context: Context) {
 
     companion object {
         private const val TAG = "UserProfileRepository"
+        private const val DEBUG_WHEEL_FREE_SPINS_PER_DAY = 1_000
 
         @Volatile
         private var instance: UserProfileRepository? = null

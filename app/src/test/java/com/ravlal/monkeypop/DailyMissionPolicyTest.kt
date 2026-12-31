@@ -13,26 +13,30 @@ import java.util.TimeZone
 class DailyMissionPolicyTest {
 
     @Test
-    fun rewardsStayStrictlyBetweenOneAndFiveBananas() {
+    fun rewardsStayStrictlyBetweenTwoAndFourBananas() {
         for (day in 20_000L..20_060L) {
             val missions = DailyMissionGenerator.generate(day)
             assertEquals(5, missions.size)
             missions.forEach { mission ->
                 val coins = DailyMissionPolicy.rewardCoinsFor(mission)
-                assertTrue("Expected 1..5 for $mission, got $coins", coins in 1..5)
+                assertTrue("Expected 2..4 for $mission, got $coins", coins in 2..4)
             }
         }
     }
 
     @Test
-    fun bonusChestGrantsTenCoinsAndOneRotatingBooster() {
+    fun bonusChestOffersFifteenCoinsOrTenCoinsWithRandomBooster() {
         val boosters = (20_000L..20_002L).map { day ->
             val reward = DailyMissionPolicy.chestRewardForDay(day)
-            assertEquals(10, reward.coins)
+            assertEquals(15, reward.coins)
+            assertEquals(10, reward.adCoins)
             assertEquals(1, reward.boosterAmount)
             reward.boosterItem
         }.toSet()
         assertEquals(setOf(Item.COLOR_BALL, Item.FIREBALL, Item.BOMB), boosters)
+
+        val picked = DailyMissionPolicy.pickRandomBooster(kotlin.random.Random(42))
+        assertTrue(picked in setOf(Item.COLOR_BALL, Item.FIREBALL, Item.BOMB))
     }
 
     @Test
@@ -64,10 +68,11 @@ class DailyMissionPolicyTest {
     }
 
     @Test
-    fun chestUnlocksOnlyAfterAllFiveMissionsAreClaimed() {
+    fun chestUnlocksAfterAllFiveMissionsAndClaimingClosesBothOptions() {
         val day = 20_101L
         val missions = DailyMissionGenerator.generate(day)
         val progress = missions.associate { it.id to DailyMissionPolicy.displayGoal(it) }
+        val allMissionIds = missions.map { it.id }.toSet()
         val completedOnly = DailyMissionPolicy.evaluate(
             effectiveDay = day,
             progressById = progress,
@@ -85,14 +90,27 @@ class DailyMissionPolicyTest {
         val allClaimed = DailyMissionPolicy.evaluate(
             effectiveDay = day,
             progressById = progress,
-            claimedIds = missions.map { it.id }.toSet(),
+            claimedIds = allMissionIds,
             chestClaimed = false,
             nowMillis = day * 86_400_000L,
             timeZone = TimeZone.getTimeZone("UTC")
         )
         assertEquals(5, allClaimed.claimedCount)
         assertTrue(allClaimed.chestReady)
+        assertFalse(allClaimed.allDoneAndClaimed)
         assertEquals(1, allClaimed.totalClaimableCount)
+
+        val chestDone = DailyMissionPolicy.evaluate(
+            effectiveDay = day,
+            progressById = progress,
+            claimedIds = allMissionIds,
+            chestClaimed = true,
+            nowMillis = day * 86_400_000L,
+            timeZone = TimeZone.getTimeZone("UTC")
+        )
+        assertFalse(chestDone.chestReady)
+        assertFalse(chestDone.hasClaimableReward)
+        assertTrue(chestDone.allDoneAndClaimed)
     }
 
     @Test

@@ -112,7 +112,7 @@ class CloudSavePolicyTest {
         assertFalse(CloudRestoreGuard.hasSameRestoreState(base, base.copy(coins = base.coins + 50)))
         assertFalse(CloudRestoreGuard.hasSameRestoreState(base, base.copy(currentLevel = 2)))
         assertFalse(CloudRestoreGuard.hasSameRestoreState(base, base.copy(completedLevels = 1)))
-        assertFalse(CloudRestoreGuard.hasSameRestoreState(base, base.copy(colorBalls = 1)))
+        assertFalse(CloudRestoreGuard.hasSameRestoreState(base, base.copy(colorBalls = base.colorBalls + 1)))
         assertFalse(CloudRestoreGuard.hasSameRestoreState(base, base.copy(dailyClaimedMask = 1)))
         assertFalse(CloudRestoreGuard.hasSameRestoreState(base, base.copy(wheelAdSpinsUsed = 1)))
         assertFalse(CloudRestoreGuard.hasSameRestoreState(base, base.copy(missionClaimedMask = 1)))

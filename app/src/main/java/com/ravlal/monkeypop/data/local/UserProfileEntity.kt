@@ -38,7 +38,7 @@ data class UserProfileEntity(
     @ColumnInfo(defaultValue = "0")
     val wheelAdSpinsDay: Long = 0L,
 
-    // 30-day Daily Login calendar
+    // 7-day Daily Login calendar
     @ColumnInfo(defaultValue = "1")
     val dailyCycle: Int = 1,
     @ColumnInfo(defaultValue = "0")
@@ -88,15 +88,16 @@ data class UserProfileEntity(
     companion object {
         const val SINGLETON_ID = 1
         const val CURRENT_SCHEMA_VERSION = 11
+        // Bits 0..4: 5 missions claimed, bit 5: 5/5 bonus chest claimed (either free +15 or ad +10 & random booster).
         const val MISSION_FULL_MASK = 0x3F
         const val DEFAULT_PLAYER_NAME = "Player"
         const val MAX_PLAYER_NAME_LENGTH = 8
-        const val INITIAL_COINS = 50
+        const val INITIAL_COINS = 30
         const val STARTING_LEVEL = 1
         const val TOTAL_LEVELS: Int = GeneratedLevelCatalog.COUNT
         // Bounds validation for legacy cloud progress records written before the JSON-only cap.
         const val MAX_STORED_LEVEL: Int = Int.MAX_VALUE - 10
-        const val STARTING_COLOR_BALLS = 0
+        const val STARTING_COLOR_BALLS = 1
         const val STARTING_FIREBALLS = 0
         const val STARTING_BOMBS = 0
         const val MAX_LIVES = 5
@@ -109,16 +110,22 @@ data class UserProfileEntity(
         const val WHEEL_COOLDOWN_MS = 24L * 60L * 60L * 1000L
         const val WHEEL_MAX_AD_SPINS_PER_DAY = 5
         const val WHEEL_REWARD_SEGMENT_DEGREES = 72
-        const val AD_COIN_REWARD = 50
+        const val AD_COIN_REWARD = 25
+        const val AD_COIN_DAILY_CAP = 5
         const val AD_COIN_PRODUCT_PRICE = 0
+        const val WHEEL_COIN_15_REWARD = 15
+        const val WHEEL_COIN_25_REWARD = 25
+        const val WHEEL_COIN_40_REWARD = 40
         const val WHEEL_SMALL_COIN_REWARD = 50
         const val WHEEL_LARGE_COIN_REWARD = 150
 
-        const val LEVEL_WIN_REWARD = 2
-        const val EXTRA_MOVES_PRICE = 50
+        const val LEVEL_WIN_REWARD = 3
+        const val WIN_BONUS_AD_REWARD = 7
+        const val LEVEL_MILESTONE_BONUS = 10
+        const val EXTRA_MOVES_PRICE = 60
         const val EXTRA_MOVES_COUNT = 5
-        const val COLOR_BALL_PRICE = 50
-        const val FIREBALL_PRICE = 60
-        const val BOMB_PRICE = 70
+        const val COLOR_BALL_PRICE = 60
+        const val FIREBALL_PRICE = 75
+        const val BOMB_PRICE = 90
     }
 }

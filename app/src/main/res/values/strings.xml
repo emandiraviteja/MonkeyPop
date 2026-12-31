@@ -19,7 +19,7 @@
     <string name="txt_error">Connect Error\n Try Again ?</string>
     <string name="txt_bonus">Daily Bonus</string>
     <string name="txt_ad_extra_moves">Watch Ad for\n5 extra moves ?</string>
-    <string name="txt_ad_more_coins">Watch an ad for\n50 bananas?</string>
+    <string name="txt_ad_more_coins">Watch an ad for\n25 bananas?</string>
     <string name="txt_ad_move_lives">Watch Ad for\n more lives ?</string>
 
     <!-- Level type -->

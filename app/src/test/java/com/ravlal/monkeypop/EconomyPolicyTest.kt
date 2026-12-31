@@ -8,17 +8,20 @@ import org.junit.Test
 
 class EconomyPolicyTest {
     @Test fun exactPricePurchaseIsAtomicAndRejectsWrongPrices() {
-        val exact = EconomyPolicy.purchase(UserProfileEntity(coins = 50), Item.COLOR_BALL, 50)!!
+        val colorPrice = UserProfileEntity.COLOR_BALL_PRICE
+        val exact = EconomyPolicy.purchase(UserProfileEntity(coins = colorPrice), Item.COLOR_BALL, colorPrice)!!
         assertEquals(0, exact.coins)
-        assertEquals(1, exact.colorBalls)
+        assertEquals(UserProfileEntity.STARTING_COLOR_BALLS + 1, exact.colorBalls)
         assertNull(EconomyPolicy.purchase(UserProfileEntity(coins = 500), Item.COLOR_BALL, 0))
-        assertNull(EconomyPolicy.purchase(UserProfileEntity(coins = 500), Item.COLOR_BALL, 49))
+        assertNull(EconomyPolicy.purchase(UserProfileEntity(coins = 500), Item.COLOR_BALL, colorPrice - 1))
         assertNull(EconomyPolicy.purchase(UserProfileEntity(coins = 500), Item.COIN, 0))
     }
 
     @Test fun insufficientBalanceAndFullInventoryNeverCharge() {
-        assertNull(EconomyPolicy.purchase(UserProfileEntity(coins = 49), Item.COLOR_BALL, 50))
-        assertNull(EconomyPolicy.purchase(UserProfileEntity(coins = 100, bombs = Int.MAX_VALUE), Item.BOMB, 70))
+        val colorPrice = UserProfileEntity.COLOR_BALL_PRICE
+        val bombPrice = UserProfileEntity.BOMB_PRICE
+        assertNull(EconomyPolicy.purchase(UserProfileEntity(coins = colorPrice - 1), Item.COLOR_BALL, colorPrice))
+        assertNull(EconomyPolicy.purchase(UserProfileEntity(coins = 100, bombs = Int.MAX_VALUE), Item.BOMB, bombPrice))
         assertEquals(49, EconomyPolicy.spend(UserProfileEntity(coins = 50), 1)?.coins)
         assertNull(EconomyPolicy.spend(UserProfileEntity(coins = 50), 51))
         assertNull(EconomyPolicy.spend(UserProfileEntity(coins = 50), -1))

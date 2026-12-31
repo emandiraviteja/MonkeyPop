@@ -51,7 +51,7 @@ data class WinDialogData(
     val stars: Int,
     val coinReward: Int = UserProfileEntity.LEVEL_WIN_REWARD,
     val milestoneReached: Boolean = false,
-    val bonusAdAmount: Int = UserProfileEntity.LEVEL_WIN_REWARD,
+    val bonusAdAmount: Int = UserProfileEntity.WIN_BONUS_AD_REWARD,
     val bonusAdAvailable: Boolean = false,
     val bonusAdClaimed: Boolean = false,
     val bonusAdLoading: Boolean = false

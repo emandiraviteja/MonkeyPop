@@ -71,18 +71,20 @@ object WheelDailyPolicy {
 
     /**
      * Applies a free spin + prize grant atomically. Returns null if today's free spin
-     * was already used or the prize item/delta is invalid.
+     * was already used (unless [bypassDailyLimit] is explicitly enabled for debug builds)
+     * or the prize item/delta is invalid.
      */
     fun applyFreeSpin(
         profile: UserProfileEntity,
         item: String,
         delta: Int,
         nowMillis: Long,
-        timeZone: TimeZone = TimeZone.getDefault()
+        timeZone: TimeZone = TimeZone.getDefault(),
+        bypassDailyLimit: Boolean = false
     ): UserProfileEntity? {
         if (item !in validItems || delta <= 0) return null
         val status = evaluate(profile, nowMillis, timeZone)
-        if (!status.freeSpinAvailable) return null
+        if (!status.freeSpinAvailable && !bypassDailyLimit) return null
 
         val adSpinsUsed = if (profile.wheelAdSpinsDay == status.effectiveToday) {
             profile.wheelAdSpinsUsed.coerceIn(0, MAX_AD_SPINS_PER_DAY)

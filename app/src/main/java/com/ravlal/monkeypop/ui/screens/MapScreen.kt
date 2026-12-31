@@ -130,7 +130,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
-import kotlin.random.Random
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -287,6 +286,7 @@ interface MapScreenActions {
     fun onRefreshDailyMissions() {}
     fun onClaimDailyMission(missionId: String) {}
     fun onClaimDailyMissionChest() {}
+    fun onClaimDailyMissionChestBoosterAd() {}
     fun onRetryCloudSignIn() {}
     suspend fun onPurchaseProduct(product: ShopProductUi, transactionId: String): Boolean // false if insufficient coins or persistence failed
     fun hasEnoughLives(): Boolean
@@ -463,7 +463,13 @@ fun MapScreen(
                             state.wheelSpinToken++
                         } else {
                             // Player closed wheel while commit finished: still celebrate the reward.
-                            state.showReward(prizeRes, openLevelAfter = false)
+                            val seg = com.ravlal.monkeypop.shop.PrizeManager.segmentForDegree(targetDegree)
+                            state.showReward(
+                                drawableRes = prizeRes,
+                                title = "Wheel Prize!",
+                                amountLabel = seg.rewardLabel,
+                                openLevelAfter = false
+                            )
                             actions.onPlayWinSound()
                         }
                     }
@@ -921,7 +927,10 @@ fun MapScreen(
             onSpinSound = { actions.onWheelSpinSound() },
             onPlayFree = {
                 actions.onButtonClick()
-                startFreeWheelSpin(Random.nextInt(360) + 720, java.util.UUID.randomUUID().toString())
+                startFreeWheelSpin(
+                    com.ravlal.monkeypop.shop.PrizeManager.pickWeightedTargetDegree(),
+                    java.util.UUID.randomUUID().toString()
+                )
             },
             onWatchAd = {
                 actions.onButtonClick()
@@ -937,7 +946,13 @@ fun MapScreen(
                     // The wheel payout is committed before the animation starts.
                     val prizeRes = state.preparedWheelPrizeRes.takeIf { it != 0 }
                     if (prizeRes != null) {
-                        state.showReward(prizeRes, openLevelAfter = openLvl)
+                        val seg = com.ravlal.monkeypop.shop.PrizeManager.segmentForDegree(state.wheelTargetDegree)
+                        state.showReward(
+                            drawableRes = prizeRes,
+                            title = "Wheel Prize!",
+                            amountLabel = seg.rewardLabel,
+                            openLevelAfter = openLvl
+                        )
                     } else {
                         state.showLevelAfterNewBooster = openLvl
                     }
@@ -989,6 +1004,11 @@ fun MapScreen(
                 actions.onButtonClick()
                 actions.onClaimDailyMissionChest()
             },
+            onClaimChestBoosterAd = {
+                actions.onButtonClick()
+                actions.onClaimDailyMissionChestBoosterAd()
+            },
+            chestBoosterAdAvailable = com.ravlal.monkeypop.BuildConfig.ADS_ENABLED,
             onCountdownFinished = {
                 actions.onRefreshDailyMissions()
             },

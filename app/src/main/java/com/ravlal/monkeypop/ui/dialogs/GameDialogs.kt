@@ -1372,8 +1372,8 @@ private fun WinDialogBonusAdPreview() {
                 level = 5,
                 score = 12450,
                 stars = 3,
-                coinReward = 2,
-                bonusAdAmount = 2,
+                coinReward = 3,
+                bonusAdAmount = 7,
                 bonusAdAvailable = true
             ),
             onStarPop = {},
@@ -1394,8 +1394,8 @@ private fun WinDialogBonusClaimedPreview() {
                 level = 5,
                 score = 12450,
                 stars = 3,
-                coinReward = 4,
-                bonusAdAmount = 2,
+                coinReward = 10,
+                bonusAdAmount = 7,
                 bonusAdAvailable = false,
                 bonusAdClaimed = true
             ),

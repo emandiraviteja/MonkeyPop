@@ -73,7 +73,6 @@ import com.ravlal.monkeypop.data.repository.DailyMissionStore
 import com.ravlal.monkeypop.data.repository.WheelSpinClaimResult
 import com.ravlal.monkeypop.services.cloud.PlayGamesCloudSave
 import com.ravlal.ravlal_gameengine.GameView
-import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -541,6 +540,20 @@ private fun MapRoute(
         }
     }
 
+    LaunchedEffect(mainActivity, state) {
+        val milestoneLevel = mainActivity.pendingMilestoneLevel
+        if (milestoneLevel > 0 && state.newBoosterRes == null) {
+            mainActivity.pendingMilestoneLevel = 0
+            state.showReward(
+                drawableRes = R.drawable.banana_coin,
+                title = "Milestone Bonus!",
+                amountLabel = "Level $milestoneLevel • +${UserProfileEntity.LEVEL_MILESTONE_BONUS} Bananas",
+                openLevelAfter = false
+            )
+            soundManager.playSound(MySoundEvent.PLAYER_WIN)
+        }
+    }
+
     LaunchedEffect(repo, state) {
         val missionStore = DailyMissionStore.getInstance(mainActivity)
         state.dailyMissionStatus = missionStore.getStatus()
@@ -607,13 +620,7 @@ private fun MapRoute(
         }
     }
 
-    fun resolveWheelPrize(degreeMod360: Int) = when {
-        degreeMod360 < UserProfileEntity.WHEEL_REWARD_SEGMENT_DEGREES -> prizeManager.getPrize(PrizeManager.PRIZE_FIREBALL)
-        degreeMod360 < UserProfileEntity.WHEEL_REWARD_SEGMENT_DEGREES * 2 -> prizeManager.getPrize(PrizeManager.PRIZE_BOMB)
-        degreeMod360 < UserProfileEntity.WHEEL_REWARD_SEGMENT_DEGREES * 3 -> prizeManager.getPrize(PrizeManager.PRIZE_COIN_50)
-        degreeMod360 < UserProfileEntity.WHEEL_REWARD_SEGMENT_DEGREES * 4 -> prizeManager.getPrize(PrizeManager.PRIZE_COLOR_BALL)
-        else -> prizeManager.getPrize(PrizeManager.PRIZE_COIN_150)
-    }
+    fun resolveWheelPrize(degreeMod360: Int) = prizeManager.prizeForDegree(degreeMod360)
 
     fun refreshWheelStatus() {
         val status = repo.getWheelStatus()
@@ -678,6 +685,27 @@ private fun MapRoute(
         soundManager.playSound(MySoundEvent.PLAYER_WIN)
     }
 
+    val shopAdPrefs = remember(mainActivity) {
+        mainActivity.getSharedPreferences("shop_ad_limits", android.content.Context.MODE_PRIVATE)
+    }
+
+    fun shopAdCoinUsedToday(): Int {
+        val rawToday = DailyLoginPolicy.localEpochDay(System.currentTimeMillis())
+        val storedDay = shopAdPrefs.getLong("ad_coin_day", 0L)
+        return if (rawToday > storedDay) 0 else shopAdPrefs.getInt("ad_coin_used", 0).coerceAtLeast(0)
+    }
+
+    fun recordShopAdCoinClaim() {
+        val rawToday = DailyLoginPolicy.localEpochDay(System.currentTimeMillis())
+        val storedDay = shopAdPrefs.getLong("ad_coin_day", 0L)
+        val effectiveDay = maxOf(rawToday, storedDay)
+        val nextUsed = if (rawToday > storedDay) 1 else (shopAdPrefs.getInt("ad_coin_used", 0) + 1)
+        shopAdPrefs.edit()
+            .putLong("ad_coin_day", effectiveDay)
+            .putInt("ad_coin_used", nextUsed.coerceAtMost(UserProfileEntity.AD_COIN_DAILY_CAP))
+            .apply()
+    }
+
     fun persistBananaAdReward(transactionId: String) {
         repo.enqueueDurableItemTransaction(
             Item.COIN,
@@ -687,6 +715,7 @@ private fun MapRoute(
         ) { committed ->
             if (!mainActivity.isFinishing && !mainActivity.isDestroyed) {
                 if (committed) {
+                    recordShopAdCoinClaim()
                     val balance = repo.getItemNum(Item.COIN)
                     state.coin = balance
                     AnalyticsTracker.log(
@@ -697,7 +726,7 @@ private fun MapRoute(
                             Parameter.BALANCE to balance,
                         )
                     )
-                    state.showReward(R.drawable.product_coin_50)
+                    state.showReward(R.drawable.product_coin_25)
                     soundManager.playSound(MySoundEvent.PLAYER_WIN)
                 } else {
                     state.pendingRetryAction = { persistBananaAdReward(transactionId) }
@@ -742,7 +771,13 @@ private fun MapRoute(
                         state.wheelSpinToken += 1
                     } else {
                         // Player closed wheel before ad payout finished: still show celebration.
-                        state.showReward(prize.drawableResId, openLevelAfter = false)
+                        val seg = PrizeManager.segmentForDegree(target)
+                        state.showReward(
+                            drawableRes = prize.drawableResId,
+                            title = "Wheel Prize!",
+                            amountLabel = seg.rewardLabel,
+                            openLevelAfter = false
+                        )
                         soundManager.playSound(MySoundEvent.PLAYER_WIN)
                     }
                 }
@@ -904,7 +939,7 @@ private fun MapRoute(
                 showAdWithFallback(AdManager.Reward.SPIN, object : AdManager.AdRewardListener {
                     override fun onEarnReward(transactionId: String) {
                         startAdWheelSpin(
-                            Random.nextInt(360) + 720,
+                            PrizeManager.pickWeightedTargetDegree(),
                             "$transactionId:wheel-payout"
                         )
                     }
@@ -913,6 +948,14 @@ private fun MapRoute(
             }
 
             override fun onRequestCoinAd() {
+                if (shopAdCoinUsedToday() >= UserProfileEntity.AD_COIN_DAILY_CAP) {
+                    android.widget.Toast.makeText(
+                        mainActivity,
+                        "Daily limit reached (${UserProfileEntity.AD_COIN_DAILY_CAP}/${UserProfileEntity.AD_COIN_DAILY_CAP}). Come back tomorrow!",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                    return
+                }
                 showAdWithFallback(AdManager.Reward.BANANAS, object : AdManager.AdRewardListener {
                     override fun onEarnReward(transactionId: String) {
                         persistBananaAdReward(transactionId)
@@ -936,16 +979,20 @@ private fun MapRoute(
                     state.dailyLoginStatus = status
                     return
                 }
+                val cycle = status.cycle
+                val dayIndex = status.todayIndex
                 val reward = status.todayEntry.reward
                 state.dailyLoginInFlight = true
-                val txId = "daily:${status.cycle}:${status.todayIndex}:1x"
+                // Canonical per-(cycle, day) receipt key guarantees idempotency across retries/restarts/races.
+                val txId = "daily:$cycle:$dayIndex:claim"
                 dailyRewardScope.launch {
                     val ok = try {
                         repo.claimDailyLoginDurably(
-                            dayIndex = status.todayIndex,
+                            dayIndex = dayIndex,
                             multiplier = 1,
                             isRecovery = false,
-                            transactionId = txId
+                            transactionId = txId,
+                            expectedCycle = cycle
                         )
                     } finally {
                         state.dailyLoginInFlight = false
@@ -957,7 +1004,7 @@ private fun MapRoute(
                             AnalyticsTracker.log(
                                 Event.DAILY_REWARD_CLAIMED,
                                 mapOf(
-                                    Parameter.DAY_INDEX to status.todayIndex,
+                                    Parameter.DAY_INDEX to dayIndex,
                                     Parameter.REWARD_TYPE to reward.item,
                                     Parameter.REWARD_AMOUNT to reward.amount,
                                     Parameter.PAYMENT_METHOD to "free",
@@ -995,7 +1042,9 @@ private fun MapRoute(
                                     dayIndex = dayIndex,
                                     multiplier = 2,
                                     isRecovery = false,
-                                    transactionId = "daily:$cycle:$dayIndex:2x:$transactionId"
+                                    // Canonical per-(cycle, day) receipt key prevents 1x + 2x double claims.
+                                    transactionId = "daily:$cycle:$dayIndex:claim",
+                                    expectedCycle = cycle
                                 )
                             } finally {
                                 state.dailyLoginInFlight = false
@@ -1044,7 +1093,8 @@ private fun MapRoute(
                                     dayIndex = dayIndex,
                                     multiplier = 1,
                                     isRecovery = true,
-                                    transactionId = "daily:$cycle:$dayIndex:recover:$transactionId"
+                                    transactionId = "daily:$cycle:$dayIndex:recover",
+                                    expectedCycle = cycle
                                 )
                             } finally {
                                 state.dailyLoginInFlight = false
@@ -1129,7 +1179,7 @@ private fun MapRoute(
                 if (state.dailyMissionsInFlight) return
                 val missionStore = DailyMissionStore.getInstance(mainActivity)
                 val day = missionStore.getStatus().effectiveDay
-                val reward = missionStore.markChestClaimed() ?: run {
+                val reward = missionStore.markChestClaimed(watchedAd = false) ?: run {
                     state.dailyMissionStatus = missionStore.getStatus()
                     return
                 }
@@ -1146,43 +1196,101 @@ private fun MapRoute(
                     } catch (_: Exception) {
                         false
                     }
-                    val boosterOk = if (coinsOk) {
-                        try {
-                            repo.addItemDurably(
-                                name = reward.boosterItem,
-                                delta = reward.boosterAmount,
-                                transactionId = "mission-chest:$day:booster",
-                                operation = "daily-mission-chest"
-                            )
-                        } catch (_: Exception) {
-                            false
-                        }
-                    } else false
                     state.dailyMissionsInFlight = false
                     if (!mainActivity.isFinishing && !mainActivity.isDestroyed) {
-                        if (coinsOk && boosterOk) {
+                        if (coinsOk) {
                             state.coin = repo.getItemNum(Item.COIN)
                             state.dailyMissionStatus = missionStore.getStatus()
-                            val boosterDrawable = when (reward.boosterItem) {
-                                Item.COLOR_BALL -> R.drawable.product_color_ball
-                                Item.FIREBALL -> R.drawable.product_fireball
-                                Item.BOMB -> R.drawable.product_bomb
-                                else -> R.drawable.banana_coin
-                            }
                             state.showReward(
-                                drawableRes = boosterDrawable,
+                                drawableRes = R.drawable.banana_coin,
                                 title = "5/5 Bonus Chest!",
-                                amountLabel = "+${reward.coins} Bananas & 1 ${DailyMissionPolicy.boosterDisplayName(reward.boosterItem)}",
+                                amountLabel = "+${reward.coins} Bananas",
                                 openLevelAfter = false
                             )
                             soundManager.playSound(MySoundEvent.PLAYER_WIN)
                         } else {
-                            if (!coinsOk) missionStore.rollbackChestClaim()
+                            missionStore.rollbackChestClaim()
                             state.dailyMissionStatus = missionStore.getStatus()
                             state.showError = true
                         }
                     }
                 }
+            }
+
+            override fun onClaimDailyMissionChestBoosterAd() {
+                if (!AdManager.ADS_ENABLED || state.dailyMissionsInFlight) return
+                val missionStore = DailyMissionStore.getInstance(mainActivity)
+                val currentStatus = missionStore.getStatus()
+                if (!currentStatus.chestReady) {
+                    state.dailyMissionStatus = currentStatus
+                    return
+                }
+                val day = currentStatus.effectiveDay
+                val retry: () -> Unit = { onClaimDailyMissionChestBoosterAd() }
+                showAdWithFallback(
+                    AdManager.Reward.BANANAS,
+                    object : AdManager.AdRewardListener {
+                        override fun onEarnReward(transactionId: String) {
+                            val reward = missionStore.markChestClaimed(watchedAd = true) ?: run {
+                                state.dailyMissionStatus = missionStore.getStatus()
+                                return
+                            }
+                            state.dailyMissionsInFlight = true
+                            state.dailyMissionStatus = missionStore.getStatus()
+                            dailyRewardScope.launch {
+                                val coinsOk = try {
+                                    repo.addItemDurably(
+                                        name = Item.COIN,
+                                        delta = reward.coins,
+                                        transactionId = "$transactionId:mission-chest:$day:coins",
+                                        operation = "daily-mission-chest-ad"
+                                    )
+                                } catch (_: Exception) {
+                                    false
+                                }
+                                val boosterOk = if (coinsOk) {
+                                    try {
+                                        repo.addItemDurably(
+                                            name = reward.boosterItem,
+                                            delta = reward.boosterAmount,
+                                            transactionId = "$transactionId:mission-chest:$day:booster",
+                                            operation = "daily-mission-chest-ad"
+                                        )
+                                    } catch (_: Exception) {
+                                        false
+                                    }
+                                } else false
+                                state.dailyMissionsInFlight = false
+                                if (!mainActivity.isFinishing && !mainActivity.isDestroyed) {
+                                    if (coinsOk && boosterOk) {
+                                        state.coin = repo.getItemNum(Item.COIN)
+                                        state.dailyMissionStatus = missionStore.getStatus()
+                                        val boosterDrawable = when (reward.boosterItem) {
+                                            Item.COLOR_BALL -> R.drawable.product_color_ball
+                                            Item.FIREBALL -> R.drawable.product_fireball
+                                            Item.BOMB -> R.drawable.product_bomb
+                                            else -> R.drawable.banana_coin
+                                        }
+                                        state.showReward(
+                                            drawableRes = boosterDrawable,
+                                            title = "5/5 Bonus Chest!",
+                                            amountLabel = "+${reward.coins} Bananas & 1 ${DailyMissionPolicy.boosterDisplayName(reward.boosterItem)}",
+                                            openLevelAfter = false
+                                        )
+                                        soundManager.playSound(MySoundEvent.PLAYER_WIN)
+                                    } else {
+                                        if (!coinsOk) missionStore.rollbackChestClaim()
+                                        state.dailyMissionStatus = missionStore.getStatus()
+                                        state.showError = true
+                                    }
+                                }
+                            }
+                        }
+
+                        override fun onLossReward() = Unit
+                    },
+                    retry
+                )
             }
 
             override suspend fun onPurchaseProduct(product: ShopProductUi, transactionId: String): Boolean {
