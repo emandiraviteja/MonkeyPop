@@ -98,6 +98,110 @@ class DailyLoginPolicyTest {
     }
 
     @Test
+    fun day7LocksWhenOneDayMissedUntilRecoveredThenUnlocks() {
+        // Claimed Days 1, 3, 4, 5, 6 (missed Day 2 index=1); recovery unused (0/1).
+        var profile = UserProfileEntity(
+            coins = 0,
+            bombs = 0,
+            dailyCycle = 1,
+            dailyStartDay = baseDay,
+            dailyClaimedMask = 0b0111101,
+            dailyRecoveriesUsed = 0,
+            dailyLastSeenDay = baseDay + 5
+        )
+        val day7Ms = (baseDay + 6) * dayMs
+        val beforeRecovery = DailyLoginPolicy.evaluate(profile, day7Ms, utc)
+        assertEquals(DailyDayState.MISSED_LOCKED, beforeRecovery.entries[6].state)
+        assertFalse(beforeRecovery.canClaimToday)
+        assertTrue(beforeRecovery.daySevenRequiresRecovery)
+        assertFalse(beforeRecovery.daySevenStreakBroken)
+        assertEquals(1, beforeRecovery.recoverableDayForDaySeven?.dayIndex)
+        assertNull(DailyLoginPolicy.applyClaim(profile, 6, multiplier = 1, isRecovery = false, nowMillis = day7Ms, timeZone = utc))
+
+        // Recover missed Day 2 with ad -> Day 7 unlocks immediately!
+        profile = DailyLoginPolicy.applyClaim(profile, 1, multiplier = 1, isRecovery = true, nowMillis = day7Ms, timeZone = utc)!!
+        assertEquals(15, profile.coins)
+        val afterRecovery = DailyLoginPolicy.evaluate(profile, day7Ms, utc)
+        assertEquals(DailyDayState.TODAY, afterRecovery.entries[6].state)
+        assertTrue(afterRecovery.canClaimToday)
+        assertFalse(afterRecovery.daySevenRequiresRecovery)
+        assertFalse(afterRecovery.daySevenStreakBroken)
+
+        val claimedDay7 = DailyLoginPolicy.applyClaim(profile, 6, multiplier = 1, isRecovery = false, nowMillis = day7Ms, timeZone = utc)
+        assertNotNull(claimedDay7)
+        assertEquals(90, claimedDay7!!.coins) // 15 + 75
+        assertEquals(1, claimedDay7.bombs)
+    }
+
+    @Test
+    fun day7LocksWhenTwoOrMoreDaysMissedAndResetsNextCycle() {
+        // Missed Days 2 & 3 (indices 1 & 2); recovery unused on Day 7.
+        var profile = UserProfileEntity(
+            coins = 0,
+            bombs = 0,
+            dailyCycle = 1,
+            dailyStartDay = baseDay,
+            dailyClaimedMask = 0b0111001,
+            dailyRecoveriesUsed = 0,
+            dailyLastSeenDay = baseDay + 5
+        )
+        val day7Ms = (baseDay + 6) * dayMs
+        val statusTwoMissed = DailyLoginPolicy.evaluate(profile, day7Ms, utc)
+        assertEquals(DailyDayState.MISSED_LOCKED, statusTwoMissed.entries[6].state)
+        assertFalse(statusTwoMissed.canClaimToday)
+        assertFalse(statusTwoMissed.daySevenRequiresRecovery)
+        assertTrue(statusTwoMissed.daySevenStreakBroken)
+        assertNull(DailyLoginPolicy.applyClaim(profile, 6, multiplier = 1, isRecovery = false, nowMillis = day7Ms, timeZone = utc))
+
+        // Even after recovering Day 2, Day 3 is still missed -> Day 7 remains locked!
+        profile = DailyLoginPolicy.applyClaim(profile, 1, multiplier = 1, isRecovery = true, nowMillis = day7Ms, timeZone = utc)!!
+        val statusAfterOneRecovery = DailyLoginPolicy.evaluate(profile, day7Ms, utc)
+        assertEquals(DailyDayState.MISSED_LOCKED, statusAfterOneRecovery.entries[2].state)
+        assertEquals(DailyDayState.MISSED_LOCKED, statusAfterOneRecovery.entries[6].state)
+        assertFalse(statusAfterOneRecovery.canClaimToday)
+        assertTrue(statusAfterOneRecovery.daySevenStreakBroken)
+        assertNull(DailyLoginPolicy.applyClaim(profile, 6, multiplier = 1, isRecovery = false, nowMillis = day7Ms, timeZone = utc))
+
+        // All 6 prior days missed -> also locked.
+        val allMissed = UserProfileEntity(
+            dailyCycle = 1,
+            dailyStartDay = baseDay,
+            dailyClaimedMask = 0,
+            dailyRecoveriesUsed = 0,
+            dailyLastSeenDay = baseDay
+        )
+        val statusAllMissed = DailyLoginPolicy.evaluate(allMissed, day7Ms, utc)
+        assertEquals(DailyDayState.MISSED_LOCKED, statusAllMissed.entries[6].state)
+        assertTrue(statusAllMissed.daySevenStreakBroken)
+        assertNull(DailyLoginPolicy.applyClaim(allMissed, 6, multiplier = 1, isRecovery = false, nowMillis = day7Ms, timeZone = utc))
+
+        // Next day rolls cleanly to cycle 2 Day 1.
+        val nextCycle = DailyLoginPolicy.evaluate(profile, (baseDay + 7) * dayMs, utc)
+        assertEquals(2, nextCycle.cycle)
+        assertEquals(0, nextCycle.todayIndex)
+        assertTrue(nextCycle.canClaimToday)
+    }
+
+    @Test
+    fun day7UnlocksWhenSingleEarlierMissedDayWasAlreadyRecovered() {
+        val profile = UserProfileEntity(
+            coins = 0,
+            bombs = 0,
+            dailyCycle = 1,
+            dailyStartDay = baseDay,
+            dailyClaimedMask = DailyLoginPolicy.PRIOR_DAYS_MASK, // All Days 1–6 claimed (one via recovery)
+            dailyRecoveriesUsed = 1,
+            dailyLastSeenDay = baseDay + 5
+        )
+        val day7Ms = (baseDay + 6) * dayMs
+        val status = DailyLoginPolicy.evaluate(profile, day7Ms, utc)
+        assertEquals(DailyDayState.TODAY, status.entries[6].state)
+        assertTrue(status.canClaimToday)
+        assertFalse(status.daySevenStreakBroken)
+        assertNotNull(DailyLoginPolicy.applyClaim(profile, 6, multiplier = 1, isRecovery = false, nowMillis = day7Ms, timeZone = utc))
+    }
+
+    @Test
     fun cycleRollsOverAfterDay7() {
         val profile = UserProfileEntity(
             coins = 0,

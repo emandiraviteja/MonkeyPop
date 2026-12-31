@@ -215,16 +215,24 @@ fun DailyLoginDialogOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
+                        val headerStatusText = when {
+                            status.canClaimToday -> "★ Day ${status.todayIndex + 1} Gift Ready!"
+                            status.daySevenRequiresRecovery -> {
+                                val reqDay = status.recoverableDayForDaySeven?.reward?.day
+                                if (reqDay != null) "Recover Day $reqDay to Unlock Day 7!"
+                                else "Day 7 Locked • ${status.claimedCount} Claimed"
+                            }
+                            status.todayIndex == 6 && status.daySevenStreakBroken ->
+                                "Day 7 Locked • ${status.claimedCount} Claimed"
+                            else -> "Day ${status.todayIndex + 1} of ${DailyLoginPolicy.TOTAL_DAYS} • ${status.claimedCount} Claimed"
+                        }
+                        val headerHighlighted = status.canClaimToday || status.daySevenRequiresRecovery
                         Text(
-                            text = if (status.canClaimToday) {
-                                "★ Day ${status.todayIndex + 1} Gift Ready!"
-                            } else {
-                                "Day ${status.todayIndex + 1} of ${DailyLoginPolicy.TOTAL_DAYS} • ${status.claimedCount} Claimed"
-                            },
+                            text = headerStatusText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = TightTextStyle.copy(
-                                color = if (status.canClaimToday) Color(0xFF9E5600) else JunglePalette.TextDark,
+                                color = if (headerHighlighted) Color(0xFF9E5600) else JunglePalette.TextDark,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = (11.8f * scale).coerceIn(10.2f, 13.5f).sp
                             )
@@ -327,16 +335,22 @@ fun DailyLoginDialogOverlay(
                     }
 
                     if (daySeven != null) {
+                        val recoverableForDay7 = status.recoverableDayForDaySeven
                         DailyJackpotTile(
                             entry = daySeven,
                             isToday = daySeven.dayIndex == status.todayIndex,
                             selected = selectedMissedDay?.dayIndex == daySeven.dayIndex,
+                            requiresRecovery = status.daySevenRequiresRecovery,
+                            streakBroken = status.daySevenStreakBroken,
+                            recoverableDayNumber = recoverableForDay7?.reward?.day,
                             height = jackpotHeight,
                             scale = scale,
                             compact = isLandscape,
                             pulseScale = if (daySeven.state == DailyDayState.TODAY && !status.clockTamperDetected) todayPulse else 1f,
                             onClick = {
-                                if (daySeven.state == DailyDayState.MISSED_RECOVERABLE && !claimInFlight && !status.clockTamperDetected) {
+                                if (recoverableForDay7 != null && !claimInFlight && !status.clockTamperDetected) {
+                                    selectedMissedDay = recoverableForDay7
+                                } else if (daySeven.state == DailyDayState.MISSED_RECOVERABLE && !claimInFlight && !status.clockTamperDetected) {
                                     selectedMissedDay = daySeven
                                 } else if (daySeven.state == DailyDayState.TODAY) {
                                     selectedMissedDay = null
@@ -485,29 +499,80 @@ fun DailyLoginDialogOverlay(
                                 .padding(vertical = 6.dp, horizontal = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text(
-                                text = "Next reward in ${DailyLoginPolicy.formatCountdown(remainingMs)}",
-                                style = TightTextStyle.copy(
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = (12.5f * scale).coerceIn(10.5f, 15f).sp,
-                                    color = JunglePalette.TextDark
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            val reqDayForDay7 = status.recoverableDayForDaySeven?.reward?.day
                             val hasRecoverable = status.entries.any { it.state == DailyDayState.MISSED_RECOVERABLE }
-                            if (hasRecoverable) {
-                                Spacer(modifier = Modifier.height(1.dp))
-                                Text(
-                                    text = "Tap an AD day to recover (1 max)",
-                                    style = TightTextStyle.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = (9.5f * scale).coerceIn(8.5f, 11f).sp,
-                                        color = Color(0xFFB35300)
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                            when {
+                                status.daySevenRequiresRecovery && reqDayForDay7 != null -> {
+                                    Text(
+                                        text = "Recover Day $reqDayForDay7 with Ad to unlock Day 7!",
+                                        style = TightTextStyle.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = (11f * scale).coerceIn(9.5f, 13f).sp,
+                                            color = Color(0xFFB35300)
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.height(1.dp))
+                                    Text(
+                                        text = "New week in ${DailyLoginPolicy.formatCountdown(remainingMs)}",
+                                        style = TightTextStyle.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = (9.5f * scale).coerceIn(8.5f, 11f).sp,
+                                            color = JunglePalette.TextDark.copy(alpha = 0.8f)
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                status.todayIndex == 6 && status.daySevenStreakBroken -> {
+                                    Text(
+                                        text = "Day 7 locked — 2+ days missed",
+                                        style = TightTextStyle.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = (11f * scale).coerceIn(9.5f, 13f).sp,
+                                            color = Color(0xFF6B5D4D)
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.height(1.dp))
+                                    Text(
+                                        text = "New week in ${DailyLoginPolicy.formatCountdown(remainingMs)}",
+                                        style = TightTextStyle.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = (9.5f * scale).coerceIn(8.5f, 11f).sp,
+                                            color = JunglePalette.TextDark.copy(alpha = 0.8f)
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                else -> {
+                                    Text(
+                                        text = "Next reward in ${DailyLoginPolicy.formatCountdown(remainingMs)}",
+                                        style = TightTextStyle.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = (12.5f * scale).coerceIn(10.5f, 15f).sp,
+                                            color = JunglePalette.TextDark
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (hasRecoverable) {
+                                        Spacer(modifier = Modifier.height(1.dp))
+                                        Text(
+                                            text = "Tap an AD day to recover (1 max)",
+                                            style = TightTextStyle.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = (9.5f * scale).coerceIn(8.5f, 11f).sp,
+                                                color = Color(0xFFB35300)
+                                            ),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -721,6 +786,9 @@ private fun DailyJackpotTile(
     entry: DailyDayEntry,
     isToday: Boolean,
     selected: Boolean,
+    requiresRecovery: Boolean,
+    streakBroken: Boolean,
+    recoverableDayNumber: Int?,
     height: Dp,
     scale: Float,
     compact: Boolean,
@@ -728,27 +796,28 @@ private fun DailyJackpotTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bgBrush = when (entry.state) {
-        DailyDayState.TODAY -> Brush.horizontalGradient(listOf(Color(0xFFFFF4A3), Color(0xFFFFB703), Color(0xFFFFE57F)))
-        DailyDayState.CLAIMED -> Brush.horizontalGradient(listOf(Color(0xFFD6F7C2), Color(0xFF8CD964)))
-        DailyDayState.MISSED_RECOVERABLE -> Brush.horizontalGradient(listOf(Color(0xFFFFDFC2), Color(0xFFFFA764)))
-        DailyDayState.MISSED_LOCKED -> Brush.horizontalGradient(listOf(Color(0xFFE0D7CA), Color(0xFFC0B19D)))
-        DailyDayState.UPCOMING -> Brush.horizontalGradient(listOf(Color(0xFFFFF2B8), Color(0xFFFFD166), Color(0xFFFFE8A3)))
+    val visuallyLocked = entry.state == DailyDayState.MISSED_LOCKED || streakBroken
+    val bgBrush = when {
+        entry.state == DailyDayState.TODAY -> Brush.horizontalGradient(listOf(Color(0xFFFFF4A3), Color(0xFFFFB703), Color(0xFFFFE57F)))
+        entry.state == DailyDayState.CLAIMED -> Brush.horizontalGradient(listOf(Color(0xFFD6F7C2), Color(0xFF8CD964)))
+        requiresRecovery || entry.state == DailyDayState.MISSED_RECOVERABLE -> Brush.horizontalGradient(listOf(Color(0xFFFFDFC2), Color(0xFFFFA764)))
+        visuallyLocked -> Brush.horizontalGradient(listOf(Color(0xFFE0D7CA), Color(0xFFC0B19D)))
+        else -> Brush.horizontalGradient(listOf(Color(0xFFFFF2B8), Color(0xFFFFD166), Color(0xFFFFE8A3)))
     }
     val borderColor = when {
         selected -> Color(0xFFB83B00)
         entry.state == DailyDayState.TODAY -> Color(0xFFD86C00)
         entry.state == DailyDayState.CLAIMED -> Color(0xFF1B7A0D)
-        entry.state == DailyDayState.MISSED_RECOVERABLE -> Color(0xFFB83B00)
-        entry.state == DailyDayState.MISSED_LOCKED -> Color(0xFF8B7D6B)
+        requiresRecovery || entry.state == DailyDayState.MISSED_RECOVERABLE -> Color(0xFFB83B00)
+        visuallyLocked -> Color(0xFF8B7D6B)
         else -> Color(0xFFCC7A00)
     }
-    val headerBg = when (entry.state) {
-        DailyDayState.TODAY -> Color(0xFFD86C00)
-        DailyDayState.CLAIMED -> Color(0xFF1B7A0D)
-        DailyDayState.MISSED_RECOVERABLE -> Color(0xFFB83B00)
-        DailyDayState.MISSED_LOCKED -> Color(0xFF8B7D6B)
-        DailyDayState.UPCOMING -> Color(0xFFB86B00)
+    val headerBg = when {
+        entry.state == DailyDayState.TODAY -> Color(0xFFD86C00)
+        entry.state == DailyDayState.CLAIMED -> Color(0xFF1B7A0D)
+        requiresRecovery || entry.state == DailyDayState.MISSED_RECOVERABLE -> Color(0xFFB83B00)
+        visuallyLocked -> Color(0xFF8B7D6B)
+        else -> Color(0xFFB86B00)
     }
     val fontScaleClamp = LocalDensity.current.fontScale.let { if (it > 1.25f) 1.25f / it else 1f }
     val corner = (if (compact) 10f else 13f * scale).dp
@@ -757,9 +826,11 @@ private fun DailyJackpotTile(
     val amtFont = ((if (compact) 12f else (15f * scale).coerceIn(12f, 18f)) * fontScaleClamp).sp
     val iconSize = (height.value * (if (compact) 0.48f else 0.54f)).coerceIn(24f, 44f).dp
     val ribbonText = when {
-        isToday -> "TODAY ★ GRAND REWARD"
         entry.state == DailyDayState.CLAIMED -> "DAY 7 ★ CLAIMED ✓"
+        requiresRecovery && recoverableDayNumber != null -> "DAY 7 ★ RECOVER DAY $recoverableDayNumber"
+        streakBroken -> "DAY 7 ★ LOCKED (2+ MISSED)"
         entry.state == DailyDayState.MISSED_RECOVERABLE -> "DAY 7 ★ TAP AD"
+        isToday -> "TODAY ★ GRAND REWARD"
         else -> "DAY 7 ★ GRAND REWARD"
     }
     val bonusItem = entry.reward.bonusItem
@@ -779,12 +850,18 @@ private fun DailyJackpotTile(
                 shape = RoundedCornerShape(corner)
             )
             .clickable(
-                enabled = entry.state == DailyDayState.MISSED_RECOVERABLE || entry.state == DailyDayState.TODAY,
+                enabled = requiresRecovery || entry.state == DailyDayState.MISSED_RECOVERABLE || entry.state == DailyDayState.TODAY,
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onClick
             )
-            .alpha(if (entry.state == DailyDayState.MISSED_LOCKED) 0.60f else 1f)
+            .alpha(
+                when {
+                    requiresRecovery -> 0.85f
+                    visuallyLocked -> 0.60f
+                    else -> 1f
+                }
+            )
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Box(

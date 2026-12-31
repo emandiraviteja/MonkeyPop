@@ -126,9 +126,10 @@ fun CloudRestoreDialogOverlay(
     cloudLevel: Int,
     cloudCoins: Int,
     onNotNow: () -> Unit,
-    onLoadCloud: () -> Unit
+    onLoadCloud: () -> Unit,
+    visible: Boolean = true
 ) {
-    GameDialogOverlay(visible = true, onDismissRequest = onNotNow) {
+    GameDialogOverlay(visible = visible, onDismissRequest = onNotNow) {
         val dimens = MonkeyPopTheme.dimens
         val cardWidth = compactDialogWidth(
             dimens.dialog.wideWidth, dimens.screenWidth, dimens.screenHeight
@@ -1595,7 +1596,7 @@ fun AdCoinDialogOverlay(
             val textSize = (cardWidth.value * 0.065f).coerceIn(16f, 21f).sp
             val buttonHeight = cardWidth * 0.18f
             JungleDialogCard(
-                title = "More Coins!",
+                title = "More Bananas!",
                 cardWidth = cardWidth,
                 showCloseButton = true,
                 onCloseClick = onDismiss,
@@ -2210,7 +2211,7 @@ private fun ShopDialogPreview() {
         ShopDialogOverlay(
             visible = true,
             products = listOf(
-                ShopProductUi("coins", "25 Coins", 0, R.drawable.product_coin_25),
+                ShopProductUi("coins", "25 Bananas", 0, R.drawable.product_coin_25),
                 ShopProductUi("color", "Color Bubble", UserProfileEntity.COLOR_BALL_PRICE, R.drawable.product_color_ball),
                 ShopProductUi("fire", "Fire Bubble", UserProfileEntity.FIREBALL_PRICE, R.drawable.product_fireball),
                 ShopProductUi("bomb", "Bomb Bubble", UserProfileEntity.BOMB_PRICE, R.drawable.product_bomb)

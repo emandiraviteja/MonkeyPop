@@ -53,7 +53,11 @@ internal object CloudRestoreGuard {
             p.dailyStartDay == 0L &&
             p.missionActiveDay == 0L &&
             p.missionClaimedMask == 0 &&
-            p.missionProgressJson == "{}"
+            p.missionProgressJson == "{}" &&
+            p.weeklyStarWeekKey == 0L &&
+            p.weeklyStarsEarned == 0 &&
+            !p.weeklyChestClaimed &&
+            p.weeklyStarLastSeenWeek == 0L
 
     /**
      * Protects against overwriting concurrent progression, currency, daily login, or
@@ -80,7 +84,11 @@ internal object CloudRestoreGuard {
             expected.missionActiveDay == current.missionActiveDay &&
             expected.missionLastSeenDay == current.missionLastSeenDay &&
             expected.missionProgressJson == current.missionProgressJson &&
-            expected.missionClaimedMask == current.missionClaimedMask
+            expected.missionClaimedMask == current.missionClaimedMask &&
+            expected.weeklyStarWeekKey == current.weeklyStarWeekKey &&
+            expected.weeklyStarsEarned == current.weeklyStarsEarned &&
+            expected.weeklyChestClaimed == current.weeklyChestClaimed &&
+            expected.weeklyStarLastSeenWeek == current.weeklyStarLastSeenWeek
 }
 
 /** Computes exponential backoff intervals for background cloud sync polling. */

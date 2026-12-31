@@ -380,7 +380,7 @@ class UserProfileRepository private constructor(context: Context) {
                     reportStorageMessage("keystore_integrity_unavailable", "Keystore HMAC unavailable on load")
                 }
                 SecureKeyStoreManager.IntegrityStatus.LEGACY_VALID -> {
-                    Log.i(TAG, "UserProfile upgraded from legacy v9 hash; re-signing")
+                    Log.i(TAG, "UserProfile upgraded from legacy hash (v9–v11); re-signing")
                 }
                 SecureKeyStoreManager.IntegrityStatus.MISSING -> {
                     Log.w(TAG, "UserProfile integrity hash missing; re-signing")
@@ -425,6 +425,7 @@ class UserProfileRepository private constructor(context: Context) {
         return profile.copy(
             playerName = safeName.ifEmpty { UserProfileEntity.DEFAULT_PLAYER_NAME },
             profileNameSet = profileNameSet,
+            schemaVersion = UserProfileEntity.CURRENT_SCHEMA_VERSION,
             coins = profile.coins.coerceAtLeast(0),
             colorBalls = profile.colorBalls.coerceAtLeast(0),
             fireballs = profile.fireballs.coerceAtLeast(0),
@@ -444,6 +445,9 @@ class UserProfileRepository private constructor(context: Context) {
             missionLastSeenDay = profile.missionLastSeenDay.coerceAtLeast(0L),
             missionProgressJson = profile.missionProgressJson.ifBlank { "{}" },
             missionClaimedMask = profile.missionClaimedMask and UserProfileEntity.MISSION_FULL_MASK,
+            weeklyStarWeekKey = profile.weeklyStarWeekKey.coerceAtLeast(0L),
+            weeklyStarsEarned = profile.weeklyStarsEarned.coerceIn(0, 780),
+            weeklyStarLastSeenWeek = profile.weeklyStarLastSeenWeek.coerceAtLeast(0L),
             currentLevel = next,
             completedLevels = profile.completedLevels.coerceAtLeast(0),
             totalStars = profile.totalStars.coerceAtLeast(0),

@@ -28,7 +28,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.ravlal.monkeypop.services.ads.AdManager
+import com.ravlal.monkeypop.services.ads.ConsentManager
 import com.ravlal.monkeypop.services.analytics.AnalyticsTracker
+import com.ravlal.monkeypop.services.diagnostics.CrashReporter
 import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Event
 import com.ravlal.monkeypop.services.analytics.FirebaseAnalyticsEvents.Parameter
 import com.ravlal.monkeypop.MainActivity
@@ -70,13 +72,16 @@ import com.ravlal.monkeypop.ui.screens.MenuScreenActions
 import com.ravlal.monkeypop.data.repository.DailyLoginPolicy
 import com.ravlal.monkeypop.data.repository.DailyMissionPolicy
 import com.ravlal.monkeypop.data.repository.DailyMissionStore
+import com.ravlal.monkeypop.data.repository.WeeklyStarChestStore
 import com.ravlal.monkeypop.data.repository.WheelSpinClaimResult
 import com.ravlal.monkeypop.services.cloud.PlayGamesCloudSave
 import com.ravlal.ravlal_gameengine.GameView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -122,6 +127,28 @@ fun MonkeyPopNavHost(mainActivity: MainActivity) {
     var openProfile by remember { mutableStateOf(false) }
     var openDailyLogin by remember { mutableStateOf(false) }
     var openWheel by remember { mutableStateOf(false) }
+    var menuHasDialog by remember { mutableStateOf(false) }
+    var mapHasDialog by remember { mutableStateOf(false) }
+    var suppressNextMapAutoPrompt by remember { mutableStateOf(false) }
+    LaunchedEffect(currentRoute) {
+        if (currentRoute != Routes.MENU) menuHasDialog = false
+        if (currentRoute != Routes.MAP) mapHasDialog = false
+    }
+    val onSafeOverlayRoute = currentRoute == Routes.MENU || currentRoute == Routes.MAP
+    val screenHasActiveDialog = (currentRoute == Routes.MENU && menuHasDialog) ||
+        (currentRoute == Routes.MAP && mapHasDialog)
+    val showCloudRestoreOverlay = onSafeOverlayRoute && cloudRestoreChoice != null && !screenHasActiveDialog
+    var lastCloudRestoreChoice by remember { mutableStateOf(cloudRestoreChoice) }
+    if (cloudRestoreChoice != null) {
+        lastCloudRestoreChoice = cloudRestoreChoice
+    }
+    val rootOverlayActive = showCloudRestoreOverlay || (
+        onSafeOverlayRoute && cloudRestoreChoice == null && (
+            pendingWhatsNew != null ||
+                appUpdateState is AppUpdateUiState.UpdateAvailable ||
+                appUpdateState is AppUpdateUiState.ReadyToRestart
+            )
+        )
 
     LaunchedEffect(mainActivity, navController) {
         mainActivity.launcherAction.collect { action ->
@@ -165,6 +192,7 @@ fun MonkeyPopNavHost(mainActivity: MainActivity) {
             composable(Routes.MENU) {
                 MenuRoute(
                     mainActivity = mainActivity,
+                    onActiveDialogChange = { menuHasDialog = it },
                     onNavigateToMap = {
                         navigateWithCurtain {
                             navController.navigate(Routes.MAP) {
@@ -184,6 +212,10 @@ fun MonkeyPopNavHost(mainActivity: MainActivity) {
                     onDailyLoginOpened = { openDailyLogin = false },
                     openWheel = openWheel,
                     onWheelOpened = { openWheel = false },
+                    rootOverlayActive = rootOverlayActive,
+                    suppressAutoPrompt = suppressNextMapAutoPrompt,
+                    onAutoPromptConsumed = { suppressNextMapAutoPrompt = false },
+                    onActiveDialogChange = { mapHasDialog = it },
                     onStartGame = { level ->
                         navigateWithCurtain {
                             mainActivity.soundManager.unloadMusic()
@@ -216,6 +248,7 @@ fun MonkeyPopNavHost(mainActivity: MainActivity) {
                 GameRoute(
                     mainActivity = mainActivity,
                     level = level,
+                    onWinHomeRequested = { suppressNextMapAutoPrompt = true },
                     onExitToMap = {
                         navigateWithCurtain {
                             navController.popBackStack(Routes.MAP, inclusive = false)
@@ -232,8 +265,9 @@ fun MonkeyPopNavHost(mainActivity: MainActivity) {
             onMidpoint = { pendingTransition?.invoke() },
             onFinished = { pendingTransition = null }
         )
-        cloudRestoreChoice?.let { choice ->
+        lastCloudRestoreChoice?.let { choice ->
             CloudRestoreDialogOverlay(
+                visible = showCloudRestoreOverlay,
                 localLevel = choice.local.currentLevel,
                 localCoins = choice.local.coins,
                 cloudLevel = choice.cloud.currentLevel,
@@ -250,34 +284,31 @@ fun MonkeyPopNavHost(mainActivity: MainActivity) {
             progress = downloadState?.progress
         )
 
-        // Show What's New / In-App Update dialogs only on safe non-gameplay screens (never stack!)
-        val onSafeOverlayRoute = currentRoute == Routes.MENU || currentRoute == Routes.MAP
-        if (onSafeOverlayRoute && cloudRestoreChoice == null) {
-            if (pendingWhatsNew != null) {
-                WhatsNewDialogOverlay(
-                    notes = pendingWhatsNew,
-                    onOk = {
-                        mainActivity.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
-                        mainActivity.acknowledgeWhatsNew()
-                    }
-                )
-            } else {
-                InAppUpdateDialogOverlay(
-                    state = appUpdateState,
-                    onUpdateNow = {
-                        mainActivity.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
-                        mainActivity.startFlexibleAppUpdate()
-                    },
-                    onRestartToInstall = {
-                        mainActivity.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
-                        mainActivity.completeAppUpdate()
-                    },
-                    onLater = {
-                        mainActivity.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
-                        mainActivity.dismissAppUpdatePrompt()
-                    }
-                )
+        // Show What's New / In-App Update dialogs only on safe non-gameplay screens with no active modal.
+        val allowRootPromoDialog = onSafeOverlayRoute && cloudRestoreChoice == null && !screenHasActiveDialog
+        WhatsNewDialogOverlay(
+            notes = if (allowRootPromoDialog) pendingWhatsNew else null,
+            onOk = {
+                mainActivity.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+                mainActivity.acknowledgeWhatsNew()
             }
+        )
+        if (allowRootPromoDialog && pendingWhatsNew == null) {
+            InAppUpdateDialogOverlay(
+                state = appUpdateState,
+                onUpdateNow = {
+                    mainActivity.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+                    mainActivity.startFlexibleAppUpdate()
+                },
+                onRestartToInstall = {
+                    mainActivity.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+                    mainActivity.completeAppUpdate()
+                },
+                onLater = {
+                    mainActivity.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
+                    mainActivity.dismissAppUpdatePrompt()
+                }
+            )
         }
     }
     }
@@ -286,6 +317,7 @@ fun MonkeyPopNavHost(mainActivity: MainActivity) {
 @Composable
 private fun MenuRoute(
     mainActivity: MainActivity,
+    onActiveDialogChange: (Boolean) -> Unit,
     onNavigateToMap: () -> Unit
 ) {
     val repo = remember(mainActivity) { mainActivity.userProfileRepository }
@@ -395,7 +427,11 @@ private fun MenuRoute(
         }
     }
 
-    MenuScreen(versionName = versionName, actions = actions)
+    MenuScreen(
+        versionName = versionName,
+        actions = actions,
+        onActiveDialogChange = onActiveDialogChange
+    )
 }
 
 @Composable
@@ -407,6 +443,10 @@ private fun MapRoute(
     onDailyLoginOpened: () -> Unit,
     openWheel: Boolean,
     onWheelOpened: () -> Unit,
+    rootOverlayActive: Boolean,
+    suppressAutoPrompt: Boolean,
+    onAutoPromptConsumed: () -> Unit,
+    onActiveDialogChange: (Boolean) -> Unit,
     onStartGame: (Int) -> Unit,
     onNavigateBackToMenu: () -> Unit,
     onResetComplete: () -> Unit
@@ -445,23 +485,26 @@ private fun MapRoute(
         }
     }
 
-    LaunchedEffect(openProfile) {
+    LaunchedEffect(openProfile, rootOverlayActive, state.hasActiveDialog) {
         if (openProfile) {
+            if (rootOverlayActive || state.hasActiveDialog) return@LaunchedEffect
             state.showPlayerName = true
             onProfileOpened()
         }
     }
 
-    LaunchedEffect(openDailyLogin) {
+    LaunchedEffect(openDailyLogin, rootOverlayActive, state.hasActiveDialog) {
         if (openDailyLogin) {
+            if (rootOverlayActive || state.hasActiveDialog) return@LaunchedEffect
             state.dailyLoginStatus = repo.getDailyLoginStatus()
             state.showDailyLogin = true
             onDailyLoginOpened()
         }
     }
 
-    LaunchedEffect(openWheel) {
+    LaunchedEffect(openWheel, rootOverlayActive, state.hasActiveDialog) {
         if (openWheel) {
+            if (rootOverlayActive || state.hasActiveDialog) return@LaunchedEffect
             val status = repo.getWheelStatus()
             state.wheelStatus = status
             state.wheelReady = status.freeSpinAvailable
@@ -530,10 +573,12 @@ private fun MapRoute(
 
     LaunchedEffect(state) {
         val missionStore = DailyMissionStore.getInstance(mainActivity)
+        val weeklyStore = WeeklyStarChestStore.getInstance(mainActivity)
         var prevMissions = state.showDailyMissions
         snapshotFlow { state.showDailyMissions }.distinctUntilChanged().collect { open ->
             if (open && !prevMissions) {
                 state.dailyMissionStatus = missionStore.getStatus()
+                state.weeklyStarChestStatus = weeklyStore.getStatus()
                 AnalyticsTracker.log(Event.DAILY_MISSION_VIEWED)
             }
             prevMissions = open
@@ -556,7 +601,9 @@ private fun MapRoute(
 
     LaunchedEffect(repo, state) {
         val missionStore = DailyMissionStore.getInstance(mainActivity)
+        val weeklyStore = WeeklyStarChestStore.getInstance(mainActivity)
         state.dailyMissionStatus = missionStore.getStatus()
+        state.weeklyStarChestStatus = weeklyStore.getStatus()
         repo.profileFlow.collect { profile ->
             state.completedLevels = profile.completedLevels
             state.totalStars = profile.totalStars
@@ -567,6 +614,7 @@ private fun MapRoute(
             state.profileNameSet = profile.profileNameSet
             state.dailyLoginStatus = repo.getDailyLoginStatus()
             state.dailyMissionStatus = missionStore.getStatus()
+            state.weeklyStarChestStatus = weeklyStore.getStatus()
             val wheelStatus = repo.getWheelStatus()
             state.wheelStatus = wheelStatus
             state.wheelReady = wheelStatus.freeSpinAvailable
@@ -593,6 +641,7 @@ private fun MapRoute(
                     state.wheelReady = wheelStatus.freeSpinAvailable
                     state.dailyLoginStatus = repo.getDailyLoginStatus()
                     state.dailyMissionStatus = DailyMissionStore.getInstance(mainActivity).getStatus()
+                    state.weeklyStarChestStatus = WeeklyStarChestStore.getInstance(mainActivity).getStatus()
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     livesTimer.stop()
@@ -611,9 +660,36 @@ private fun MapRoute(
 
     val showAdWithFallback: (AdManager.Reward, AdManager.AdRewardListener, () -> Unit) -> Unit = { kind, listener, retry ->
         if (!adManager.showRewardAd(kind, listener)) {
-            state.pendingRetryAction = {
-                adManager.requestAd(kind)
-                retry()
+            state.pendingRetryAction = if (!AdManager.ADS_ENABLED) {
+                null
+            } else {
+                {
+                    mainActivity.lifecycleScope.launch {
+                        val proceedWithRetry: () -> Unit = {
+                            if (!mainActivity.isFinishing && !mainActivity.isDestroyed) {
+                                mainActivity.initializeAdsAfterConsent()
+                                adManager.requestAd(kind)
+                                mainActivity.lifecycleScope.launch {
+                                    delay(1.seconds)
+                                    if (mainActivity.isFinishing || mainActivity.isDestroyed) return@launch
+                                    retry()
+                                }
+                            }
+                        }
+                        if (ConsentManager.adsConsentGranted.value) {
+                            proceedWithRetry()
+                        } else {
+                            ConsentManager.gatherConsent(mainActivity) { canRequestAds ->
+                                if (canRequestAds) {
+                                    proceedWithRetry()
+                                } else if (!mainActivity.isFinishing && !mainActivity.isDestroyed) {
+                                    state.showError = true
+                                    soundManager.playSound(MySoundEvent.SWEEP_IN)
+                                }
+                            }
+                        }
+                    }
+                }
             }
             state.showError = true
             soundManager.playSound(MySoundEvent.SWEEP_IN)
@@ -1023,7 +1099,7 @@ private fun MapRoute(
             }
 
             override fun onRequestDailyLogin2xAd() {
-                if (state.dailyLoginInFlight) return
+                if (!AdManager.ADS_ENABLED || state.dailyLoginInFlight) return
                 val status = repo.getDailyLoginStatus()
                 if (!status.canClaimToday) {
                     state.dailyLoginStatus = status
@@ -1078,7 +1154,7 @@ private fun MapRoute(
             }
 
             override fun onRequestDailyLoginRecoverAd(dayIndex: Int) {
-                if (state.dailyLoginInFlight) return
+                if (!AdManager.ADS_ENABLED || state.dailyLoginInFlight) return
                 val status = repo.getDailyLoginStatus()
                 val cycle = status.cycle
                 val entry = status.entries.getOrNull(dayIndex) ?: return
@@ -1132,6 +1208,7 @@ private fun MapRoute(
 
             override fun onRefreshDailyMissions() {
                 state.dailyMissionStatus = DailyMissionStore.getInstance(mainActivity).getStatus()
+                state.weeklyStarChestStatus = WeeklyStarChestStore.getInstance(mainActivity).getStatus()
             }
 
             override fun onClaimDailyMission(missionId: String) {
@@ -1248,12 +1325,59 @@ private fun MapRoute(
                                 } catch (_: Exception) {
                                     false
                                 }
+                                val boosterTxId = "$transactionId:mission-chest:$day:booster"
+                                val grantBoosterAndFinish: () -> Unit = {
+                                    if (!state.dailyMissionsInFlight) {
+                                        state.dailyMissionsInFlight = true
+                                        dailyRewardScope.launch {
+                                            val retryBoosterOk = try {
+                                                repo.addItemDurably(
+                                                    name = reward.boosterItem,
+                                                    delta = reward.boosterAmount,
+                                                    transactionId = boosterTxId,
+                                                    operation = "daily-mission-chest-ad"
+                                                )
+                                            } catch (_: Exception) {
+                                                false
+                                            }
+                                            state.dailyMissionsInFlight = false
+                                            if (!mainActivity.isFinishing && !mainActivity.isDestroyed) {
+                                                if (retryBoosterOk) {
+                                                    state.coin = repo.getItemNum(Item.COIN)
+                                                    state.dailyMissionStatus = missionStore.getStatus()
+                                                    state.pendingRetryAction = null
+                                                    val boosterDrawable = when (reward.boosterItem) {
+                                                        Item.COLOR_BALL -> R.drawable.product_color_ball
+                                                        Item.FIREBALL -> R.drawable.product_fireball
+                                                        Item.BOMB -> R.drawable.product_bomb
+                                                        else -> R.drawable.banana_coin
+                                                    }
+                                                    state.showReward(
+                                                        drawableRes = boosterDrawable,
+                                                        title = "5/5 Bonus Chest!",
+                                                        amountLabel = "+${reward.coins} Bananas & 1 ${DailyMissionPolicy.boosterDisplayName(reward.boosterItem)}",
+                                                        openLevelAfter = false
+                                                    )
+                                                    soundManager.playSound(MySoundEvent.PLAYER_WIN)
+                                                } else {
+                                                    CrashReporter.recordNonFatalMessage(
+                                                        tag = "mission_chest_booster_retry_failed",
+                                                        message = "Failed to retry booster grant after coins committed",
+                                                        metadata = mapOf("item" to reward.boosterItem, "day" to day.toString())
+                                                    )
+                                                    state.showError = true
+                                                    soundManager.playSound(MySoundEvent.SWEEP_IN)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 val boosterOk = if (coinsOk) {
                                     try {
                                         repo.addItemDurably(
                                             name = reward.boosterItem,
                                             delta = reward.boosterAmount,
-                                            transactionId = "$transactionId:mission-chest:$day:booster",
+                                            transactionId = boosterTxId,
                                             operation = "daily-mission-chest-ad"
                                         )
                                     } catch (_: Exception) {
@@ -1279,9 +1403,209 @@ private fun MapRoute(
                                         )
                                         soundManager.playSound(MySoundEvent.PLAYER_WIN)
                                     } else {
-                                        if (!coinsOk) missionStore.rollbackChestClaim()
+                                        if (!coinsOk) {
+                                            missionStore.rollbackChestClaim()
+                                        } else {
+                                            // Keep chest marked claimed so coins cannot be double-granted; retry only the booster.
+                                            CrashReporter.recordNonFatalMessage(
+                                                tag = "mission_chest_booster_failed",
+                                                message = "Coins committed but booster grant failed",
+                                                metadata = mapOf("item" to reward.boosterItem, "day" to day.toString())
+                                            )
+                                            state.coin = repo.getItemNum(Item.COIN)
+                                            state.pendingRetryAction = grantBoosterAndFinish
+                                        }
                                         state.dailyMissionStatus = missionStore.getStatus()
                                         state.showError = true
+                                        soundManager.playSound(MySoundEvent.SWEEP_IN)
+                                    }
+                                }
+                            }
+                        }
+
+                        override fun onLossReward() = Unit
+                    },
+                    retry
+                )
+            }
+
+            override fun onClaimWeeklyStarChest() {
+                if (state.dailyMissionsInFlight) return
+                val weeklyStore = WeeklyStarChestStore.getInstance(mainActivity)
+                val reward = weeklyStore.markChestClaimed(watchedAd = false) ?: run {
+                    state.weeklyStarChestStatus = weeklyStore.getStatus()
+                    return
+                }
+                state.dailyMissionsInFlight = true
+                state.weeklyStarChestStatus = weeklyStore.getStatus()
+                dailyRewardScope.launch {
+                    val coinsOk = try {
+                        repo.addItemDurably(
+                            name = Item.COIN,
+                            delta = reward.coins,
+                            transactionId = "weekly-star-chest:${reward.weekKey}:coins",
+                            operation = "weekly_star_chest_free"
+                        )
+                    } catch (_: Exception) {
+                        false
+                    }
+                    state.dailyMissionsInFlight = false
+                    if (!mainActivity.isFinishing && !mainActivity.isDestroyed) {
+                        if (coinsOk) {
+                            state.coin = repo.getItemNum(Item.COIN)
+                            state.weeklyStarChestStatus = weeklyStore.getStatus()
+                            AnalyticsTracker.log(
+                                Event.DAILY_MISSION_CLAIMED,
+                                mapOf(
+                                    Parameter.MISSION_ID to "weekly-star-chest-${reward.weekKey}",
+                                    Parameter.MISSION_TYPE to "weekly_star_chest_free",
+                                    Parameter.REWARD_AMOUNT to reward.coins
+                                )
+                            )
+                            state.showReward(
+                                drawableRes = R.drawable.banana_coin,
+                                title = "Weekly Star Chest!",
+                                amountLabel = "+${reward.coins} Bananas",
+                                openLevelAfter = false
+                            )
+                            soundManager.playSound(MySoundEvent.PLAYER_WIN)
+                        } else {
+                            weeklyStore.rollbackChestClaim()
+                            state.weeklyStarChestStatus = weeklyStore.getStatus()
+                            state.showError = true
+                        }
+                    }
+                }
+            }
+
+            override fun onClaimWeeklyStarChestBoosterAd() {
+                if (!AdManager.ADS_ENABLED || state.dailyMissionsInFlight) return
+                val weeklyStore = WeeklyStarChestStore.getInstance(mainActivity)
+                val currentStatus = weeklyStore.getStatus()
+                if (!currentStatus.isReady) {
+                    state.weeklyStarChestStatus = currentStatus
+                    return
+                }
+                val retry: () -> Unit = { onClaimWeeklyStarChestBoosterAd() }
+                showAdWithFallback(
+                    AdManager.Reward.BANANAS,
+                    object : AdManager.AdRewardListener {
+                        override fun onEarnReward(transactionId: String) {
+                            val reward = weeklyStore.markChestClaimed(watchedAd = true) ?: run {
+                                state.weeklyStarChestStatus = weeklyStore.getStatus()
+                                return
+                            }
+                            state.dailyMissionsInFlight = true
+                            state.weeklyStarChestStatus = weeklyStore.getStatus()
+                            dailyRewardScope.launch {
+                                val coinsOk = try {
+                                    repo.addItemDurably(
+                                        name = Item.COIN,
+                                        delta = reward.coins,
+                                        transactionId = "$transactionId:weekly-star-chest:${reward.weekKey}:coins",
+                                        operation = "weekly_star_chest_ad"
+                                    )
+                                } catch (_: Exception) {
+                                    false
+                                }
+                                val boosterItem = reward.boosterItem
+                                val boosterTxId = "$transactionId:weekly-star-chest:${reward.weekKey}:booster"
+                                val retryBoosterOnly: () -> Unit = {
+                                    if (!state.dailyMissionsInFlight && boosterItem != null && reward.boosterAmount > 0) {
+                                        state.dailyMissionsInFlight = true
+                                        dailyRewardScope.launch {
+                                            val retryBoosterOk = try {
+                                                repo.addItemDurably(
+                                                    name = boosterItem,
+                                                    delta = reward.boosterAmount,
+                                                    transactionId = boosterTxId,
+                                                    operation = "weekly_star_chest_ad"
+                                                )
+                                            } catch (_: Exception) {
+                                                false
+                                            }
+                                            state.dailyMissionsInFlight = false
+                                            if (!mainActivity.isFinishing && !mainActivity.isDestroyed) {
+                                                if (retryBoosterOk) {
+                                                    state.coin = repo.getItemNum(Item.COIN)
+                                                    state.weeklyStarChestStatus = weeklyStore.getStatus()
+                                                    state.pendingRetryAction = null
+                                                    AnalyticsTracker.log(
+                                                        Event.DAILY_MISSION_CLAIMED,
+                                                        mapOf(
+                                                            Parameter.MISSION_ID to "weekly-star-chest-${reward.weekKey}",
+                                                            Parameter.MISSION_TYPE to "weekly_star_chest_ad",
+                                                            Parameter.REWARD_AMOUNT to reward.coins
+                                                        )
+                                                    )
+                                                    state.showReward(
+                                                        drawableRes = R.drawable.product_color_ball,
+                                                        title = "Weekly Star Chest!",
+                                                        amountLabel = "+${reward.coins} Bananas & 1 Color Ball",
+                                                        openLevelAfter = false
+                                                    )
+                                                    soundManager.playSound(MySoundEvent.PLAYER_WIN)
+                                                } else {
+                                                    CrashReporter.recordNonFatalMessage(
+                                                        tag = "weekly_chest_booster_retry_failed",
+                                                        message = "Failed to retry weekly booster grant after coins committed",
+                                                        metadata = mapOf("item" to boosterItem, "week" to reward.weekKey.toString())
+                                                    )
+                                                    state.showError = true
+                                                    soundManager.playSound(MySoundEvent.SWEEP_IN)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                val boosterOk = if (coinsOk && boosterItem != null && reward.boosterAmount > 0) {
+                                    try {
+                                        repo.addItemDurably(
+                                            name = boosterItem,
+                                            delta = reward.boosterAmount,
+                                            transactionId = boosterTxId,
+                                            operation = "weekly_star_chest_ad"
+                                        )
+                                    } catch (_: Exception) {
+                                        false
+                                    }
+                                } else coinsOk
+                                state.dailyMissionsInFlight = false
+                                if (!mainActivity.isFinishing && !mainActivity.isDestroyed) {
+                                    if (coinsOk && boosterOk) {
+                                        state.coin = repo.getItemNum(Item.COIN)
+                                        state.weeklyStarChestStatus = weeklyStore.getStatus()
+                                        AnalyticsTracker.log(
+                                            Event.DAILY_MISSION_CLAIMED,
+                                            mapOf(
+                                                Parameter.MISSION_ID to "weekly-star-chest-${reward.weekKey}",
+                                                Parameter.MISSION_TYPE to "weekly_star_chest_ad",
+                                                Parameter.REWARD_AMOUNT to reward.coins
+                                            )
+                                        )
+                                        state.showReward(
+                                            drawableRes = R.drawable.product_color_ball,
+                                            title = "Weekly Star Chest!",
+                                            amountLabel = "+${reward.coins} Bananas & 1 Color Ball",
+                                            openLevelAfter = false
+                                        )
+                                        soundManager.playSound(MySoundEvent.PLAYER_WIN)
+                                    } else {
+                                        if (!coinsOk) {
+                                            weeklyStore.rollbackChestClaim()
+                                        } else {
+                                            // Keep chest marked claimed so coins cannot be double-granted; retry only the booster.
+                                            CrashReporter.recordNonFatalMessage(
+                                                tag = "weekly_chest_booster_failed",
+                                                message = "Weekly coins committed but booster grant failed",
+                                                metadata = mapOf("item" to (boosterItem ?: "unknown"), "week" to reward.weekKey.toString())
+                                            )
+                                            state.coin = repo.getItemNum(Item.COIN)
+                                            state.pendingRetryAction = retryBoosterOnly
+                                        }
+                                        state.weeklyStarChestStatus = weeklyStore.getStatus()
+                                        state.showError = true
+                                        soundManager.playSound(MySoundEvent.SWEEP_IN)
                                     }
                                 }
                             }
@@ -1336,13 +1660,21 @@ private fun MapRoute(
         }
     }
 
-    MapScreen(state = state, actions = actions)
+    MapScreen(
+        state = state,
+        actions = actions,
+        rootOverlayActive = rootOverlayActive,
+        suppressAutoPrompt = suppressAutoPrompt,
+        onAutoPromptConsumed = onAutoPromptConsumed,
+        onActiveDialogChange = onActiveDialogChange
+    )
 }
 
 @Composable
 private fun GameRoute(
     mainActivity: MainActivity,
     level: Int,
+    onWinHomeRequested: () -> Unit,
     onExitToMap: () -> Unit
 ) {
     var ready by remember(level) { mutableStateOf(false) }
@@ -1399,6 +1731,7 @@ private fun GameRoute(
             level = level,
             preloadedLevel = preloadedLevel,
             preloadedCheckpoint = if (sessionKey == 0) preloadedCheckpoint else null,
+            onWinHomeRequested = onWinHomeRequested,
             onExitToMap = onExitToMap,
             onRestart = { sessionKey += 1 }
         )
@@ -1411,6 +1744,7 @@ private fun GameRouteContent(
     level: Int,
     preloadedLevel: MyLevel?,
     preloadedCheckpoint: GameAttemptCheckpoint?,
+    onWinHomeRequested: () -> Unit,
     onExitToMap: () -> Unit,
     onRestart: () -> Unit
 ) {
@@ -1632,8 +1966,8 @@ private fun GameRouteContent(
                 gameRef.value?.gameController?.onTutorialPlayClick()
             }
 
-            override fun onCoinMoveChoice(buy: Boolean) {
-                if (!leavingSession) gameRef.value?.gameController?.onCoinMoveChoice(buy)
+            override fun onExtraMoveBuyWithCoins() {
+                if (!leavingSession) gameRef.value?.gameController?.onExtraMoveBuyWithCoins()
             }
 
             override fun onExtraMoveWatchAd() {
@@ -1669,6 +2003,13 @@ private fun GameRouteContent(
                 if (leavingSession || hudState.winDialog == null) return
                 leavingSession = true
                 AnalyticsTracker.log(Event.LEVEL_NEXT_CLICKED, mapOf(Parameter.LEVEL to level))
+                gameRef.value?.gameController?.onWinNext()
+            }
+
+            override fun onWinHome() {
+                if (leavingSession || hudState.winDialog == null) return
+                leavingSession = true
+                onWinHomeRequested()
                 gameRef.value?.gameController?.onWinNext()
             }
 

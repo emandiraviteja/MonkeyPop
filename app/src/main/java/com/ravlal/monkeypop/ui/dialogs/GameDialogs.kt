@@ -3,13 +3,19 @@ package com.ravlal.monkeypop.ui.dialogs
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,19 +32,27 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -461,9 +475,11 @@ fun PauseDialogOverlay(
 @Composable
 fun ExtraMoveDialogOverlay(
     visible: Boolean,
-    onAccept: () -> Unit,
     onDecline: () -> Unit,
+    onBuyWithCoins: () -> Unit = {},
+    onWatchAd: () -> Unit = {},
     coinBalance: Int? = null,
+    canWatchAd: Boolean = false,
     extraTime: Boolean = false,
     isNearMiss: Boolean = false,
     targetBadgeText: String? = null
@@ -480,33 +496,66 @@ fun ExtraMoveDialogOverlay(
                 dimens.dialog.width,
                 maxWidth, maxHeight
             )
-            val bodyTextSize = (cardWidth.value * 0.068f).coerceIn(16f, 22f).sp
-            val badgeTextSize = (cardWidth.value * 0.056f).coerceIn(13f, 17f).sp
-            val actionHeight = cardWidth * 0.17f
-            val actionTextSize = (cardWidth.value * 0.062f).coerceIn(15f, 20f).sp
+            val hasBothOffers = coinBalance != null && canWatchAd
+            val hasNearMissBadge = isNearMiss && !targetBadgeText.isNullOrBlank()
+            val offerShortLabel = if (extraTime) "+5s" else "+${UserProfileEntity.EXTRA_MOVES_COUNT} Moves"
+            val offerHeadline = if (extraTime) {
+                "Get 5 more seconds!"
+            } else {
+                "Get ${UserProfileEntity.EXTRA_MOVES_COUNT} more moves!"
+            }
+            val headlineSize = (cardWidth.value * 0.062f).coerceIn(15f, 20f).sp
+            val badgeTextSize = (cardWidth.value * 0.048f).coerceIn(12f, 15f).sp
+            val balanceTextSize = (cardWidth.value * 0.046f).coerceIn(12f, 15f).sp
+            val heroSize = cardWidth * (if (hasNearMissBadge) 0.27f else 0.31f)
+            val tileHeight = cardWidth * 0.23f
+            val singleButtonHeight = cardWidth * 0.17f
+            val priceTextSize = (cardWidth.value * 0.068f).coerceIn(17f, 22f).sp
+            val subLabelSize = (cardWidth.value * 0.044f).coerceIn(12f, 14f).sp
+            val singleLabelSize = (cardWidth.value * 0.058f).coerceIn(15f, 19f).sp
 
             JungleDialogCard(
                 title = com.ravlal.monkeypop.game.NearMissPolicy.dialogTitle(isNearMiss, extraTime),
                 cardWidth = cardWidth,
-                contentTopPadding = cardWidth * 0.17f,
-                contentBottomPadding = cardWidth * 0.10f,
-                contentHorizontalPadding = cardWidth * 0.09f,
+                showCloseButton = true,
+                onCloseClick = onDecline,
+                contentTopPadding = cardWidth * 0.155f,
+                contentBottomPadding = cardWidth * 0.065f,
+                contentHorizontalPadding = cardWidth * 0.068f,
                 modifier = Modifier.popInEntrance(delayIndex = 0)
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(cardWidth * 0.032f)
+                    verticalArrangement = Arrangement.spacedBy(cardWidth * 0.030f)
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.extra_move),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
+                    // Hero illustration with warm radial glow
+                    Box(
                         modifier = Modifier
-                            .size(cardWidth * (if (isNearMiss && targetBadgeText != null) 0.30f else 0.36f))
-                            .popInEntrance(delayIndex = 0)
-                    )
-                    if (isNearMiss && !targetBadgeText.isNullOrBlank()) {
+                            .size(heroSize * 1.18f)
+                            .popInEntrance(delayIndex = 0),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        Color(0xFFFFE57F).copy(alpha = 0.65f),
+                                        Color(0xFFFFB300).copy(alpha = 0.18f),
+                                        Color.Transparent
+                                    )
+                                )
+                            )
+                        }
+                        Image(
+                            painter = painterResource(id = R.drawable.extra_move),
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(heroSize)
+                        )
+                    }
+
+                    if (hasNearMissBadge) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
@@ -516,11 +565,11 @@ fun ExtraMoveDialogOverlay(
                                     )
                                 )
                                 .border(
-                                    width = 2.dp,
+                                    width = 1.8.dp,
                                     color = Color(0xFF9E5100),
                                     shape = RoundedCornerShape(50)
                                 )
-                                .padding(horizontal = 14.dp, vertical = 5.dp)
+                                .padding(horizontal = 13.dp, vertical = 4.dp)
                                 .popInEntrance(delayIndex = 1),
                             contentAlignment = Alignment.Center
                         ) {
@@ -534,76 +583,342 @@ fun ExtraMoveDialogOverlay(
                             )
                         }
                     }
-                    Text(
-                        text = if (extraTime && coinBalance != null) {
-                            "Get 5 more seconds?\nBalance: ${compactCount(coinBalance)} coins"
-                        } else if (extraTime) {
-                            "Keep going with +5 seconds!"
-                        } else if (coinBalance != null) {
-                            "Keep going with +${UserProfileEntity.EXTRA_MOVES_COUNT} moves!\nBalance: ${compactCount(coinBalance)} coins"
-                        } else {
-                            stringResource(id = R.string.txt_ad_extra_moves)
-                        },
+
+                    // Headline + compact banana balance chip
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        fontFamily = BalooFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = bodyTextSize,
-                        lineHeight = bodyTextSize * 1.18f,
-                        color = JunglePalette.TextDark,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2
-                    )
-                    val primary = Modifier.fillMaxWidth(0.80f).popInEntrance(delayIndex = 1)
-                    if (coinBalance != null) {
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(cardWidth * 0.018f)
+                    ) {
+                        Text(
+                            text = offerHeadline,
+                            modifier = Modifier.fillMaxWidth(),
+                            fontFamily = BalooFontFamily,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = headlineSize,
+                            color = JunglePalette.TextDark,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1
+                        )
+                        if (coinBalance != null) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color(0xFFFFF3CC))
+                                    .border(
+                                        width = 1.5.dp,
+                                        color = Color(0xFFD5A547),
+                                        shape = RoundedCornerShape(50)
+                                    )
+                                    .padding(horizontal = 11.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.banana_coin),
+                                    contentDescription = "Bananas",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size((cardWidth * 0.056f).coerceIn(16.dp, 21.dp))
+                                )
+                                Text(
+                                    text = "${compactCount(coinBalance)} bananas",
+                                    fontFamily = BalooFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = balanceTextSize,
+                                    color = Color(0xFF5E3400),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(cardWidth * 0.008f))
+
+                    if (hasBothOffers) {
+                        // Side-by-side glossy 3D choice cards (no cramped 3-row stack)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .popInEntrance(delayIndex = 1),
+                            horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.032f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ContinueChoiceTile(
+                                style = JungleButtonStyle.GREEN,
+                                height = tileHeight,
+                                onClick = onBuyWithCoins,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Image(
+                                            painter = painterResource(id = R.drawable.banana_coin),
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier.size((cardWidth * 0.068f).coerceIn(20.dp, 26.dp))
+                                        )
+                                        OutlinedBalooText(
+                                            text = "${UserProfileEntity.EXTRA_MOVES_PRICE}",
+                                            fontSize = priceTextSize,
+                                            fillColor = JungleButtonStyle.GREEN.textColor,
+                                            outlineColor = JungleButtonStyle.GREEN.textOutline,
+                                            outlineWidthDp = 2.dp
+                                        )
+                                    }
+                                    OutlinedBalooText(
+                                        text = offerShortLabel,
+                                        fontSize = subLabelSize,
+                                        fillColor = Color(0xFFFFFDE7),
+                                        outlineColor = JungleButtonStyle.GREEN.textOutline,
+                                        outlineWidthDp = 1.6.dp
+                                    )
+                                }
+                            }
+
+                            ContinueChoiceTile(
+                                style = JungleButtonStyle.BLUE,
+                                height = tileHeight,
+                                onClick = onWatchAd,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        AdPlayBadgeIcon(
+                                            size = (cardWidth * 0.062f).coerceIn(18.dp, 23.dp)
+                                        )
+                                        OutlinedBalooText(
+                                            text = "FREE",
+                                            fontSize = priceTextSize,
+                                            fillColor = Color(0xFFFFF59D),
+                                            outlineColor = JungleButtonStyle.BLUE.textOutline,
+                                            outlineWidthDp = 2.dp
+                                        )
+                                    }
+                                    OutlinedBalooText(
+                                        text = "Watch Ad",
+                                        fontSize = subLabelSize,
+                                        fillColor = JungleButtonStyle.BLUE.textColor,
+                                        outlineColor = JungleButtonStyle.BLUE.textOutline,
+                                        outlineWidthDp = 1.6.dp
+                                    )
+                                }
+                            }
+                        }
+                    } else if (coinBalance != null) {
                         JungleGlossyPillButton(
                             style = JungleButtonStyle.GREEN,
-                            onClick = onAccept,
-                            height = actionHeight,
-                            modifier = primary
+                            onClick = onBuyWithCoins,
+                            height = singleButtonHeight,
+                            modifier = Modifier
+                                .fillMaxWidth(0.86f)
+                                .popInEntrance(delayIndex = 1)
                         ) {
-                            OutlinedBalooText(
-                                text = if (extraTime) {
-                                    "+5s • ${UserProfileEntity.EXTRA_MOVES_PRICE} coins"
-                                } else {
-                                    "+${UserProfileEntity.EXTRA_MOVES_COUNT} Moves • ${UserProfileEntity.EXTRA_MOVES_PRICE} coins"
-                                },
-                                fontSize = actionTextSize,
-                                fillColor = JungleButtonStyle.GREEN.textColor,
-                                outlineColor = JungleButtonStyle.GREEN.textOutline,
-                                outlineWidthDp = 2.dp
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.banana_coin),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size((cardWidth * 0.066f).coerceIn(20.dp, 25.dp))
+                                )
+                                OutlinedBalooText(
+                                    text = "${UserProfileEntity.EXTRA_MOVES_PRICE} • $offerShortLabel",
+                                    fontSize = singleLabelSize,
+                                    fillColor = JungleButtonStyle.GREEN.textColor,
+                                    outlineColor = JungleButtonStyle.GREEN.textOutline,
+                                    outlineWidthDp = 2.dp
+                                )
+                            }
                         }
-                    } else {
-                        JungleWatchAdButton(
-                            onClick = onAccept,
-                            height = actionHeight,
-                            modifier = primary,
-                            fontSize = actionTextSize,
-                            label = com.ravlal.monkeypop.game.NearMissPolicy.watchAdButtonLabel(
-                                extraTime = extraTime,
-                                extraMovesCount = UserProfileEntity.EXTRA_MOVES_COUNT
-                            )
-                        )
+                    } else if (canWatchAd) {
+                        JungleGlossyPillButton(
+                            style = JungleButtonStyle.BLUE,
+                            onClick = onWatchAd,
+                            height = singleButtonHeight,
+                            modifier = Modifier
+                                .fillMaxWidth(0.86f)
+                                .popInEntrance(delayIndex = 1)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                AdPlayBadgeIcon(
+                                    size = (cardWidth * 0.064f).coerceIn(19.dp, 24.dp)
+                                )
+                                OutlinedBalooText(
+                                    text = "Watch Ad • $offerShortLabel",
+                                    fontSize = singleLabelSize,
+                                    fillColor = JungleButtonStyle.BLUE.textColor,
+                                    outlineColor = JungleButtonStyle.BLUE.textOutline,
+                                    outlineWidthDp = 2.dp
+                                )
+                            }
+                        }
                     }
-                    JungleGlossyPillButton(
-                        style = JungleButtonStyle.RED,
-                        onClick = onDecline,
-                        height = actionHeight,
+
+                    // Subtle low-emphasis Quit action (top-right X also quits)
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.80f)
-                            .popInEntrance(delayIndex = 2)
+                            .clip(RoundedCornerShape(50))
+                            .clickable(
+                                role = Role.Button,
+                                onClick = onDecline
+                            )
+                            .padding(horizontal = 24.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        OutlinedBalooText(
-                            text = if (coinBalance != null) "Skip" else "Quit",
-                            fontSize = actionTextSize,
-                            fillColor = JungleButtonStyle.RED.textColor,
-                            outlineColor = JungleButtonStyle.RED.textOutline,
-                            outlineWidthDp = 2.dp
+                        Text(
+                            text = "Quit",
+                            fontFamily = BalooFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = (cardWidth.value * 0.048f).coerceIn(13f, 16f).sp,
+                            color = Color(0xFF7A4B2A),
+                            textDecoration = TextDecoration.Underline
                         )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ContinueChoiceTile(
+    style: JungleButtonStyle,
+    height: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
+        label = "choiceTileScale"
+    )
+    Box(
+        modifier = modifier
+            .height(height.coerceAtLeast(62.dp))
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val rad = (h * 0.28f).coerceAtMost(24.dp.toPx())
+            val borderW = (h * 0.048f).coerceAtLeast(2.4f)
+            val lipOffset = h * 0.09f
+
+            // Ground shadow
+            drawRoundRect(
+                color = Color.Black.copy(alpha = 0.24f),
+                topLeft = Offset(0f, lipOffset * 0.9f),
+                size = Size(w, h - lipOffset * 0.5f),
+                cornerRadius = CornerRadius(rad, rad)
+            )
+            // Bottom 3D lip
+            drawRoundRect(
+                color = style.lip,
+                topLeft = Offset(borderW * 0.5f, borderW * 0.5f),
+                size = Size(w - borderW, h - borderW),
+                cornerRadius = CornerRadius(rad, rad)
+            )
+            // Glossy face
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(style.top, style.mid, style.bottom),
+                    startY = borderW * 0.5f,
+                    endY = h - lipOffset
+                ),
+                topLeft = Offset(borderW * 0.5f, borderW * 0.5f),
+                size = Size(w - borderW, h - lipOffset - borderW * 0.2f),
+                cornerRadius = CornerRadius(rad, rad)
+            )
+            // Upper specular highlight
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.48f),
+                        Color.White.copy(alpha = 0.08f)
+                    ),
+                    startY = h * 0.07f,
+                    endY = h * 0.40f
+                ),
+                topLeft = Offset(w * 0.07f, h * 0.07f),
+                size = Size(w * 0.86f, h * 0.29f),
+                cornerRadius = CornerRadius(rad * 0.6f, rad * 0.6f)
+            )
+            // Crisp dark border
+            drawRoundRect(
+                color = style.border,
+                topLeft = Offset(borderW * 0.5f, borderW * 0.5f),
+                size = Size(w - borderW, h - borderW),
+                cornerRadius = CornerRadius(rad, rad),
+                style = Stroke(width = borderW)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp)
+                .padding(bottom = height * 0.08f),
+            contentAlignment = Alignment.Center,
+            content = content
+        )
+    }
+}
+
+@Composable
+private fun AdPlayBadgeIcon(size: Dp) {
+    Canvas(modifier = Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val r = h * 0.24f
+        drawRoundRect(
+            color = Color.White,
+            topLeft = Offset(0f, h * 0.12f),
+            size = Size(w, h * 0.76f),
+            cornerRadius = CornerRadius(r, r)
+        )
+        drawRoundRect(
+            color = Color(0xFF0A4A7E),
+            topLeft = Offset(0f, h * 0.12f),
+            size = Size(w, h * 0.76f),
+            cornerRadius = CornerRadius(r, r),
+            style = Stroke(width = (w * 0.08f).coerceAtLeast(1.5f))
+        )
+        val triangle = Path().apply {
+            moveTo(w * 0.39f, h * 0.31f)
+            lineTo(w * 0.71f, h * 0.50f)
+            lineTo(w * 0.39f, h * 0.69f)
+            close()
+        }
+        drawPath(path = triangle, color = Color(0xFF1565C0))
     }
 }
 
@@ -789,7 +1104,7 @@ fun WinDialogOverlay(
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.banana_coin),
-                                contentDescription = "Coins earned",
+                                contentDescription = "Bananas earned",
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.size(rewardIconSize)
                             )
@@ -1041,7 +1356,7 @@ fun LossDialogOverlay(
         }
     }
 
-    GameDialogOverlay(visible = visible, onDismissRequest = {}) {
+    GameDialogOverlay(visible = visible, onDismissRequest = onDismissed) {
         val dimens = MonkeyPopTheme.dimens
         BoxWithConstraints(
             modifier = Modifier
@@ -1333,13 +1648,31 @@ private fun PauseDialogPreview() {
     }
 }
 
+@Preview(name = "Extra Move Dialog (Bananas + Ad)", device = "spec:width=360dp,height=800dp,dpi=420")
+@Composable
+private fun ExtraMoveBothOffersPreview() {
+    MonkeyPopTheme {
+        ExtraMoveDialogOverlay(
+            visible = true,
+            coinBalance = 120,
+            canWatchAd = true,
+            isNearMiss = true,
+            targetBadgeText = "Only 2 bananas left!",
+            onBuyWithCoins = {},
+            onWatchAd = {},
+            onDecline = {}
+        )
+    }
+}
+
 @Preview(name = "Ad Extra Move Dialog", device = "spec:width=360dp,height=800dp,dpi=420")
 @Composable
 private fun AdExtraMoveDialogPreview() {
     MonkeyPopTheme {
         ExtraMoveDialogOverlay(
             visible = true,
-            onAccept = {},
+            canWatchAd = true,
+            onWatchAd = {},
             onDecline = {}
         )
     }

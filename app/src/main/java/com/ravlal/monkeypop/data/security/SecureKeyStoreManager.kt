@@ -65,12 +65,18 @@ object SecureKeyStoreManager {
     }
 
     fun computeIntegrityHash(profile: UserProfileEntity): String =
-        computeHash(profile, includeWheelAdSpins = true, includeDailyMissions = true)
+        computeHash(
+            profile,
+            includeWheelAdSpins = true,
+            includeDailyMissions = true,
+            includeWeeklyStarChest = true
+        )
 
     private fun computeHash(
         profile: UserProfileEntity,
         includeWheelAdSpins: Boolean,
-        includeDailyMissions: Boolean
+        includeDailyMissions: Boolean,
+        includeWeeklyStarChest: Boolean
     ): String {
         val payload = buildString {
             append(profile.id).append('|')
@@ -95,6 +101,12 @@ object SecureKeyStoreManager {
                 append(profile.missionLastSeenDay).append('|')
                 append(profile.missionProgressJson).append('|')
                 append(profile.missionClaimedMask).append('|')
+            }
+            if (includeWeeklyStarChest) {
+                append(profile.weeklyStarWeekKey).append('|')
+                append(profile.weeklyStarsEarned).append('|')
+                append(profile.weeklyChestClaimed).append('|')
+                append(profile.weeklyStarLastSeenWeek).append('|')
             }
             append(profile.currentLevel).append('|')
             append(profile.levelStarsJson).append('|')
@@ -122,20 +134,46 @@ object SecureKeyStoreManager {
         val expected = computeIntegrityHash(profile)
         if (expected.isEmpty()) return IntegrityStatus.KEYSTORE_UNAVAILABLE
         if (constantTimeEquals(expected, profile.integrityHash)) return IntegrityStatus.VALID
+        val weeklyDefault = profile.weeklyStarWeekKey == 0L &&
+            profile.weeklyStarsEarned == 0 &&
+            !profile.weeklyChestClaimed &&
+            profile.weeklyStarLastSeenWeek == 0L
+        // Allow seamless one-time upgrade from schema v11 profiles without false tamper alerts.
+        if (weeklyDefault) {
+            val legacyV11 = computeHash(
+                profile,
+                includeWheelAdSpins = true,
+                includeDailyMissions = true,
+                includeWeeklyStarChest = false
+            )
+            if (legacyV11.isNotEmpty() && constantTimeEquals(legacyV11, profile.integrityHash)) {
+                return IntegrityStatus.LEGACY_VALID
+            }
+        }
         val missionsDefault = profile.missionActiveDay == 0L &&
             profile.missionLastSeenDay == 0L &&
             profile.missionProgressJson == "{}" &&
             profile.missionClaimedMask == 0
         // Allow seamless one-time upgrade from schema v10 profiles without false tamper alerts.
-        if (missionsDefault) {
-            val legacyV10 = computeHash(profile, includeWheelAdSpins = true, includeDailyMissions = false)
+        if (weeklyDefault && missionsDefault) {
+            val legacyV10 = computeHash(
+                profile,
+                includeWheelAdSpins = true,
+                includeDailyMissions = false,
+                includeWeeklyStarChest = false
+            )
             if (legacyV10.isNotEmpty() && constantTimeEquals(legacyV10, profile.integrityHash)) {
                 return IntegrityStatus.LEGACY_VALID
             }
         }
         // Allow seamless one-time upgrade from schema v9 profiles without false tamper alerts.
-        if (missionsDefault && profile.wheelAdSpinsUsed == 0 && profile.wheelAdSpinsDay == 0L) {
-            val legacyV9 = computeHash(profile, includeWheelAdSpins = false, includeDailyMissions = false)
+        if (weeklyDefault && missionsDefault && profile.wheelAdSpinsUsed == 0 && profile.wheelAdSpinsDay == 0L) {
+            val legacyV9 = computeHash(
+                profile,
+                includeWheelAdSpins = false,
+                includeDailyMissions = false,
+                includeWeeklyStarChest = false
+            )
             if (legacyV9.isNotEmpty() && constantTimeEquals(legacyV9, profile.integrityHash)) {
                 return IntegrityStatus.LEGACY_VALID
             }

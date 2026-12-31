@@ -37,6 +37,7 @@ import com.ravlal.ravlal_gameengine.entity.particles.ParticleSystem
 import com.ravlal.ravlal_gameengine.event.GameEvent
 import com.ravlal.ravlal_gameengine.ui.GameActivity
 import com.ravlal.monkeypop.ui.state.ActiveBooster
+import com.ravlal.monkeypop.ui.state.ExtraOfferDialogData
 import com.ravlal.monkeypop.ui.state.GameHudState
 import com.ravlal.monkeypop.ui.state.StartDialogData
 import com.ravlal.monkeypop.ui.state.TutorialDialogData
@@ -93,6 +94,7 @@ class GameController(
     private val missionBananasCollected = AtomicInteger(0)
     private val missionShotsUsed = AtomicInteger(0)
     @Volatile private var missionDeltaFlushed = false
+    @Volatile private var levelStarsBeforeWin = 0
 
     fun recordMissionColorPop(color: com.ravlal.monkeypop.game.bubble.BubbleColor) {
         if (mState == GameControllerState.BONUS_TIME || winStarted || lossLifeCharged) return
@@ -107,7 +109,13 @@ class GameController(
         missionCombos.incrementAndGet()
     }
 
-    private fun flushMissionDelta(won: Boolean, starsEarned: Int = 0, bonusCoinsEarned: Int = 0) {
+    private fun flushMissionDelta(
+        won: Boolean,
+        starsEarned: Int = 0,
+        bonusCoinsEarned: Int = 0,
+        firstClear: Boolean = false,
+        newStarsEarned: Int = 0
+    ) {
         if (missionDeltaFlushed) return
         missionDeltaFlushed = true
         val colorMap = synchronized(missionColorPops) {
@@ -128,11 +136,14 @@ class GameController(
             levelFinished = true,
             won = won,
             starsEarned = if (won) starsEarned.coerceAtLeast(0) else 0,
-            shotsUsed = missionShotsUsed.get()
+            shotsUsed = missionShotsUsed.get(),
+            firstClear = won && firstClear,
+            newStarsEarned = if (won) newStarsEarned.coerceAtLeast(0) else 0
         )
         val appContext = (mParent as? MainActivity)?.applicationContext ?: return
         (mParent as MainActivity).lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             com.ravlal.monkeypop.data.repository.DailyMissionStore.getInstance(appContext).recordLevelDelta(delta)
+            com.ravlal.monkeypop.data.repository.WeeklyStarChestStore.getInstance(appContext).recordMissionDelta(delta)
         }
     }
 
@@ -263,7 +274,7 @@ class GameController(
             !winStarted && !exitRequested && !lossLifeCharged && !balanceFailed && !mBubbleSystem.bombFailed && !mBubbleSystem.isCleared &&
             !mBubbleSystem.isLauncherMoving &&
             mHudState.showMoves && mHudState.tutorialDialog == null && !mHudState.showLoss &&
-            !mHudState.showAdExtraMove && !mHudState.showExtraTime && !mHudState.showError &&
+            mHudState.extraOfferDialog == null && !mHudState.showError &&
             !awaitingMoves && !timerExpiryPending
 
     private var balanceFailed = false
@@ -391,6 +402,7 @@ class GameController(
             recoveryPurchaseWaitMillis = 0L
             if (!exitRequested && !winStarted && !mBubbleSystem.isCleared && !lossLifeCharged) {
                 if (awaitingMoves && purchased == RecoveryPurchaseOutcome.PURCHASED) {
+                    coinOfferAvailable = false
                     recoveryTransactionAwaitingUse = recoveryTransactionId
                     recoveryTransactionId = null
                     val levelNum = (mGame.level as? MyLevel)?.mLevel ?: 0
@@ -424,16 +436,21 @@ class GameController(
                     }
                 } else if (awaitingMoves && purchased == RecoveryPurchaseOutcome.INSUFFICIENT_COINS) {
                     val wasTimeOffer = recoveryTransactionIsTime
+                    coinOfferAvailable = false
                     recoveryTransactionId = null
                     recoveryTransactionIsTime = false
-                    offerAdMoves(extraTime = wasTimeOffer)
+                    if (adOfferAvailable) {
+                        offerAdMoves(extraTime = wasTimeOffer)
+                    } else {
+                        timedExtraOffer = false
+                        showLossDialog()
+                    }
                 } else {
                     mHudState.postOnMain { mHudState.showError = true }
                 }
             }
         }
-        val anyDialogVisible = mHudState.moveOfferBalance != null ||
-            mHudState.showAdExtraMove || mHudState.showExtraTime ||
+        val anyDialogVisible = mHudState.extraOfferDialog != null ||
             mHudState.showError || mHudState.showLoss ||
             mHudState.winDialog != null || mHudState.showPause ||
             mHudState.showQuitConfirm || mHudState.startDialog != null ||
@@ -523,58 +540,38 @@ class GameController(
                         return
                     }
                     val balance = (mParent as MainActivity).userProfileRepository.getItemNum(Item.COIN)
-                    val offer = RecoveryOfferPolicy.next(
+                    val options = RecoveryOfferPolicy.available(
                         timerExpired = timedExtraOffer,
                         coinOfferAvailable = coinOfferAvailable,
                         adOfferAvailable = adOfferAvailable,
                         coinBalance = balance,
                         coinPrice = UserProfileEntity.EXTRA_MOVES_PRICE
                     )
-                    coinOfferAvailable = false
                     val offerLevel = (mGame.level as MyLevel).mLevel
                     val levelType = (mGame.level as MyLevel).mLevelType
-                    val remaining = if (offer != RecoveryOffer.LOSS) {
-                        mBubbleSystem.highlightRemainingTargets()
-                    } else {
+                    if (!options.hasAnyOption) {
                         mBubbleSystem.clearTargetHighlights()
-                        0
+                        timedExtraOffer = false
+                        showLossDialog()
+                        return
                     }
+                    val remaining = mBubbleSystem.highlightRemainingTargets()
                     val isCollect = levelType?.isCollect == true
                     val isKey = levelType == LevelType.KEY_COLLECTION
                     val isNearMiss = NearMissPolicy.isNearMiss(remaining, isCollect || isKey)
                     val badgeText = NearMissPolicy.badgeText(remaining, isCollect, isKey)
+                    AnalyticsTracker.log(
+                        if (options.timerExpired) Event.EXTRA_TIME_OFFERED else Event.EXTRA_MOVE_OFFERED,
+                        mapOf(Parameter.LEVEL to offerLevel, Parameter.PAYMENT_METHOD to options.analyticsPaymentMethod)
+                    )
                     mHudState.postOnMain {
-                        mHudState.extraOfferIsNearMiss = isNearMiss
-                        mHudState.extraOfferBadgeText = badgeText
-                    }
-                    when (offer) {
-                        RecoveryOffer.COIN_MOVES, RecoveryOffer.COIN_TIME -> {
-                            AnalyticsTracker.log(
-                                if (offer == RecoveryOffer.COIN_TIME) Event.EXTRA_TIME_OFFERED else Event.EXTRA_MOVE_OFFERED,
-                                mapOf(Parameter.LEVEL to offerLevel, Parameter.PAYMENT_METHOD to "coins")
-                            )
-                            mHudState.postOnMain { mHudState.moveOfferBalance = balance }
-                        }
-                        RecoveryOffer.AD_MOVES -> {
-                            AnalyticsTracker.log(
-                                Event.EXTRA_MOVE_OFFERED,
-                                mapOf(Parameter.LEVEL to offerLevel, Parameter.PAYMENT_METHOD to "ad")
-                            )
-                            offerAdMoves(extraTime = false)
-                        }
-                        RecoveryOffer.AD_TIME -> {
-                            AnalyticsTracker.log(
-                                Event.EXTRA_TIME_OFFERED,
-                                mapOf(Parameter.LEVEL to offerLevel, Parameter.PAYMENT_METHOD to "ad")
-                            )
-                            adOfferAvailable = false
-                            timedExtraOffer = false
-                            mHudState.postOnMain { mHudState.showExtraTime = true }
-                        }
-                        RecoveryOffer.LOSS -> {
-                            timedExtraOffer = false
-                            showLossDialog()
-                        }
+                        mHudState.extraOfferDialog = ExtraOfferDialogData(
+                            extraTime = options.timerExpired,
+                            coinBalance = options.coinBalance.takeIf { options.canBuyWithCoins },
+                            canWatchAd = options.canWatchAd,
+                            isNearMiss = isNearMiss,
+                            targetBadgeText = badgeText
+                        )
                     }
                 }
             }
@@ -652,6 +649,7 @@ class GameController(
                 val level = mGame.level as MyLevel
                 val activity = mParent as MainActivity
                 earlyWinSave = activity.lifecycleScope.async {
+                    levelStarsBeforeWin = activity.userProfileRepository.getLevelStar(level.mLevel)
                     activity.userProfileRepository.recordLevelResult(level.mLevel, level.mStar, level.mScore)
                 }
                 timerExpiryPending = false
@@ -708,8 +706,7 @@ class GameController(
                 outOfMovesWatchdog.reset()
                 mBubbleSystem.clearTargetHighlights()
                 mHudState.postOnMain {
-                    mHudState.extraOfferIsNearMiss = false
-                    mHudState.extraOfferBadgeText = null
+                    mHudState.extraOfferDialog = null
                 }
                 if (timedMoveOffer) {
                     timedMoveOffer = false
@@ -1054,7 +1051,15 @@ class GameController(
                 return@launch
             }
             val reward = maxOf(earlyReceipt.coinReward, finalReceipt.coinReward)
-            flushMissionDelta(won = true, starsEarned = stars, bonusCoinsEarned = reward)
+            val firstClear = earlyReceipt.firstClear || finalReceipt.firstClear
+            val newStarsEarned = (stars - levelStarsBeforeWin).coerceAtLeast(0)
+            flushMissionDelta(
+                won = true,
+                starsEarned = stars,
+                bonusCoinsEarned = reward,
+                firstClear = firstClear,
+                newStarsEarned = newStarsEarned
+            )
             val milestoneReached = earlyReceipt.milestoneReached || finalReceipt.milestoneReached
             if (milestoneReached) {
                 activity.pendingMilestoneLevel = number
@@ -1313,8 +1318,7 @@ class GameController(
         )
         mBubbleSystem.clearTargetHighlights()
         mHudState.postOnMain {
-            mHudState.extraOfferIsNearMiss = false
-            mHudState.extraOfferBadgeText = null
+            mHudState.extraOfferDialog = null
             mHudState.lossBoardBlocked = boardBlocked
             mHudState.lossBalance = balanceLost
             mHudState.lossBombBlasted = bombBlasted
@@ -1351,59 +1355,54 @@ class GameController(
             showLossDialog()
             return
         }
-        adOfferAvailable = false
-        timedExtraOffer = false
+        val levelType = (mGame.level as MyLevel).mLevelType
+        val remaining = mBubbleSystem.highlightRemainingTargets()
+        val isCollect = levelType?.isCollect == true
+        val isKey = levelType == LevelType.KEY_COLLECTION
+        val isNearMiss = NearMissPolicy.isNearMiss(remaining, isCollect || isKey)
+        val badgeText = NearMissPolicy.badgeText(remaining, isCollect, isKey)
         mHudState.postOnMain {
-            if (extraTime) mHudState.showExtraTime = true else mHudState.showAdExtraMove = true
+            mHudState.extraOfferDialog = ExtraOfferDialogData(
+                extraTime = extraTime,
+                coinBalance = null,
+                canWatchAd = true,
+                isNearMiss = isNearMiss,
+                targetBadgeText = badgeText
+            )
         }
     }
 
-    fun onCoinMoveChoice(buy: Boolean) {
-        if (mHudState.moveOfferBalance == null || !awaitingMoves || exitRequested || winStarted) return
-        mHudState.moveOfferBalance = null
+    fun onExtraMoveBuyWithCoins() {
+        val offer = mHudState.extraOfferDialog ?: return
+        if (offer.coinBalance == null || !awaitingMoves || exitRequested || winStarted) return
+        mHudState.extraOfferDialog = null
         mParent.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
-        val levelNum = (mGame.level as MyLevel).mLevel
-        if (buy) {
-            mBubbleSystem.clearTargetHighlights()
-            purchaseRequested = true
-        } else {
-            val wasTimeOffer = timedExtraOffer
-            AnalyticsTracker.log(
-                if (wasTimeOffer) Event.EXTRA_TIME_DECLINED else Event.EXTRA_MOVE_DECLINED,
-                mapOf(Parameter.LEVEL to levelNum, Parameter.PAYMENT_METHOD to "coins")
-            )
-            offerAdMoves(extraTime = wasTimeOffer)
-        }
+        mBubbleSystem.clearTargetHighlights()
+        if (offer.extraTime) timedExtraOffer = true
+        purchaseRequested = true
     }
 
     fun onExtraMoveWatchAd() {
-        if (!mHudState.showAdExtraMove && !mHudState.showExtraTime) return
+        val offer = mHudState.extraOfferDialog ?: return
+        if (!offer.canWatchAd || !awaitingMoves || exitRequested || winStarted) return
+        mHudState.extraOfferDialog = null
         mParent.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
-        val isExtraTime = mHudState.showExtraTime
-        mHudState.showAdExtraMove = false
-        mHudState.showExtraTime = false
         mBubbleSystem.clearTargetHighlights()
-        if (isExtraTime) timedExtraOffer = true
+        if (offer.extraTime) timedExtraOffer = true
         showRewardedAd()
     }
 
     fun onExtraMoveQuit() {
-        if (!mHudState.showAdExtraMove && !mHudState.showExtraTime) return
+        val offer = mHudState.extraOfferDialog ?: return
         mParent.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
-        mHudState.showAdExtraMove = false
-        val isExtraTime = mHudState.showExtraTime
-        mHudState.showExtraTime = false
+        mHudState.extraOfferDialog = null
         AnalyticsTracker.log(
-            if (isExtraTime) Event.EXTRA_TIME_DECLINED else Event.EXTRA_MOVE_DECLINED,
-            mapOf(Parameter.LEVEL to (mGame.level as MyLevel).mLevel, Parameter.PAYMENT_METHOD to "ad")
+            if (offer.extraTime) Event.EXTRA_TIME_DECLINED else Event.EXTRA_MOVE_DECLINED,
+            mapOf(Parameter.LEVEL to (mGame.level as MyLevel).mLevel, Parameter.PAYMENT_METHOD to offer.paymentMethod)
         )
-        if (isExtraTime) {
-            timedExtraOffer = false
-            showLossDialog()
-            return
-        }
+        timedExtraOffer = false
         timedMoveOffer = false
-        gameEvent(MyGameEvent.GAME_OVER)
+        showLossDialog()
     }
 
     fun onRetryAd() {
@@ -1418,24 +1417,34 @@ class GameController(
             return
         }
         if (exitRequested || winStarted || lossLifeCharged) return
-        val adManager = (mParent as MainActivity).adManager
         val activity = mParent as MainActivity
-        if (!ConsentManager.adsConsentGranted.value) {
+        if (!AdManager.ADS_ENABLED) {
             onErrorQuit()
             return
         }
-        ConsentManager.retryConsentIfNeeded(activity) {
-            if (exitRequested || winStarted || lossLifeCharged || activity.isFinishing || activity.isDestroyed) {
-                return@retryConsentIfNeeded
+        val adManager = activity.adManager
+        val loadAndShow = {
+            if (!exitRequested && !winStarted && !lossLifeCharged && !activity.isFinishing && !activity.isDestroyed) {
+                activity.initializeAdsAfterConsent()
+                adManager.requestAd(AdManager.Reward.MOVES)
+                mParent.lifecycleScope.launch {
+                    kotlinx.coroutines.delay(1_000)
+                    if (exitRequested || winStarted || lossLifeCharged) return@launch
+                    if (adManager.hasRewardAd(AdManager.Reward.MOVES)) {
+                        showRewardedAd()
+                    } else {
+                        onErrorQuit()
+                    }
+                }
             }
-            activity.initializeAdsAfterConsent()
-            adManager.requestAd(AdManager.Reward.MOVES)
-            mParent.lifecycleScope.launch {
-                kotlinx.coroutines.delay(1_000)
-                if (exitRequested || winStarted || lossLifeCharged) return@launch
-                if (adManager.hasRewardAd(AdManager.Reward.MOVES)) {
-                    showRewardedAd()
-                } else {
+        }
+        if (ConsentManager.adsConsentGranted.value) {
+            loadAndShow()
+        } else {
+            ConsentManager.gatherConsent(activity) { canRequestAds ->
+                if (canRequestAds) {
+                    loadAndShow()
+                } else if (!exitRequested && !winStarted && !lossLifeCharged) {
                     onErrorQuit()
                 }
             }
@@ -1445,20 +1454,30 @@ class GameController(
     fun onErrorQuit() {
         mParent.soundManager.playSound(MySoundEvent.BUTTON_CLICK)
         mHudState.showError = false
+        val wasPurchaseError = recoveryTransactionId != null
         cancelUnconsumedRecoveryPurchase()
         timedMoveOffer = false
-        gameEvent(MyGameEvent.GAME_OVER)
+        if (wasPurchaseError) {
+            timedExtraOffer = false
+            showLossDialog()
+        } else {
+            gameEvent(MyGameEvent.GAME_OVER)
+        }
     }
 
-    private fun showRewardedAd() {
+    private fun showRewardedAd(): Boolean {
         val adManager = (mParent as MainActivity).adManager
         mGame.gameEngine.pauseGame()
         val isConnected = adManager.showRewardAd(AdManager.Reward.MOVES, this)
-        if (!isConnected) {
+        if (isConnected) {
+            // Only consume the one-per-attempt ad offer once an ad actually launched.
+            adOfferAvailable = false
+        } else {
             mGame.gameEngine.resumeGame()
             mParent.soundManager.playSound(MySoundEvent.SWEEP_IN)
             mHudState.postOnMain { mHudState.showError = true }
         }
+        return isConnected
     }
 
     private fun grantExtraTimeRecovery() {
@@ -1470,8 +1489,7 @@ class GameController(
         outOfMovesWatchdog.reset()
         mBubbleSystem.clearTargetHighlights()
         mHudState.postOnMain {
-            mHudState.extraOfferIsNearMiss = false
-            mHudState.extraOfferBadgeText = null
+            mHudState.extraOfferDialog = null
         }
         timedRemainingMillis = EXTRA_TIME_SECONDS * 1000L
         timedRunning = true

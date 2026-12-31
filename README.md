@@ -46,7 +46,7 @@ Developed by **Emandi Raviteja**
 | **Levels** | **700 verified levels** (`L1–L700` JSON-only under `app/levels/`, no `data.xml`) + auto-expansion |
 | **Play Games Services** | **3 Leaderboards** · **42 Achievements** (`1,175 / 2,000 pts`) · Saved Games cloud sync |
 | **In-App Updates** | Google Play Flexible Updates (`app-update-ktx`) + local **What's New** dialog |
-| **Database & Security** | Room + SQLCipher (encrypted, schema `11`) with Android Keystore key management |
+| **Database & Security** | Room + SQLCipher (encrypted, schema `12`) with Android Keystore key management |
 | **Ads & Analytics** | AdMob (release default ON, debug test IDs) · UMP consent · Firebase Analytics & Crashlytics |
 | **Publishing** | Direct to Google Play **Internal Testing** via Gradle Play Publisher (`3.13.0`) |
 | **Orientation** | Portrait |
@@ -57,7 +57,7 @@ Developed by **Emandi Raviteja**
 
 - [Key Features](#key-features)
 - [How to Play & Core Rules](#how-to-play--core-rules)
-- [Economy, Shop & Daily Wheel](#economy-shop--daily-wheel)
+- [Economy, Rewards & Daily Loops](#economy-rewards--daily-loops)
 - [Play Games Services (Leaderboards & Achievements)](#play-games-services-leaderboards--achievements)
 - [In-App Updates & What's New](#in-app-updates--whats-new)
 - [Levels & Authoring](#levels--authoring)
@@ -73,12 +73,13 @@ Developed by **Emandi Raviteja**
 
 ## Key Features
 
-- **600+ Levels & Signature Mechanics:** Classic Pop & Collect plus **Ice Shell**, **Honey Sap (`spreading_sap`)**, **Ticking Bombs**, **Chameleon Bubbles**, **Timber Fortress Wood Blocks**, **Timed**, **Shifting Hex**, **Color Chain**, **Echo Shot**, **Gravity Flip**, **Rising Tide**, **Key Collection**, **Double Shooter**, **Balance Scales**, and **Moving Launcher**.
+- **700 Levels & Signature Mechanics:** Classic Pop & Collect plus **Ice Shell**, **Honey Sap (`spreading_sap`)**, **Ticking Bombs**, **Chameleon Bubbles**, **Timber Fortress Wood Blocks**, **Timed**, **Shifting Hex**, **Color Chain**, **Echo Shot**, **Gravity Flip**, **Rising Tide**, **Key Collection**, **Double Shooter**, **Moving Launcher**, **Portal Pair**, and **Moving Gate**.
 - **Google Play Games Integration:** 3 live leaderboards, 42 published achievement medallions, auto cloud sync/restore across devices, and a quick **Trophy** button on the map plus **Medals** / **Scores** buttons and **Next Star Badge** goal inside the Player Profile.
 - **Smart In-App Updates & Changelog:** Non-blocking Google Play Flexible background updates with a custom `v1.0.0.14 → v1.0.0.15` version transition pill, plus a local **What's New** popup after upgrading (reopenable anytime from **Settings → Help → What's New**).
-- **Daily Retention Loops:** Daily Login streak calendar, Daily Bonus Wheel (**1 free spin + up to 5 ad spins/day**), and quiet-hour-safe WorkManager reminders.
+- **Daily & Weekly Retention Loops:** 7-day Daily Login streak calendar, **Daily Missions + 5/5 Bonus Chest**, **Weekly Star Chest (8-week rotating missions)**, Daily Bonus Wheel (**1 free spin + up to 5 ad spins/day**), and quiet-hour-safe WorkManager reminders.
+- **All-Bananas Economy & Streamlined Continue:** Consistent **bananas**-only wording throughout the UI (no `"coins"` shown to players) and a single merged out-of-moves / out-of-time continue dialog offering **60 Bananas** and **Watch Ad** side-by-side (1 each per attempt).
 - **Game Feel & Accessibility:** Combo/cascade celebrations (`GREAT!` / `AMAZING!` / `POPTASTIC!`), escalating pop pitch, micro screen-shake, haptics toggle, reduced-motion & color-assist support, and automatic **Day / Night** jungle themes.
-- **Encrypted Local Storage:** SQLCipher-encrypted Room database with HMAC integrity signing, settled-turn mid-level checkpoint resume, and anti-duplicate reward receipts.
+- **Encrypted Local Storage:** SQLCipher-encrypted Room database (`schema 12`) with HMAC integrity signing, settled-turn mid-level checkpoint resume, and anti-duplicate reward receipts.
 
 ---
 
@@ -87,7 +88,7 @@ Developed by **Emandi Raviteja**
 1. Press **Play** on the Home screen. New players choose a name (`1–8` letters) and accept the Privacy Policy.
 2. Pick an unlocked level on the **Jungle Map** (`10` levels per page). Completed levels can be replayed anytime for better stars and scores.
 3. Aim, bounce shots off side walls, swap the current/next bubble, and activate stocked boosters (**Rainbow**, **Fireball**, **Bomb**).
-4. Clear the objective before moves (or timer) run out to earn **1–3 stars**, score points, and **2 bananas** on first clear.
+4. Clear the objective before moves (or timer) run out to earn **1–3 stars**, score points, and **3 bananas** on first clear (**+10 bonus bananas** on every 10th level).
 5. **Lives are disabled** — restarting or exiting never consumes a life.
 
 | Rule | Details |
@@ -98,51 +99,116 @@ Developed by **Emandi Raviteja**
 | **Total Score** | Sum of **best score per level** (anti-farm: replaying only adds the improvement `max(old, new) - old`) |
 | **Last Shot Priority** | Shot & target resolution finishes before checking move exhaustion; simultaneous wins take priority |
 | **Board Blocked** | Launcher obstruction ends the attempt separately (skips move-purchase offers) |
-| **Extra Moves** | When moves hit `0`: **(1)** Buy **5 moves for 50 bananas** once per attempt → **(2)** Watch **Rewarded Ad for 5 moves** once per attempt → **(3)** Game Over |
+| **Extra Moves / Time** | Single merged continue popup offering **`+5` moves (or `+5s`) for `60` bananas** and **Watch Ad** side-by-side (**1 banana + 1 ad offer per attempt**, usable independently in any order; **Quit** ends immediately). Once used, only the remaining option appears on the next trigger; after both are used, it goes straight to Level Failed |
 | **Pause & Resume** | Returning from background requires an explicit **Resume** tap; mid-level settled-turn checkpoints survive app restarts |
 
 ---
 
-## Economy, Shop & Daily Wheel
+## Economy, Rewards & Daily Loops
 
-The in-game wallet displays **bananas** (stored as `coins` / `Item.COIN` in code and DB).
+All player-facing UI displays **bananas** (stored internally as `coins` / `Item.COIN` in code and DB). Every number below is verified directly against the current source constants.
 
 ### Fresh Profile Defaults
 
+Source: [`UserProfileEntity.kt`](app/src/main/java/com/ravlal/monkeypop/data/local/UserProfileEntity.kt)
+
 | Setting | Default |
 | --- | ---: |
-| Bananas | **50** |
+| Bananas (`INITIAL_COINS`) | **30** |
 | Current / unlocked level | **1** |
-| Boosters (Color / Fire / Bomb) | `0` / `0` / `0` |
+| Boosters (Color Ball / Fireball / Bomb) | `1` / `0` / `0` |
 | Daily Wheel | Ready (`wheelLastSpinTime = 0`) |
-| Music / Sound | **ON** |
-| Haptics / Reminders | Configurable in Settings (2×2 card grid) |
+| Music / Sound | **ON** / **ON** |
+| Hints / Haptics / Reminders | Default `OFF` (configurable in Settings 2×2 card grid) |
 
 > A fresh install that restores a Google Play Games cloud save keeps the restored balance and progress instead of these defaults.
 
-### Rewards & Shop Prices
+### Gameplay, Shop Prices & Recovery Rewards
+
+Sources: [`UserProfileEntity.kt`](app/src/main/java/com/ravlal/monkeypop/data/local/UserProfileEntity.kt), [`LevelResultPolicy.kt`](app/src/main/java/com/ravlal/monkeypop/data/repository/LevelResultPolicy.kt), [`WinBonusAdPolicy.kt`](app/src/main/java/com/ravlal/monkeypop/game/WinBonusAdPolicy.kt), [`ShareChallenge.kt`](app/src/main/java/com/ravlal/monkeypop/services/share/ShareChallenge.kt)
 
 | Item / Action | Cost / Reward | Notes |
 | --- | --- | --- |
-| **First-time level win** | **`+2` bananas** | Optional **Watch Ad 2×** doubles to `+4` (single-claim durable receipt) |
+| **First-time level win** | **`+3` bananas** | Awarded once per level clear |
+| **Milestone bonus (every 10th level)** | **`+10` bananas** | Stacked on first clear (`+3 + 10 = +13` total) with Map **Milestone Bonus!** popup |
+| **Win Dialog Watch Ad Bonus** | **`+7` bananas** | Flat bonus on first-clear wins (`3` base + `7` bonus = **`10` total**, durable receipt) |
 | **Replay win** | **`0` bananas** | Still updates best stars & high score |
-| **Color / Rainbow Bubble** | `50` bananas | Clears adjacent connected same-color groups |
-| **Fireball** | `60` bananas | Piercing booster |
-| **Bomb** | `70` bananas | Pops bubbles within `2` adjacency steps |
-| **5 Extra Moves** | `50` bananas | Offered once per exhausted-moves attempt |
-| **Shop Watch Ad** | Free → **`+50` bananas** | Granted only on earned-reward callback |
+| **Daily Share Challenge** | **`+10` bananas** | Once per local calendar day (clock-rollback guarded) |
+| **Color / Rainbow Bubble** | **`60` bananas** | Clears adjacent connected same-color groups |
+| **Fireball** | **`75` bananas** | Piercing booster |
+| **Bomb** | **`90` bananas** | Pops bubbles within `2` adjacency steps |
+| **5 Extra Moves / +5s Time** | **`60` bananas** or **Watch Ad** | Single merged dialog; **1 banana + 1 ad offer per attempt** (independent, any order) |
+| **Shop Watch Ad** | Free → **`+25` bananas** | Up to **`5`× / day** (`125`/day max); granted only on earned-reward callback |
+
+### 7-Day Daily Login Calendar
+
+Source: [`DailyLoginPolicy.kt`](app/src/main/java/com/ravlal/monkeypop/data/repository/DailyLoginPolicy.kt) — resets at local midnight (`00:00`, DST-safe). Supports **Watch Ad `2×`** on Today's claim, **max `1` missed-day ad recovery per 7-day cycle**, and clock-rollback + same-boot forward-jump skew protection. **Strict Day 7 rule:** Days `1–6` must all be claimed (directly or via the 1 ad recovery) to unlock Day 7's Grand Reward; missing **`2+` days** locks Day 7 until the next cycle resets.
+
+| Day | Free Reward | With Watch Ad `2×` | Notes |
+| :---: | --- | --- | --- |
+| **Day 1** | `10` Bananas | `20` Bananas | — |
+| **Day 2** | `15` Bananas | `30` Bananas | — |
+| **Day 3 ★** | **`1` Color Ball** | **`2` Color Balls** | Milestone |
+| **Day 4** | `20` Bananas | `40` Bananas | — |
+| **Day 5** | `30` Bananas | `60` Bananas | — |
+| **Day 6** | `40` Bananas | `80` Bananas | — |
+| **Day 7 ★** | **`75` Bananas + `1` Bomb** | **`150` Bananas + `2` Bombs** | Jackpot |
+
+### Daily Missions & 5/5 Bonus Chest
+
+Sources: [`DailyMissionStore.kt`](app/src/main/java/com/ravlal/monkeypop/data/repository/DailyMissionStore.kt), [`DailyMissionGenerator.kt`](app/src/main/java/com/ravlal/monkeypop/game/mission/DailyMissionGenerator.kt) — **5 deterministic missions** generated per local calendar day (resets `00:00`), synced via Play Games Cloud Save.
+
+| Mission Kind | Target Range | Reward (Bananas) |
+| --- | :---: | :---: |
+| **Pop Bubbles** (`POP_BUBBLES`) | `30–90` | `2` (<50) · `3` (50–74) · `4` (≥75) |
+| **Win Levels** (`WIN_LEVELS`) | `1–3` | `2`–`4` (`1 + target`) |
+| **Pop Color Bubbles** (`POP_COLOR_BUBBLES`) | `20–60` | `2` (<32) · `3` (32–47) · `4` (≥48) |
+| **Trigger Combos** (`TRIGGER_COMBOS`) | `3–10` | `2` (<5) · `3` (5–7) · `4` (≥8) |
+| **Pure Win (No Boosters)** (`WIN_WITHOUT_BOOSTERS`) | `1–2` | **`4`** |
+| **Sharp Shooter (Shot Limit)** (`WIN_WITHIN_SHOT_LIMIT`) | `12–25` shots | **`4`** |
+| **Use Boosters** (`USE_BOOSTERS`) | `2–5` | `2` (<3) · `3` (3) · `4` (≥4) |
+| **Collect Bananas** (`COLLECT_BANANAS`) | `5–20` | `2` (<10) · `3` (10–15) · `4` (≥16) |
+| **Play Levels** (`PLAY_LEVELS`) | `2–5` | `2` (<4) · `3` (≥4) |
+| **Earn Stars** (`EARN_STARS`) | `3–8` | `3` (<6) · `4` (≥6) |
+
+| 5/5 Bonus Chest Option *(strictly either/or)* | Reward |
+| --- | --- |
+| **Free Claim** | **`+15` Bananas** |
+| **Watch Ad** | **`+10` Bananas + `1` random booster** (`Color Ball`, `Fireball`, or `Bomb`) |
+
+### Weekly Star Chest & 8-Week Rotating Missions
+
+Sources: [`WeeklyStarChestPolicy.kt`](app/src/main/java/com/ravlal/monkeypop/data/repository/WeeklyStarChestPolicy.kt), [`WeeklyMissionGenerator.kt`](app/src/main/java/com/ravlal/monkeypop/game/mission/WeeklyMissionGenerator.kt) — inside the **Daily Missions → `Weekly ★` tab**. Runs **Monday `00:00` → Sunday `23:59` local time**, stored in **Room `v12` (`MIGRATION_11_12`)**, HMAC-signed, synced via Play Games Cloud Save, and clock-rollback protected.
+
+| Weekly Chest Option *(strictly either/or, 1×/week)* | Reward |
+| --- | --- |
+| **Free Claim** | **`+30` Bananas** |
+| **Watch Ad** | **`+30` Bananas + `1` Color Ball** |
+
+| Week Slot | Mission Kind | Goal | Anti-Farm / Edge-Case Rule |
+| :---: | --- | --- | --- |
+| **0** | `EARN_STARS` | **Earn `45` Stars** | Replay-proof: counts only newly earned stars (`best - previous`) |
+| **1** | `POP_BUBBLES` | **Pop `780` Bubbles** | Counts across any level play |
+| **2** | `WIN_LEVELS` | **Win `20` Levels** | Any won level |
+| **3** | `TRIGGER_COMBOS` | **Trigger `100` Combos** | Chained multi-pops in one shot |
+| **4** | `THREE_STAR_WINS` | **Earn `20` Three-Star Wins** | Any win finished with 3★ |
+| **5** | `REACH_NEXT_LEVELS` | **Reach Level `start + 12`** | Locked target at week start; counts **first clears only**. If `start + 12 > 700` (catalog cap), falls back cleanly to **`Win 12 Levels`** |
+| **6** | `USE_BOOSTERS` | **Use `10` Boosters** | Color Ball, Fireball, or Bomb |
+| **7** | `POP_COLOR_BUBBLES` | **Pop `250` `<Color>` Bubbles** | Rotates `Red → Blue → Green → Yellow → Purple → Pink` every 8-week cycle |
 
 ### Daily Bonus Wheel
 
-Resets at local midnight (`00:00`, DST-safe with clock-rollback protection): **1 free spin + up to 5 rewarded-ad spins per day**.
+Sources: [`PrizeManager.kt`](app/src/main/java/com/ravlal/monkeypop/shop/PrizeManager.kt), [`WheelDailyPolicy.kt`](app/src/main/java/com/ravlal/monkeypop/data/repository/WheelDailyPolicy.kt) — resets at local midnight (`00:00`, DST-safe with clock-rollback protection): **1 free spin + up to 5 rewarded-ad spins per day** (`10+` full rounds).
 
-| Wheel Angle | Prize |
-| --- | --- |
-| `0–71°` | `1` Fireball |
-| `72–143°` | `1` Bomb |
-| `144–215°` | `50` Bananas |
-| `216–287°` | `1` Color Bubble |
-| `288–359°` | `150` Bananas |
+| Wheel Angle | Prize | Drop Weight / Odds |
+| --- | --- | ---: |
+| `0–71°` | **`15` Bananas** | **50%** |
+| `72–143°` | **`25` Bananas** | **35%** |
+| `144–215°` | **`40` Bananas** | **12%** |
+| `216–287°` | **`1` Color Ball** | **2%** |
+| `288–359°` | **`1` Bomb** | **1%** |
+
+*(Weights sum to `100`.)*
 
 ---
 
@@ -299,8 +365,8 @@ Level loading is unified by [`app/level-index.gradle`](app/level-index.gradle) a
 
 ## Persistence & Cloud Saves
 
-- **Local encrypted DB:** `monkeypop_secure.db` (**Room + SQLCipher**, schema **`10`**) with Android Keystore key material and HMAC integrity hashing.
-- **What's stored:** Player profile, wallet/boosters, per-level stars & best scores, seen tutorials, settings/accessibility prefs, wheel/login timers, economy receipts, offline attempt metrics, and settled-turn active game checkpoints.
+- **Local encrypted DB:** `monkeypop_secure.db` (**Room + SQLCipher**, schema **`12`**) with Android Keystore key material and HMAC-SHA256 integrity hashing (`LEGACY_VALID` v11 migration fallback included).
+- **What's stored:** Player profile, wallet/boosters, per-level stars & best scores, seen tutorials, settings/accessibility prefs, wheel/login timers, Daily Missions, **Weekly Star Chest** (`weeklyStarWeekKey`, `weeklyStarsEarned`, `weeklyChestClaimed`, `weeklyStarLastSeenWeek`), economy receipts, offline attempt metrics, and settled-turn active game checkpoints.
 - **Google Play Games Cloud Save:**
   - Snapshot name: `monkeypop_profile_v1` (syncs roughly every `10s` while `STARTED`, requires network + signed-in Play Games account).
   - Fresh installs can restore existing cloud saves; conflicting multi-device edits trigger an explicit **Cloud Restore** choice rather than silently overwriting progress.
@@ -325,11 +391,11 @@ Controlled by `BuildConfig.ADS_ENABLED`, with **UMP consent** + Google Consent M
 | `Gameplay_Banner` (`6466130445`) | Banner | Gameplay bottom |
 | `Level_10_Interstitial` (`7505402454`) | Interstitial | First win on multiples of 10 |
 | `Shop_Native` (`3025578889`) | Native | Shop content |
-| `Extra_Moves_Rewarded` (`2532277375`) | Rewarded interstitial | `+5` moves (once per attempt) |
-| `Bananas_Rewarded` (`1712497217`) | Rewarded interstitial | `+50` bananas in Shop |
-| `Daily_Spin_Rewarded` (`9508749268`) | Rewarded interstitial | `+1` extra Daily Wheel spin |
+| `Extra_Moves_Rewarded` (`2532277375`) | Rewarded interstitial | `+5` moves or `+5s` (merged continue popup, once per attempt) |
+| `Bananas_Rewarded` (`1712497217`) | Rewarded interstitial | `+25` bananas in Shop (up to `5`×/day), plus Daily Login `2×`/recovery, Daily Missions `5/5` chest (`+10` + 1 random booster), and Weekly Star Chest (`+30` + 1 Color Ball) |
+| `Daily_Spin_Rewarded` (`9508749268`) | Rewarded interstitial | `+1` extra Daily Wheel spin (up to `5`×/day) |
 
-*(Plus opt-in Win Dialog **2× Bonus** video ad via `WinBonusAdPolicy`.)*
+*(Plus opt-in Win Dialog **`+7` Banana Bonus** video ad on first-clear wins via `WinBonusAdPolicy`.)*
 
 ---
 
@@ -352,10 +418,9 @@ Powered by `WorkManager` (`2.12.0`) + `POST_NOTIFICATIONS` + `smart_notification
 
 ```text
 app/
-  levels/                         Chunked L1–L600 JSON level definitions
-  level-index.gradle              Merges app/levels/*.json + assets/data.xml
+  levels/                         Chunked L1–L700 JSON level definitions (source of truth)
+  level-index.gradle              Compiles app/levels/*.json → levels.mpidx (no data.xml)
   src/main/
-    assets/data.xml               L601–L2230 authored level definitions
     play/
       listings/en-US/graphics/    App icon, feature graphic & 6 screenshots
       release-notes/en-US/        internal.txt (Play Store release notes)
@@ -379,7 +444,7 @@ app/
         dialogs/                  Shared jungle dialogs (Settings, Profile, Update, etc.)
         components/               Ads, HUD, effects, day/night helpers
         theme/                    Theme & ResponsiveMetrics.kt
-  src/test/                       197 JVM unit tests
+  src/test/                       258 JVM unit tests (60 suites)
   src/androidTest/                Instrumentation & encrypted DB tests
 play-console/leaderboards/        512×512 PNG icons for the 3 Play leaderboards
 ```
@@ -390,7 +455,7 @@ play-console/leaderboards/        512×512 PNG icons for the 3 Play leaderboards
 
 ### Prerequisites
 
-- **Android Studio** with SDK supporting compile SDK `37`
+- **Android Studio** with SDK supporting compile SDK `36`
 - **JDK 17** and the included Gradle wrapper (`./gradlew`)
 - Sibling checkout of **`RavLal-GameEngine`** at `../RavLal-GameEngine/ravlal-gameEngine`
 - `playGamesProjectId=995167710324` in `gradle.properties` (or `-PplayGamesProjectId=...`)
@@ -399,7 +464,7 @@ play-console/leaderboards/        512×512 PNG icons for the 3 Play leaderboards
 ### Common Commands
 
 ```sh
-# Run all JVM unit tests (197 tests)
+# Run all JVM unit tests (258 tests)
 ./gradlew :app:testDebugUnitTest
 
 # Build debug APK (uses Google test ad IDs)
@@ -440,6 +505,17 @@ MonkeyPop publishes **directly from Gradle to Google Play Store** — no manual 
 ---
 
 ## Release History
+
+### `v1.0.0.19` *(Internal Testing)*
+
+- **Weekly Star Chest & 8-Week Rotating Missions (`Room v12`, `MIGRATION_11_12`):** Added `Weekly ★` tab in `DailyMissionsDialog` (Monday `00:00` → Sunday `23:59` local time) with 8 rotating missions, replay-proof `EARN_STARS` (newly earned stars only) & `REACH_NEXT_LEVELS` (locked `start + 12` target, first clears only, Level `700` cap fallback to `"Win 12 Levels"`), real rewarded ad wiring (`+30` free vs `+30 + 1 Color Ball` ad), HMAC v12 signing (`LEGACY_VALID` v11 fallback), Cloud Save sync, sanitization clamping, HUD badge pulse, and narrow-screen header layout polish.
+- **Daily Login Strict Day 7 Streak Lock:** Day 7's Grand Reward (`75` Bananas + `1` Bomb) now requires Days `1–6` to all be claimed (1 missed day remains recoverable via Ad to unlock Day 7; `2+` missed days lock Day 7 until the next personal 7-day cycle). Synced cleanly via existing Play Games Cloud Save fields.
+- **Full-App Dialog Flow & UX Hardening:** Eliminated root overlay stacking (`CloudRestore`, `WhatsNew`, `InAppUpdate` gated on safe routes & active modals; `MapScreen` 1200ms auto-prompt respects root overlays and all 11 dialog flags), fixed `MapScreen` z-order (`NewBooster` / `Error` always topmost), added HUD double-tap guards, cleared stale `pendingPurchaseTransactionId` on `Confirm` cancel (and blocked dismiss while `purchaseInFlight`), added `onDialogShow()` sound on error paths, hid parent modals while child dialogs open (no double-scrim darkening), added smooth exit animations on `ExtraMove`, `WhatsNew`, and `CloudRestore`, fixed `LossDialogOverlay` hardware Back, separated Win `Home` (returns to Map without auto-opening next level) vs `Next`, and added top-right close `×` buttons to `Privacy` and `Credits & Licenses`.
+- **Merged Continue Dialog (Out of Moves / Out of Time):** Combined the separate banana and ad popups into a single `ExtraMoveDialogOverlay` with side-by-side 3D choice tiles (**`60` Bananas** + **Watch Ad**, 1 each per attempt, independent in any order; `Quit` ends immediately).
+- **Pre-Release Audit Fixes & Telemetry:** Updated legacy HMAC upgrade log (`v9–v11`) and synced `schemaVersion` in `sanitizeLoadedProfile`; added idempotent booster-only retry plus `CrashReporter.recordNonFatalMessage(...)` telemetry on partial chest booster grant failures (`mission_chest_booster_*`, `weekly_chest_booster_*`); made `showAdWithFallback` retry async (with consent check + `1s` wait); fixed `GameController.onRetryAd()` consent retry and only consumes `adOfferAvailable` once an ad actually launches; added `ADS_ENABLED` guards to Daily Login ad actions; guarded `openProfile` / `openDailyLogin` / `openWheel` launcher shortcut effects against stacking on active overlays/dialogs.
+- **Level 175 Balance:** Added `+6` balanced balls to Level `175` (`19 → 25`, `prgpybygprbprgygybrygrbyp`) and regenerated `levels.mpidx`.
+- **All-Bananas UI Wording:** Replaced remaining user-visible `"coin"` / `"coins"` strings with `"bananas"` across `GameDialogs.kt`, `MapDialogs.kt`, and `strings.xml`.
+- **README Overhaul:** Synced all reward tables (Fresh Defaults, Gameplay/Shop/Recovery, 7-Day Daily Login, Daily Missions + 5/5 Chest, Weekly Star Chest + 8-Week Rotation, and Daily Wheel odds), schema `12`, JSON-only `L1–L700`, and unit test count (`258` tests / `60` suites).
 
 ### `v1.0.0.18` (`versionCode 18`) — Internal Testing
 

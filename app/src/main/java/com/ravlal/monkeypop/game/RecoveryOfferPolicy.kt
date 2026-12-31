@@ -1,27 +1,39 @@
 package com.ravlal.monkeypop.game
 
-internal enum class RecoveryOffer {
-    COIN_MOVES,
-    AD_MOVES,
-    COIN_TIME,
-    AD_TIME,
-    LOSS
+internal data class RecoveryOfferOptions(
+    val timerExpired: Boolean,
+    val canBuyWithCoins: Boolean,
+    val canWatchAd: Boolean,
+    val coinBalance: Int
+) {
+    val hasAnyOption: Boolean get() = canBuyWithCoins || canWatchAd
+
+    val analyticsPaymentMethod: String
+        get() = when {
+            canBuyWithCoins && canWatchAd -> "coins_or_ad"
+            canBuyWithCoins -> "coins"
+            canWatchAd -> "ad"
+            else -> "none"
+        }
 }
 
-/** Chooses one fair recovery step without changing the attempt's offer state. */
+/** Computes available fair recovery options without changing the attempt's offer state. */
 internal object RecoveryOfferPolicy {
-    fun next(
+    fun available(
         timerExpired: Boolean,
         coinOfferAvailable: Boolean,
         adOfferAvailable: Boolean,
         coinBalance: Int,
         coinPrice: Int
-    ): RecoveryOffer {
-        if (coinOfferAvailable && coinBalance.coerceAtLeast(0) >= coinPrice.coerceAtLeast(0)) {
-            return if (timerExpired) RecoveryOffer.COIN_TIME else RecoveryOffer.COIN_MOVES
-        }
-        if (adOfferAvailable) return if (timerExpired) RecoveryOffer.AD_TIME else RecoveryOffer.AD_MOVES
-        return RecoveryOffer.LOSS
+    ): RecoveryOfferOptions {
+        val safeBalance = coinBalance.coerceAtLeast(0)
+        val canBuyWithCoins = coinOfferAvailable && safeBalance >= coinPrice.coerceAtLeast(0)
+        return RecoveryOfferOptions(
+            timerExpired = timerExpired,
+            canBuyWithCoins = canBuyWithCoins,
+            canWatchAd = adOfferAvailable,
+            coinBalance = safeBalance
+        )
     }
 }
 

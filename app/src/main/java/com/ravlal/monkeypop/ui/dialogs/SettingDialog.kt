@@ -1027,7 +1027,8 @@ internal fun PrivacyConsentDialogContent(
     JungleDialogCard(
         title = stringResource(id = R.string.txt_privacy_consent),
         cardWidth = cardWidth,
-        showCloseButton = false,
+        showCloseButton = true,
+        onCloseClick = onClose,
         contentTopPadding = cardWidth * 0.18f,
         contentBottomPadding = cardWidth * 0.115f,
         contentHorizontalPadding = cardWidth * 0.10f,
@@ -1296,7 +1297,8 @@ internal fun CreditsDialogContent(
     JungleDialogCard(
         title = "Credits & Licenses",
         cardWidth = cardWidth,
-        showCloseButton = false,
+        showCloseButton = true,
+        onCloseClick = onClose,
         contentTopPadding = cardWidth * 0.18f,
         contentBottomPadding = cardWidth * 0.115f,
         contentHorizontalPadding = cardWidth * 0.10f,

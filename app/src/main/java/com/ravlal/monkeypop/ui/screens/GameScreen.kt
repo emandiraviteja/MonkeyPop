@@ -135,7 +135,7 @@ interface GameScreenActions {
     fun onStartDialogShown()
     fun onStartDialogDismissed()
     fun onTutorialPlayClick()
-    fun onCoinMoveChoice(buy: Boolean)
+    fun onExtraMoveBuyWithCoins()
     fun onExtraMoveWatchAd()
     fun onExtraMoveQuit()
     fun onRetryAd()
@@ -144,6 +144,7 @@ interface GameScreenActions {
     fun onWinScoreStart()
     fun onWinBonusAdClick() {}
     fun onWinNext()
+    fun onWinHome() = onWinNext()
     fun onWinSaveRetry() {}
     fun onWinSaveExit() {}
     fun onLossDialogShown()
@@ -177,9 +178,7 @@ fun GameScreen(
         when {
             state.showQuitConfirm -> actions.onQuitCancel()
             state.tutorialDialog != null -> actions.onTutorialPlayClick()
-            state.moveOfferBalance != null -> actions.onCoinMoveChoice(false)
-            state.showAdExtraMove -> actions.onExtraMoveQuit()
-            state.showExtraTime -> actions.onExtraMoveQuit()
+            state.extraOfferDialog != null -> actions.onExtraMoveQuit()
             state.showError -> actions.onErrorQuit()
             state.showWinSaveFailed -> actions.onWinSaveRetry()
             state.showPause -> if (!state.requiresResumeTap) actions.onResumeGame()
@@ -729,30 +728,20 @@ fun GameScreen(
             onCancel = actions::onQuitCancel,
             onConfirmQuit = actions::onQuitGame
         )
-        state.moveOfferBalance?.let { balance ->
-            ExtraMoveDialogOverlay(
-                visible = true,
-                coinBalance = balance,
-                extraTime = state.isTimedLevel && state.timeSeconds == 0,
-                isNearMiss = state.extraOfferIsNearMiss,
-                targetBadgeText = state.extraOfferBadgeText,
-                onAccept = { actions.onCoinMoveChoice(true) },
-                onDecline = { actions.onCoinMoveChoice(false) }
-            )
+        var lastExtraOffer by remember { mutableStateOf(state.extraOfferDialog) }
+        if (state.extraOfferDialog != null) {
+            lastExtraOffer = state.extraOfferDialog
         }
+        val displayedOffer = lastExtraOffer
         ExtraMoveDialogOverlay(
-            visible = state.showAdExtraMove,
-            isNearMiss = state.extraOfferIsNearMiss,
-            targetBadgeText = state.extraOfferBadgeText,
-            onAccept = actions::onExtraMoveWatchAd,
-            onDecline = actions::onExtraMoveQuit
-        )
-        ExtraMoveDialogOverlay(
-            visible = state.showExtraTime,
-            extraTime = true,
-            isNearMiss = state.extraOfferIsNearMiss,
-            targetBadgeText = state.extraOfferBadgeText,
-            onAccept = actions::onExtraMoveWatchAd,
+            visible = state.extraOfferDialog != null,
+            coinBalance = displayedOffer?.coinBalance,
+            canWatchAd = displayedOffer?.canWatchAd ?: false,
+            extraTime = displayedOffer?.extraTime ?: false,
+            isNearMiss = displayedOffer?.isNearMiss ?: false,
+            targetBadgeText = displayedOffer?.targetBadgeText,
+            onBuyWithCoins = actions::onExtraMoveBuyWithCoins,
+            onWatchAd = actions::onExtraMoveWatchAd,
             onDecline = actions::onExtraMoveQuit
         )
         ErrorDialogOverlay(
@@ -770,7 +759,7 @@ fun GameScreen(
             onStarPop = actions::onWinStarPop,
             onScoreTickStart = actions::onWinScoreStart,
             onNextClick = actions::onWinNext,
-            onHomeClick = actions::onWinNext,
+            onHomeClick = actions::onWinHome,
             onBonusAdClick = actions::onWinBonusAdClick
         )
         LossDialogOverlay(
@@ -1756,7 +1745,7 @@ private val PreviewGameActions = object : GameScreenActions {
     override fun onStartDialogShown() {}
     override fun onStartDialogDismissed() {}
     override fun onTutorialPlayClick() {}
-    override fun onCoinMoveChoice(buy: Boolean) {}
+    override fun onExtraMoveBuyWithCoins() {}
     override fun onExtraMoveWatchAd() {}
     override fun onExtraMoveQuit() {}
     override fun onRetryAd() {}

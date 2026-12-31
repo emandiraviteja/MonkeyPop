@@ -1,5 +1,5 @@
-v1.0.0.18 (Internal Testing)
-- Updated original Daily Spin Wheel artwork, centered monkey hub, 10+ round peg-synced spin & tighter booster odds
-- Streamlined 7-day Daily Login calendar with Day 7 jackpot & stronger anti-cheat
-- Tightened Daily Missions chest (free 15 bananas vs ad 10 + random booster) & Milestone Bonus popup
-- Redesigned Player, Daily Login & Missions dialogs; polished bonus bursts, daily share reward & 700 level silhouettes
+v1.0.0.19 (Internal Testing)
+- Added Weekly ★ tab with 8-week rotating missions & Weekly Star Chest (+30 bananas free or +30 & 1 Color Ball via ad)
+- Daily Login Day 7 Grand Reward now requires Days 1-6 (1 missed day recoverable via ad)
+- Merged Out of Moves/Time continue popup (60 bananas or Watch Ad) & updated UI wording to bananas
+- Hardened dialog flows, ad retries, shortcut guards, partial-grant telemetry & added 6 balls to Level 175

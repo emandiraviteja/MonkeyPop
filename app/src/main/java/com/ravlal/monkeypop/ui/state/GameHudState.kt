@@ -57,6 +57,22 @@ data class WinDialogData(
     val bonusAdLoading: Boolean = false
 )
 
+data class ExtraOfferDialogData(
+    val extraTime: Boolean = false,
+    val coinBalance: Int? = null,
+    val canWatchAd: Boolean = false,
+    val isNearMiss: Boolean = false,
+    val targetBadgeText: String? = null
+) {
+    val paymentMethod: String
+        get() = when {
+            coinBalance != null && canWatchAd -> "coins_or_ad"
+            coinBalance != null -> "coins"
+            canWatchAd -> "ad"
+            else -> "none"
+        }
+}
+
 /**
  * Thread-safe Compose state bridge between RavLal-GameEngine background loops and GameScreen.
  * All mutations are marshaled onto the main Looper when called off the UI thread.
@@ -154,11 +170,7 @@ class GameHudState(
     var showPause by mutableStateOf(false)
     var requiresResumeTap by mutableStateOf(false)
     var showQuitConfirm by mutableStateOf(false)
-    var moveOfferBalance by mutableStateOf<Int?>(null)
-    var showAdExtraMove by mutableStateOf(false)
-    var showExtraTime by mutableStateOf(false)
-    var extraOfferIsNearMiss by mutableStateOf(false)
-    var extraOfferBadgeText by mutableStateOf<String?>(null)
+    var extraOfferDialog by mutableStateOf<ExtraOfferDialogData?>(null)
     var showError by mutableStateOf(false)
     var showWinSaveFailed by mutableStateOf(false)
     var winDialog by mutableStateOf<WinDialogData?>(null)

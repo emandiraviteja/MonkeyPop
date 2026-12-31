@@ -53,7 +53,7 @@ abstract class MonkeyPopDatabase : RoomDatabase() {
                 DB_NAME
             )
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
                 .fallbackToDestructiveMigrationFrom(true, 1)
                 .build()
         }
@@ -136,6 +136,15 @@ abstract class MonkeyPopDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE user_profile ADD COLUMN missionLastSeenDay INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE user_profile ADD COLUMN missionProgressJson TEXT NOT NULL DEFAULT '{}'")
                 db.execSQL("ALTER TABLE user_profile ADD COLUMN missionClaimedMask INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        internal val MIGRATION_11_12 = object : androidx.room.migration.Migration(11, 12) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN weeklyStarWeekKey INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN weeklyStarsEarned INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN weeklyChestClaimed INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN weeklyStarLastSeenWeek INTEGER NOT NULL DEFAULT 0")
             }
         }
     }

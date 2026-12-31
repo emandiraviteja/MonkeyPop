@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,6 +52,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -73,6 +75,8 @@ import com.ravlal.monkeypop.data.repository.DailyMissionEntry
 import com.ravlal.monkeypop.data.repository.DailyMissionPolicy
 import com.ravlal.monkeypop.data.repository.DailyMissionState
 import com.ravlal.monkeypop.data.repository.DailyMissionStatus
+import com.ravlal.monkeypop.data.repository.WeeklyStarChestPolicy
+import com.ravlal.monkeypop.data.repository.WeeklyStarChestStatus
 import com.ravlal.monkeypop.game.mission.DailyMissionGenerator
 import com.ravlal.monkeypop.game.mission.DailyMissionKind
 import com.ravlal.monkeypop.ui.components.GameDialogOverlay
@@ -99,6 +103,14 @@ fun DailyMissionsDialogOverlay(
     onClaimMission: (String) -> Unit,
     onClaimChest: () -> Unit,
     onClaimChestBoosterAd: () -> Unit = {},
+    weeklyStatus: WeeklyStarChestStatus = WeeklyStarChestStatus(
+        weekKey = 1L,
+        starsEarned = 0,
+        claimed = false,
+        millisUntilReset = 3L * 86_400_000L
+    ),
+    onClaimWeeklyChest: () -> Unit = {},
+    onClaimWeeklyChestBoosterAd: () -> Unit = {},
     chestBoosterAdAvailable: Boolean = true,
     onCountdownFinished: () -> Unit = {},
     onDismiss: () -> Unit
@@ -106,6 +118,7 @@ fun DailyMissionsDialogOverlay(
     var remainingMs by remember(visible, status.effectiveDay, status.millisUntilReset) {
         mutableLongStateOf(status.millisUntilReset)
     }
+    var selectedTab by remember(visible) { mutableIntStateOf(0) } // 0 = Daily, 1 = Weekly
 
     LaunchedEffect(visible, status.effectiveDay, status.millisUntilReset) {
         if (!visible) return@LaunchedEffect
@@ -175,7 +188,70 @@ fun DailyMissionsDialogOverlay(
                 maxBodyHeight = maxBodyHeight,
                 modifier = Modifier.popInEntrance(delayIndex = 0)
             ) {
-                if (status.allDoneAndClaimed) {
+                // Clean Daily | Weekly tab switcher
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(50))
+                        .background(JunglePalette.RecessedPillBg)
+                        .border(1.3.dp, JunglePalette.CreamInnerShadow.copy(alpha = 0.8f), RoundedCornerShape(50))
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf("Daily" to status.hasClaimableReward, "Weekly ★" to weeklyStatus.isReady).forEachIndexed { idx, (label, hasBadge) ->
+                        val active = selectedTab == idx
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height((30f * scale).coerceIn(26f, 34f).dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    if (active) Brush.verticalGradient(listOf(JungleButtonStyle.GREEN.top, JungleButtonStyle.GREEN.mid))
+                                    else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+                                )
+                                .clickable { selectedTab = idx },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    maxLines = 1,
+                                    style = MissionTightStyle.copy(
+                                        color = if (active) Color.White else JunglePalette.TextDark,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = (11.2f * scale).coerceIn(10f, 12.6f).sp
+                                    )
+                                )
+                                if (hasBadge) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFFFC107))
+                                            .border(1.dp, Color(0xFFB26A00), CircleShape)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(gapSm))
+
+                if (selectedTab == 1) {
+                    WeeklyStarChestTabContent(
+                        status = weeklyStatus,
+                        claiming = claimInFlight,
+                        adAvailable = chestBoosterAdAvailable,
+                        pulseScale = if (weeklyStatus.isReady) pulseScale else 1f,
+                        scale = scale,
+                        onClaimFree = onClaimWeeklyChest,
+                        onClaimAd = onClaimWeeklyChestBoosterAd
+                    )
+                } else if (status.allDoneAndClaimed) {
                     AllMissionsDoneCard(
                         remainingMs = remainingMs,
                         scale = scale
@@ -1239,6 +1315,239 @@ private fun TrophyGlyph(color: Color, modifier: Modifier = Modifier) {
             size = Size(w * 0.44f, h * 0.14f),
             cornerRadius = CornerRadius(4f, 4f)
         )
+    }
+}
+
+@Composable
+private fun WeeklyStarChestTabContent(
+    status: WeeklyStarChestStatus,
+    claiming: Boolean,
+    adAvailable: Boolean,
+    pulseScale: Float,
+    scale: Float,
+    onClaimFree: () -> Unit,
+    onClaimAd: () -> Unit
+) {
+    val cardShape = RoundedCornerShape((14f * scale).dp)
+    val days = (status.millisUntilReset / 86_400_000L).coerceAtLeast(0L)
+    val hours = ((status.millisUntilReset % 86_400_000L) / 3_600_000L).coerceAtLeast(0L)
+    val countdownLabel = if (days > 0) "Resets in ${days}d ${hours}h" else "Resets in ${hours}h"
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy((10f * scale).dp)
+    ) {
+        // Hero Weekly Progress Banner
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(cardShape)
+                .background(Brush.verticalGradient(listOf(Color(0xFFFFF8E6), Color(0xFFF4E1B8))))
+                .border(1.6.dp, Color(0xFFC89B54), cardShape)
+                .padding(horizontal = (12f * scale).dp, vertical = (10f * scale).dp),
+            verticalArrangement = Arrangement.spacedBy((7f * scale).dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (status.isReady) "★ Chest Ready!" else "${status.starsEarned} / ${status.targetStars} • ${status.mission.title}",
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = (6f * scale).dp),
+                    maxLines = 2,
+                    style = MissionTightStyle.copy(
+                        color = if (status.isReady) Color(0xFF9E5600) else JunglePalette.TextDark,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = (12.8f * scale).coerceIn(11.2f, 14.5f).sp
+                    )
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFF6F4B1E).copy(alpha = 0.14f))
+                        .border(1.dp, Color(0xFF8B5A2B).copy(alpha = 0.30f), RoundedCornerShape(50))
+                        .padding(horizontal = (8f * scale).dp, vertical = (3f * scale).dp)
+                ) {
+                    Text(
+                        text = countdownLabel,
+                        maxLines = 1,
+                        style = MissionTightStyle.copy(
+                            color = JunglePalette.TextDark,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = (9.5f * scale).coerceIn(8.5f, 11f).sp
+                        )
+                    )
+                }
+            }
+            MissionProgressBar(
+                fraction = status.fraction,
+                fillColor = if (status.isReady) JungleButtonStyle.GREEN.mid else Color(0xFFF5A623),
+                trackColor = Color(0xFF6F4B1E).copy(alpha = 0.18f),
+                heightDp = (10f * scale).coerceIn(8f, 12f),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                text = when {
+                    status.clockTamperDetected -> "Device date changed — restore automatic time"
+                    status.claimed -> "You claimed this week's Jungle Star Chest!"
+                    status.isReady -> "Choose your reward below:"
+                    else -> status.mission.subtitle
+                },
+                style = MissionTightStyle.copy(
+                    color = if (status.clockTamperDetected) Color(0xFF9C3A00) else JunglePalette.TextDark.copy(alpha = 0.8f),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = (10f * scale).coerceIn(9f, 11.5f).sp
+                )
+            )
+        }
+
+        // Reward Preview Card
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(cardShape)
+                .background(
+                    when {
+                        status.claimed -> Brush.verticalGradient(listOf(Color(0xFFE7F4E1), Color(0xFFD3E9C9)))
+                        status.isReady -> Brush.verticalGradient(listOf(Color(0xFFFFF0A6), Color(0xFFFFCA46)))
+                        else -> Brush.verticalGradient(listOf(Color(0xFFFFFBF2), Color(0xFFF3E4C6)))
+                    }
+                )
+                .border(
+                    width = if (status.isReady) 2.dp else 1.4.dp,
+                    color = when {
+                        status.claimed -> Color(0xFF7CB368)
+                        status.isReady -> Color(0xFFBA6E00)
+                        else -> Color(0xFFC69856)
+                    },
+                    shape = cardShape
+                )
+                .padding(horizontal = (12f * scale).dp, vertical = (12f * scale).dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy((10f * scale).dp)
+        ) {
+            Text(
+                text = if (status.claimed) "Weekly Chest Claimed" else "Jungle Star Chest",
+                style = MissionTightStyle.copy(
+                    color = JunglePalette.TextDark,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = (14f * scale).coerceIn(12.5f, 16f).sp
+                )
+            )
+            // Unambiguous reward summary: Free +30 Bananas OR Ad +30 Bananas + 1 Color Ball
+            Row(
+                horizontalArrangement = Arrangement.spacedBy((8f * scale).dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.banana_coin),
+                        contentDescription = null,
+                        modifier = Modifier.size((22f * scale).dp)
+                    )
+                    Text(
+                        text = "+${WeeklyStarChestPolicy.FREE_COIN_REWARD}",
+                        style = MissionTightStyle.copy(
+                            color = JunglePalette.TextDark,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = (13f * scale).sp
+                        )
+                    )
+                }
+                if (adAvailable) {
+                    Text(
+                        text = "or AD:",
+                        style = MissionTightStyle.copy(
+                            color = JunglePalette.TextDark.copy(alpha = 0.65f),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = (10f * scale).sp
+                        )
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.banana_coin),
+                            contentDescription = null,
+                            modifier = Modifier.size((20f * scale).dp)
+                        )
+                        Text(
+                            text = "+${WeeklyStarChestPolicy.AD_COIN_REWARD}",
+                            style = MissionTightStyle.copy(
+                                color = JunglePalette.TextDark,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = (12.5f * scale).sp
+                            )
+                        )
+                        Text(
+                            text = "+",
+                            style = MissionTightStyle.copy(
+                                color = JunglePalette.TextDark.copy(alpha = 0.7f),
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = (12f * scale).sp
+                            )
+                        )
+                        Image(
+                            painter = painterResource(R.drawable.product_color_ball),
+                            contentDescription = null,
+                            modifier = Modifier.size((22f * scale).dp)
+                        )
+                        Text(
+                            text = "1",
+                            style = MissionTightStyle.copy(
+                                color = JunglePalette.TextDark,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = (12.5f * scale).sp
+                            )
+                        )
+                    }
+                }
+            }
+
+            if (status.isReady) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy((8f * scale).dp)
+                ) {
+                    ClaimActionPill(
+                        label = "FREE",
+                        subLabel = "+${WeeklyStarChestPolicy.FREE_COIN_REWARD}",
+                        enabled = !claiming,
+                        pulseScale = 1f,
+                        scale = scale,
+                        style = JungleButtonStyle.GREEN,
+                        onClick = onClaimFree,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (adAvailable) {
+                        ClaimActionPill(
+                            label = "WATCH AD",
+                            subLabel = "+${WeeklyStarChestPolicy.AD_COIN_REWARD} + 1",
+                            enabled = !claiming,
+                            pulseScale = pulseScale,
+                            scale = scale,
+                            style = JungleButtonStyle.BLUE,
+                            onClick = onClaimAd,
+                            modifier = Modifier.weight(1.25f)
+                        )
+                    }
+                }
+            } else if (status.claimed) {
+                StatusPill(
+                    text = "Done for this week",
+                    textColor = Color(0xFF3E7B24),
+                    scale = scale,
+                    modifier = Modifier.fillMaxWidth(0.7f)
+                )
+            }
+        }
     }
 }
 

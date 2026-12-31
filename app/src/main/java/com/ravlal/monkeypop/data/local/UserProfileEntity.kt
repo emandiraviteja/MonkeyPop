@@ -60,6 +60,16 @@ data class UserProfileEntity(
     @ColumnInfo(defaultValue = "0")
     val missionClaimedMask: Int = 0,
 
+    // Weekly Star Chest (synced via Play Games Cloud Save)
+    @ColumnInfo(defaultValue = "0")
+    val weeklyStarWeekKey: Long = 0L,
+    @ColumnInfo(defaultValue = "0")
+    val weeklyStarsEarned: Int = 0,
+    @ColumnInfo(defaultValue = "0")
+    val weeklyChestClaimed: Boolean = false,
+    @ColumnInfo(defaultValue = "0")
+    val weeklyStarLastSeenWeek: Long = 0L,
+
     // Levels & progress (JSON-encoded inside the single user row)
     val currentLevel: Int = STARTING_LEVEL,
     val levelStarsJson: String = "{}",
@@ -87,7 +97,7 @@ data class UserProfileEntity(
 ) {
     companion object {
         const val SINGLETON_ID = 1
-        const val CURRENT_SCHEMA_VERSION = 11
+        const val CURRENT_SCHEMA_VERSION = 12
         // Bits 0..4: 5 missions claimed, bit 5: 5/5 bonus chest claimed (either free +15 or ad +10 & random booster).
         const val MISSION_FULL_MASK = 0x3F
         const val DEFAULT_PLAYER_NAME = "Player"

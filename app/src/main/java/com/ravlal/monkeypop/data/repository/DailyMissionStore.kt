@@ -238,7 +238,9 @@ data class MissionLevelDelta(
     val levelFinished: Boolean = false,
     val won: Boolean = false,
     val starsEarned: Int = 0,
-    val shotsUsed: Int = 0
+    val shotsUsed: Int = 0,
+    val firstClear: Boolean = false,
+    val newStarsEarned: Int = 0
 )
 
 /**

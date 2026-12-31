@@ -52,6 +52,26 @@ data class DailyLoginStatus(
     val canClaimToday: Boolean get() = !clockTamperDetected && todayEntry.state == DailyDayState.TODAY
     val remainingRecoveries: Int get() = (maxRecoveries - recoveriesUsed).coerceAtLeast(0)
     val claimedCount: Int get() = Integer.bitCount(claimedMask and DailyLoginPolicy.FULL_MASK)
+    val unclaimedPriorDaysCount: Int
+        get() {
+            val priorCount = todayIndex.coerceIn(0, DailyLoginPolicy.TOTAL_DAYS - 1)
+            if (priorCount == 0) return 0
+            val priorMask = (1 shl priorCount) - 1
+            return priorCount - Integer.bitCount(claimedMask and priorMask)
+        }
+    val daySevenRequiresRecovery: Boolean
+        get() = !clockTamperDetected &&
+            todayIndex == DailyLoginPolicy.TOTAL_DAYS - 1 &&
+            entries[DailyLoginPolicy.TOTAL_DAYS - 1].state != DailyDayState.CLAIMED &&
+            unclaimedPriorDaysCount in 1..remainingRecoveries
+    val daySevenStreakBroken: Boolean
+        get() = entries[DailyLoginPolicy.TOTAL_DAYS - 1].state != DailyDayState.CLAIMED &&
+            unclaimedPriorDaysCount > remainingRecoveries
+    val recoverableDayForDaySeven: DailyDayEntry?
+        get() = if (daySevenRequiresRecovery) {
+            entries.take(DailyLoginPolicy.TOTAL_DAYS - 1)
+                .firstOrNull { it.state == DailyDayState.MISSED_RECOVERABLE }
+        } else null
 }
 
 /**
@@ -66,12 +86,15 @@ data class DailyLoginStatus(
  *   - Forward-jump skew: compares wall-clock delta vs monotonic `elapsedRealtime` delta
  *     (2h tolerance for DST spring-forward) so setting the device clock forward is rejected.
  * - Max [MAX_RECOVERIES_PER_CYCLE] missed-day ad recovery per 7-day cycle.
+ * - Day 7 grand reward streak gate: Days 1–6 must all be claimed (directly or via the 1 ad recovery)
+ *   to unlock Day 7; missing 2+ days locks Day 7 for the rest of the cycle.
  */
 object DailyLoginPolicy {
     const val TOTAL_DAYS = 7
     const val MAX_RECOVERIES_PER_CYCLE = 1
     const val MILLIS_PER_DAY = 86_400_000L
     const val FULL_MASK = (1 shl TOTAL_DAYS) - 1 // 0x7F
+    const val PRIOR_DAYS_MASK = (1 shl (TOTAL_DAYS - 1)) - 1 // 0x3F (Days 1–6)
     /** Allows normal DST shifts (+1h) and NTP drift while catching manual forward clock jumps. */
     const val MAX_FORWARD_CLOCK_SKEW_MS = 2L * 3_600_000L
 
@@ -141,11 +164,15 @@ object DailyLoginPolicy {
         val mask = if (needsInit || cycleRolled) 0 else (profile.dailyClaimedMask and FULL_MASK)
         val recoveriesUsed = if (needsInit || cycleRolled) 0 else profile.dailyRecoveriesUsed.coerceIn(0, MAX_RECOVERIES_PER_CYCLE)
 
+        val allPriorDaysClaimed = (mask and PRIOR_DAYS_MASK) == PRIOR_DAYS_MASK
         val entries = rewards.mapIndexed { idx, reward ->
             val claimed = (mask and (1 shl idx)) != 0
             val state = when {
                 claimed -> DailyDayState.CLAIMED
-                idx == todayIndex -> DailyDayState.TODAY
+                idx == todayIndex -> {
+                    if (idx == TOTAL_DAYS - 1 && !allPriorDaysClaimed) DailyDayState.MISSED_LOCKED
+                    else DailyDayState.TODAY
+                }
                 idx < todayIndex -> {
                     if (recoveriesUsed < MAX_RECOVERIES_PER_CYCLE) DailyDayState.MISSED_RECOVERABLE
                     else DailyDayState.MISSED_LOCKED

@@ -62,6 +62,23 @@ internal object WhatsNewPolicy {
  */
 object ReleaseNotesCatalog {
     private val notesByVersion: Map<Int, List<ReleaseNoteItem>> = mapOf(
+        19 to listOf(
+            ReleaseNoteItem(
+                icon = ReleaseNoteIcon.STAR,
+                title = "Weekly Star Chest & Missions",
+                description = "New Weekly ★ tab with 8-week rotating missions! Earn 30 bananas free or watch an ad for 30 bananas + 1 Color Ball."
+            ),
+            ReleaseNoteItem(
+                icon = ReleaseNoteIcon.TROPHY,
+                title = "Merged Continue & Daily Streak",
+                description = "Out of Moves & Time now offer one popup with 60 bananas or Watch Ad. Day 7 Grand Reward now requires Days 1-6 (1 missed day recoverable via ad)."
+            ),
+            ReleaseNoteItem(
+                icon = ReleaseNoteIcon.UPDATE,
+                title = "Dialog Polish & Level 175 Balance",
+                description = "Smoother popups without overlapping dialogs, stronger ad retry & shortcut handling, all-bananas wording, and +6 extra balls on Level 175."
+            )
+        ),
         18 to listOf(
             ReleaseNoteItem(
                 icon = ReleaseNoteIcon.SPARKLE,

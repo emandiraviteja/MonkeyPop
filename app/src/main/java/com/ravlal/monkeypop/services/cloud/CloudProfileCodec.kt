@@ -33,6 +33,10 @@ internal object CloudProfileCodec {
         .put("missionLastSeenDay", p.missionLastSeenDay)
         .put("missionProgress", runCatching { JSONObject(p.missionProgressJson) }.getOrElse { JSONObject() })
         .put("missionClaimedMask", p.missionClaimedMask)
+        .put("weeklyStarWeekKey", p.weeklyStarWeekKey)
+        .put("weeklyStarsEarned", p.weeklyStarsEarned)
+        .put("weeklyChestClaimed", p.weeklyChestClaimed)
+        .put("weeklyStarLastSeenWeek", p.weeklyStarLastSeenWeek)
         .put("currentLevel", p.currentLevel)
         .put("levelStars", if (p.levelStarsJson.startsWith(PackedProgress.PREFIX)) null else JSONObject(p.levelStarsJson))
         .put("progress", if (p.levelStarsJson.startsWith(PackedProgress.PREFIX)) p.levelStarsJson.removePrefix(PackedProgress.PREFIX) else null)
@@ -77,6 +81,10 @@ internal object CloudProfileCodec {
             missionLastSeenDay = json.optLong("missionLastSeenDay", 0L).coerceAtLeast(0L),
             missionProgressJson = json.optJSONObject("missionProgress")?.toString() ?: "{}",
             missionClaimedMask = json.optInt("missionClaimedMask", 0) and UserProfileEntity.MISSION_FULL_MASK,
+            weeklyStarWeekKey = json.optLong("weeklyStarWeekKey", 0L).coerceAtLeast(0L),
+            weeklyStarsEarned = json.optInt("weeklyStarsEarned", 0).coerceIn(0, 780),
+            weeklyChestClaimed = json.optBoolean("weeklyChestClaimed", false),
+            weeklyStarLastSeenWeek = json.optLong("weeklyStarLastSeenWeek", 0L).coerceAtLeast(0L),
             currentLevel = json.getInt("currentLevel"),
             levelStarsJson = if (version == 2) PackedProgress.PREFIX + json.getString("progress")
                 else json.getJSONObject("levelStars").toString(),

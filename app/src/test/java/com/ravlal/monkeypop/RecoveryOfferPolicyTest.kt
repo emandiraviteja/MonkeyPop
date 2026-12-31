@@ -4,30 +4,70 @@ import com.ravlal.monkeypop.game.DoubleShooterRules
 import com.ravlal.monkeypop.game.ExtraTimeRecoveryPolicy
 import com.ravlal.monkeypop.game.GravityFlipRules
 import com.ravlal.monkeypop.game.OutOfMovesWatchdog
-import com.ravlal.monkeypop.game.RecoveryOffer
+import com.ravlal.monkeypop.game.RecoveryOfferOptions
 import com.ravlal.monkeypop.game.RecoveryOfferPolicy
 import com.ravlal.monkeypop.game.GameOverPolicy
 import com.ravlal.monkeypop.game.RisingTideRules
 import com.ravlal.monkeypop.game.WatchdogAction
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecoveryOfferPolicyTest {
-    @Test fun movesOfferUsesCoinsAtExactPriceThenAdThenLoss() {
-        assertEquals(RecoveryOffer.COIN_MOVES, RecoveryOfferPolicy.next(false, true, true, 50, 50))
-        assertEquals(RecoveryOffer.AD_MOVES, RecoveryOfferPolicy.next(false, true, true, 49, 50))
-        assertEquals(RecoveryOffer.LOSS, RecoveryOfferPolicy.next(false, false, false, 100, 50))
+    @Test fun movesOfferShowsBothOptionsWhenAffordableAndBothAvailable() {
+        val both = RecoveryOfferPolicy.available(false, true, true, 60, 60)
+        assertEquals(RecoveryOfferOptions(false, true, true, 60), both)
+        assertTrue(both.hasAnyOption)
+        assertEquals("coins_or_ad", both.analyticsPaymentMethod)
+
+        val adOnlyLowCoins = RecoveryOfferPolicy.available(false, true, true, 59, 60)
+        assertEquals(RecoveryOfferOptions(false, false, true, 59), adOnlyLowCoins)
+        assertTrue(adOnlyLowCoins.hasAnyOption)
+        assertEquals("ad", adOnlyLowCoins.analyticsPaymentMethod)
+
+        val coinsOnlyAfterAd = RecoveryOfferPolicy.available(false, true, false, 100, 60)
+        assertEquals(RecoveryOfferOptions(false, true, false, 100), coinsOnlyAfterAd)
+        assertTrue(coinsOnlyAfterAd.hasAnyOption)
+        assertEquals("coins", coinsOnlyAfterAd.analyticsPaymentMethod)
+
+        val adOnlyAfterCoins = RecoveryOfferPolicy.available(false, false, true, 100, 60)
+        assertEquals(RecoveryOfferOptions(false, false, true, 100), adOnlyAfterCoins)
+        assertTrue(adOnlyAfterCoins.hasAnyOption)
+        assertEquals("ad", adOnlyAfterCoins.analyticsPaymentMethod)
+
+        val noneLeft = RecoveryOfferPolicy.available(false, false, false, 100, 60)
+        assertFalse(noneLeft.hasAnyOption)
+        assertEquals("none", noneLeft.analyticsPaymentMethod)
+
+        val noneAffordableNoAd = RecoveryOfferPolicy.available(false, true, false, 59, 60)
+        assertFalse(noneAffordableNoAd.hasAnyOption)
+        assertEquals("none", noneAffordableNoAd.analyticsPaymentMethod)
     }
 
     @Test fun timerExpiryKeepsBothRecoveryChoicesAsTime() {
-        assertEquals(RecoveryOffer.COIN_TIME, RecoveryOfferPolicy.next(true, true, true, 50, 50))
-        assertEquals(RecoveryOffer.AD_TIME, RecoveryOfferPolicy.next(true, false, true, 100, 50))
-        assertEquals(RecoveryOffer.AD_TIME, RecoveryOfferPolicy.next(true, true, true, 49, 50))
-        assertEquals(RecoveryOffer.LOSS, RecoveryOfferPolicy.next(true, false, false, 100, 50))
+        val both = RecoveryOfferPolicy.available(true, true, true, 60, 60)
+        assertEquals(RecoveryOfferOptions(true, true, true, 60), both)
+        assertEquals("coins_or_ad", both.analyticsPaymentMethod)
+
+        val adOnlyAfterCoins = RecoveryOfferPolicy.available(true, false, true, 100, 60)
+        assertEquals(RecoveryOfferOptions(true, false, true, 100), adOnlyAfterCoins)
+
+        val coinsOnlyAfterAd = RecoveryOfferPolicy.available(true, true, false, 100, 60)
+        assertEquals(RecoveryOfferOptions(true, true, false, 100), coinsOnlyAfterAd)
+
+        val adOnlyLowCoins = RecoveryOfferPolicy.available(true, true, true, 59, 60)
+        assertEquals(RecoveryOfferOptions(true, false, true, 59), adOnlyLowCoins)
+
+        val noneLeft = RecoveryOfferPolicy.available(true, false, false, 100, 60)
+        assertFalse(noneLeft.hasAnyOption)
     }
 
     @Test fun negativeWalletCannotQualifyForCoinRecovery() {
-        assertEquals(RecoveryOffer.AD_MOVES, RecoveryOfferPolicy.next(false, true, true, -1, 50))
+        val result = RecoveryOfferPolicy.available(false, true, true, -1, 60)
+        assertEquals(RecoveryOfferOptions(false, false, true, 0), result)
+        assertFalse(result.canBuyWithCoins)
+        assertTrue(result.canWatchAd)
     }
 
     @Test fun winAndResolvedPopBoardTakePrecedenceOverLoss() {

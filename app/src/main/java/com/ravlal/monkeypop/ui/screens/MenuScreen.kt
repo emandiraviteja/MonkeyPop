@@ -101,11 +101,16 @@ interface MenuScreenActions {
 fun MenuScreen(
     versionName: String,
     actions: MenuScreenActions,
-    onBackTriggerReady: ((() -> Unit) -> Unit)? = null
+    onBackTriggerReady: ((() -> Unit) -> Unit)? = null,
+    onActiveDialogChange: (Boolean) -> Unit = {}
 ) {
     var showPrivacyConsent by remember { mutableStateOf(false) }
     var showExit by remember { mutableStateOf(false) }
     var profileNameSet by remember { mutableStateOf(actions.hasProfileName()) }
+    val hasActiveDialog = !profileNameSet || showPrivacyConsent || showExit
+    LaunchedEffect(hasActiveDialog) {
+        onActiveDialogChange(hasActiveDialog)
+    }
 
     val openExitDialog: () -> Unit = {
         if (!profileNameSet) {

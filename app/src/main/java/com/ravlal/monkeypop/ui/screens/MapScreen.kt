@@ -93,6 +93,7 @@ import com.ravlal.monkeypop.ui.components.rememberIsNight
 import com.ravlal.monkeypop.ui.components.BannerAd
 import com.ravlal.monkeypop.data.local.UserProfileEntity
 import com.ravlal.monkeypop.data.repository.OneShotTokenGate
+import com.ravlal.monkeypop.data.repository.WeeklyStarChestPolicy
 import com.ravlal.monkeypop.ui.components.BounceImageButton
 import com.ravlal.monkeypop.ui.components.JungleBackButton
 import com.ravlal.monkeypop.ui.components.SampledImage
@@ -206,6 +207,15 @@ class MapScreenState(
             nowMillis = System.currentTimeMillis()
         )
     )
+    var weeklyStarChestStatus by mutableStateOf(
+        WeeklyStarChestPolicy.evaluate(
+            storedWeekKey = 0L,
+            storedStars = 0,
+            storedClaimed = false,
+            lastSeenWeekKey = 0L,
+            nowMillis = System.currentTimeMillis()
+        )
+    )
     var wheelOpenLevelAfterPrize by mutableStateOf(false)
     var wheelSpinToken by mutableIntStateOf(0)
     internal val wheelAwardGate = OneShotTokenGate()
@@ -227,6 +237,19 @@ class MapScreenState(
     var gamerDisplayName by mutableStateOf<String?>(null)
     var gamerAvatarBitmap by mutableStateOf<Bitmap?>(null)
     var pendingRetryAction by mutableStateOf<(() -> Unit)?>(null)
+
+    val hasActiveDialog: Boolean
+        get() = showSettings ||
+            showPlayerName ||
+            showShop ||
+            showWheel ||
+            showDailyLogin ||
+            showDailyMissions ||
+            levelDialog != null ||
+            confirmProduct != null ||
+            newBoosterRes != null ||
+            showAdCoin ||
+            showError
 
     fun showReward(
         @DrawableRes drawableRes: Int,
@@ -287,6 +310,8 @@ interface MapScreenActions {
     fun onClaimDailyMission(missionId: String) {}
     fun onClaimDailyMissionChest() {}
     fun onClaimDailyMissionChestBoosterAd() {}
+    fun onClaimWeeklyStarChest() {}
+    fun onClaimWeeklyStarChestBoosterAd() {}
     fun onRetryCloudSignIn() {}
     suspend fun onPurchaseProduct(product: ShopProductUi, transactionId: String): Boolean // false if insufficient coins or persistence failed
     fun hasEnoughLives(): Boolean
@@ -322,7 +347,11 @@ private const val LEVEL_BTN_MAP_WIDTH_FRACTION = 0.140f
 fun MapScreen(
     state: MapScreenState,
     actions: MapScreenActions,
-    onBackActionReady: ((() -> Unit) -> Unit)? = null
+    onBackActionReady: ((() -> Unit) -> Unit)? = null,
+    rootOverlayActive: Boolean = false,
+    suppressAutoPrompt: Boolean = false,
+    onAutoPromptConsumed: () -> Unit = {},
+    onActiveDialogChange: (Boolean) -> Unit = {}
 ) {
     val dimens = MonkeyPopTheme.dimens
     val debugLevels = com.ravlal.monkeypop.BuildConfig.DEBUG &&
@@ -373,14 +402,21 @@ fun MapScreen(
     }
 
     var dialogRequest by remember { mutableStateOf<Job?>(null) }
-    val openLevelDialog: (Int) -> Unit = remember(state, actions, scope) {
+    val anyMapDialogOpen = state.hasActiveDialog || showLevelJump
+    LaunchedEffect(anyMapDialogOpen) {
+        onActiveDialogChange(anyMapDialogOpen)
+    }
+    val canOpenHudDialog = !anyMapDialogOpen && !rootOverlayActive
+    val openLevelDialog: (Int) -> Unit = remember(state, actions, scope, rootOverlayActive) {
         { level ->
-            if (level in 1..MAP_TOTAL_LEVELS) {
+            if (level in 1..MAP_TOTAL_LEVELS && !state.hasActiveDialog && !showLevelJump && !rootOverlayActive) {
                 dialogRequest?.cancel()
                 dialogRequest = scope.launch {
                     actions.getLevelDialogData(level)?.let {
-                        state.levelDialog = it
-                        actions.onDialogShow()
+                        if (!state.hasActiveDialog && !showLevelJump && !rootOverlayActive) {
+                            state.levelDialog = it
+                            actions.onDialogShow()
+                        }
                     }
                 }
             }
@@ -403,17 +439,33 @@ fun MapScreen(
         when {
             showLevelJump -> showLevelJump = false
             state.resettingTestProgress -> Unit
-            state.showError -> { state.showError = false; actions.onDialogDismiss() }
+            state.showError -> { state.showError = false; state.pendingRetryAction = null; actions.onDialogDismiss() }
             state.newBoosterRes != null -> { state.clearReward(); actions.onDialogDismiss() }
-            state.confirmProduct != null -> { state.confirmProduct = null; actions.onDialogDismiss() }
+            state.confirmProduct != null -> {
+                if (!state.purchaseInFlight) {
+                    state.confirmProduct = null
+                    state.pendingPurchaseTransactionId = null
+                    actions.onDialogDismiss()
+                }
+            }
             state.showAdCoin -> { state.showAdCoin = false; actions.onDialogDismiss() }
             state.showShop -> { state.showShop = false; actions.onDialogDismiss() }
             state.showDailyLogin -> { state.showDailyLogin = false; actions.onDialogDismiss() }
             state.showDailyMissions -> { state.showDailyMissions = false; actions.onDialogDismiss() }
-            state.showWheel -> { state.showWheel = false; actions.onDialogDismiss() }
+            state.showWheel -> {
+                if (!state.wheelSpinPending) {
+                    state.showWheel = false
+                    actions.onDialogDismiss()
+                }
+            }
             state.levelDialog != null -> { state.levelDialog = null; actions.onDialogDismiss() }
             state.showSettings -> { state.showSettings = false; actions.onDialogDismiss() }
-            state.showPlayerName -> { state.showPlayerName = false; actions.onDialogDismiss() }
+            state.showPlayerName -> {
+                if (!state.resettingTestProgress) {
+                    state.showPlayerName = false
+                    actions.onDialogDismiss()
+                }
+            }
             !navigatingBack -> {
                 navigatingBack = true
                 actions.onButtonClick()
@@ -437,6 +489,7 @@ fun MapScreen(
                 // Retry the same receipt ID: an interrupted response must never charge twice.
                 state.pendingRetryAction = { completeShopPurchase(product, transactionId) }
                 state.showError = true
+                actions.onDialogShow()
             } else {
                 state.pendingPurchaseTransactionId = null
                 state.showAdCoin = true
@@ -478,6 +531,7 @@ fun MapScreen(
                 WheelSpinClaimResult.RETRYABLE_FAILURE -> {
                     state.pendingRetryAction = { startFreeWheelSpin(targetDegree, transactionId) }
                     state.showError = true
+                    actions.onDialogShow()
                 }
             }
         }
@@ -514,8 +568,11 @@ fun MapScreen(
     // Match original 1200ms auto-prompt: Daily Wheel if ready, else current level dialog
     LaunchedEffect(Unit) {
         delay(1200L)
-        val anyOpen = state.showWheel || state.showDailyLogin || state.showDailyMissions ||
-            state.levelDialog != null || state.showShop || state.showSettings || state.showPlayerName
+        if (suppressAutoPrompt) {
+            onAutoPromptConsumed()
+            return@LaunchedEffect
+        }
+        val anyOpen = state.hasActiveDialog || showLevelJump || rootOverlayActive
         if (!anyOpen && savedPage == LevelMapPaging.pageFor(state.currentLevel)) {
             val isLastLevelCleared = state.currentLevel >= MAP_TOTAL_LEVELS &&
                 state.levelStars.containsKey(MAP_TOTAL_LEVELS)
@@ -634,6 +691,7 @@ fun MapScreen(
                         contentDescription = "Daily wheel",
                         enablePulse = state.wheelReady,
                         onClick = {
+                            if (!canOpenHudDialog) return@BounceImageButton
                             actions.onButtonClick()
                             actions.onRefreshWheelStatus()
                             state.wheelOpenLevelAfterPrize = false
@@ -648,6 +706,7 @@ fun MapScreen(
                         drawableRes = R.drawable.btn_leaderboard,
                         contentDescription = "High Scores",
                         onClick = {
+                            if (!canOpenHudDialog) return@BounceImageButton
                             actions.onButtonClick()
                             val activity = mapContext.findActivity()
                             if (activity != null) {
@@ -665,6 +724,7 @@ fun MapScreen(
                         drawableRes = R.drawable.btn_shop,
                         contentDescription = "Shop",
                         onClick = {
+                            if (!canOpenHudDialog) return@BounceImageButton
                             actions.onButtonClick()
                             state.showShop = true
                             actions.onDialogShow()
@@ -684,6 +744,7 @@ fun MapScreen(
                             contentDescription = "Daily login",
                             enablePulse = state.dailyLoginStatus.canClaimToday,
                             onClick = {
+                                if (!canOpenHudDialog) return@BounceImageButton
                                 actions.onButtonClick()
                                 actions.onRefreshDailyLogin()
                                 state.showDailyLogin = true
@@ -708,11 +769,13 @@ fun MapScreen(
                             .absoluteOffset { ledgeOffset(LEDGE_MISSIONS, sinkFraction = 0.88f) }
                             .size(ledgeBtnDp)
                     ) {
+                        val missionsClaimable = state.dailyMissionStatus.hasClaimableReward || state.weeklyStarChestStatus.isReady
                         BounceImageButton(
                             drawableRes = R.drawable.btn_missions,
                             contentDescription = "Daily missions",
-                            enablePulse = state.dailyMissionStatus.hasClaimableReward,
+                            enablePulse = missionsClaimable,
                             onClick = {
+                                if (!canOpenHudDialog) return@BounceImageButton
                                 actions.onButtonClick()
                                 actions.onRefreshDailyMissions()
                                 state.showDailyMissions = true
@@ -720,8 +783,9 @@ fun MapScreen(
                             },
                             modifier = Modifier.fillMaxSize()
                         )
-                        if (state.dailyMissionStatus.hasClaimableReward) {
-                            val badgeCount = state.dailyMissionStatus.totalClaimableCount
+                        if (missionsClaimable) {
+                            val badgeCount = state.dailyMissionStatus.totalClaimableCount +
+                                if (state.weeklyStarChestStatus.isReady) 1 else 0
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
@@ -750,6 +814,7 @@ fun MapScreen(
                     coin = state.coin,
                     onBackClick = handleBack,
                     onShopClick = {
+                        if (!canOpenHudDialog) return@MapStateBar
                         actions.onButtonClick()
                         state.showShop = true
                         actions.onDialogShow()
@@ -768,6 +833,7 @@ fun MapScreen(
                     drawableRes = R.drawable.btn_setting,
                     contentDescription = "Settings",
                     onClick = {
+                        if (!canOpenHudDialog) return@BounceImageButton
                         actions.onButtonClick()
                         musicEnabled = actions.getMusicEnabled()
                         soundEnabled = actions.getSoundEnabled()
@@ -795,6 +861,7 @@ fun MapScreen(
                         drawableRes = R.drawable.btn_player,
                         contentDescription = "Player profile",
                         onClick = {
+                            if (!canOpenHudDialog) return@BounceImageButton
                             actions.onButtonClick()
                             state.showPlayerName = true
                             actions.onDialogShow()
@@ -880,8 +947,13 @@ fun MapScreen(
             }
         )
 
+        // Hide parent modals while a child dialog (Confirm / AdCoin / Reward / Error) is visible
+        // to eliminate double-scrim darkening, and render Reward/Error last so they are always topmost.
+        val hasChildOverlay = state.newBoosterRes != null || state.showError
+        val hasShopChildOverlay = state.confirmProduct != null || state.showAdCoin || hasChildOverlay
+
         ShopDialogOverlay(
-            visible = state.showShop,
+            visible = state.showShop && !hasShopChildOverlay,
             products = state.products,
             onProductClick = { product ->
                 actions.onButtonClick()
@@ -889,6 +961,7 @@ fun MapScreen(
                     state.showAdCoin = true
                     actions.onDialogShow()
                 } else {
+                    state.pendingPurchaseTransactionId = null
                     state.confirmProduct = product
                     actions.onDialogShow()
                 }
@@ -901,7 +974,7 @@ fun MapScreen(
         )
 
         ConfirmDialogOverlay(
-            visible = state.confirmProduct != null,
+            visible = state.confirmProduct != null && !hasChildOverlay,
             product = state.confirmProduct,
             onConfirm = {
                 val product = state.confirmProduct ?: return@ConfirmDialogOverlay
@@ -912,14 +985,16 @@ fun MapScreen(
                 completeShopPurchase(product, transactionId)
             },
             onDismiss = {
+                if (state.purchaseInFlight) return@ConfirmDialogOverlay
                 actions.onButtonClick()
                 state.confirmProduct = null
+                state.pendingPurchaseTransactionId = null
                 actions.onDialogDismiss()
             }
         )
 
         WheelDialogOverlay(
-            visible = state.showWheel,
+            visible = state.showWheel && !hasChildOverlay,
             wheelStatus = state.wheelStatus,
             spinPending = state.wheelSpinPending,
             spinTriggerToken = state.wheelSpinToken,
@@ -967,7 +1042,7 @@ fun MapScreen(
         )
 
         DailyLoginDialogOverlay(
-            visible = state.showDailyLogin,
+            visible = state.showDailyLogin && !hasChildOverlay,
             status = state.dailyLoginStatus,
             claimInFlight = state.dailyLoginInFlight,
             onClaimToday = {
@@ -993,8 +1068,9 @@ fun MapScreen(
         )
 
         DailyMissionsDialogOverlay(
-            visible = state.showDailyMissions,
+            visible = state.showDailyMissions && !hasChildOverlay,
             status = state.dailyMissionStatus,
+            weeklyStatus = state.weeklyStarChestStatus,
             claimInFlight = state.dailyMissionsInFlight,
             onClaimMission = { missionId ->
                 actions.onButtonClick()
@@ -1008,6 +1084,14 @@ fun MapScreen(
                 actions.onButtonClick()
                 actions.onClaimDailyMissionChestBoosterAd()
             },
+            onClaimWeeklyChest = {
+                actions.onButtonClick()
+                actions.onClaimWeeklyStarChest()
+            },
+            onClaimWeeklyChestBoosterAd = {
+                actions.onButtonClick()
+                actions.onClaimWeeklyStarChestBoosterAd()
+            },
             chestBoosterAdAvailable = com.ravlal.monkeypop.BuildConfig.ADS_ENABLED,
             onCountdownFinished = {
                 actions.onRefreshDailyMissions()
@@ -1019,9 +1103,8 @@ fun MapScreen(
             }
         )
 
-
         AdCoinDialogOverlay(
-            visible = state.showAdCoin,
+            visible = state.showAdCoin && !hasChildOverlay,
             onWatchAd = {
                 actions.onButtonClick()
                 state.showAdCoin = false
@@ -1034,45 +1117,8 @@ fun MapScreen(
             }
         )
 
-        // Rendered after DailyLogin, Shop, Wheel, and AdCoin so celebrations always appear on top.
-        NewBoosterDialogOverlay(
-            visible = state.newBoosterRes != null,
-            drawableRes = state.newBoosterRes ?: R.drawable.product_fireball,
-            title = state.newBoosterTitle,
-            amountLabel = state.newBoosterAmountLabel,
-            onNext = {
-                actions.onButtonClick()
-                val showLvl = state.showLevelAfterNewBooster
-                state.clearReward()
-                actions.onDialogDismiss()
-                val isLastLevelCleared = state.currentLevel >= MAP_TOTAL_LEVELS &&
-                    state.levelStars.containsKey(MAP_TOTAL_LEVELS)
-                if (showLvl && !isLastLevelCleared) {
-                    openLevelDialog(state.currentLevel)
-                }
-            }
-        )
-
-        ErrorDialogOverlay(
-            visible = state.showError,
-            onRetry = {
-                actions.onButtonClick()
-                val retry = state.pendingRetryAction
-                state.showError = false
-                state.pendingRetryAction = null
-                state.pendingPurchaseTransactionId = null
-                retry?.invoke()
-            },
-            onDismiss = {
-                actions.onButtonClick()
-                state.showError = false
-                state.pendingRetryAction = null
-                actions.onDialogDismiss()
-            }
-        )
-
         SettingDialogOverlay(
-            visible = state.showSettings,
+            visible = state.showSettings && !hasChildOverlay,
             musicEnabled = musicEnabled,
             soundEnabled = soundEnabled,
             hintEnabled = hintEnabled,
@@ -1111,7 +1157,7 @@ fun MapScreen(
         )
 
         PlayerNameDialogOverlay(
-            visible = state.showPlayerName,
+            visible = state.showPlayerName && !hasChildOverlay,
             playerName = PlayGamesStats.resolveDisplayPlayerName(
                 savedName = state.playerName,
                 hasCustomName = state.profileNameSet,
@@ -1165,6 +1211,44 @@ fun MapScreen(
             onDismiss = {
                 actions.onButtonClick()
                 state.showPlayerName = false
+                actions.onDialogDismiss()
+            }
+        )
+
+        // Always rendered last so reward celebrations and connection errors sit on top of everything
+        // and match handleBack() priority cleanly.
+        NewBoosterDialogOverlay(
+            visible = state.newBoosterRes != null && !state.showError,
+            drawableRes = state.newBoosterRes ?: R.drawable.product_fireball,
+            title = state.newBoosterTitle,
+            amountLabel = state.newBoosterAmountLabel,
+            onNext = {
+                actions.onButtonClick()
+                val showLvl = state.showLevelAfterNewBooster
+                state.clearReward()
+                actions.onDialogDismiss()
+                val isLastLevelCleared = state.currentLevel >= MAP_TOTAL_LEVELS &&
+                    state.levelStars.containsKey(MAP_TOTAL_LEVELS)
+                if (showLvl && !isLastLevelCleared) {
+                    openLevelDialog(state.currentLevel)
+                }
+            }
+        )
+
+        ErrorDialogOverlay(
+            visible = state.showError,
+            onRetry = {
+                actions.onButtonClick()
+                val retry = state.pendingRetryAction
+                state.showError = false
+                state.pendingRetryAction = null
+                state.pendingPurchaseTransactionId = null
+                retry?.invoke()
+            },
+            onDismiss = {
+                actions.onButtonClick()
+                state.showError = false
+                state.pendingRetryAction = null
                 actions.onDialogDismiss()
             }
         )
