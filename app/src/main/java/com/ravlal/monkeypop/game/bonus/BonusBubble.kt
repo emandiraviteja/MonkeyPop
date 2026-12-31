@@ -13,7 +13,9 @@ class BonusBubble(
     game: Game,
     bubbleColor: BubbleColor,
     sharedFireworkSystem: ParticleSystem? = null,
-    sharedFireworkCount: Int? = null
+    sharedFireworkCount: Int? = null,
+    private val trailSystem: ParticleSystem? = null,
+    private val trailCount: Int = TRAIL_PARTICLES
 ) : Sprite(game, bubbleColor.drawableId) {
 
     private val fireworkCount: Int =
@@ -26,25 +28,28 @@ class BonusBubble(
         bubbleColor.fireworkDrawableId,
         fireworkCount
     )
-        .setDurationPerParticle(400)
-        .setSpeedAngle(2000f, 2000f)
+        .setDurationPerParticle(480)
+        .setSpeedAngle(2400f, 2400f)
         .setInitialRotation(0, 360)
-        .setRotationSpeed(-720f, 720f)
-        .setAlpha(255f, 0f, 200)
-        .setScale(1f, 0f, 200)
+        .setRotationSpeed(-840f, 840f)
+        .setAlpha(255f, 0f, 220)
+        .setScale(1.15f, 0f, 220)
         .setLayer(Layer.EFFECT_LAYER)
     private val scoreEffect = ScoreEffect(game, bubbleColor.bonusScoreDrawableId)
 
-    private val minSpeedX = -mPixelFactor * 1000 / 1000f
-    private val maxSpeedX = mPixelFactor * 1000 / 1000f
-    private val minSpeedY = -mPixelFactor * 9000 / 1000f
-    private val maxSpeedY = -mPixelFactor * 6000 / 1000f
-    private val scaleSpeed = -2 / 1000f
-    private val alphaSpeed = -500 / 1000f
-    private val gravity = mPixelFactor * 10 / 1000f
+    private val minSpeedX = -mPixelFactor * 1800 / 1000f
+    private val maxSpeedX = mPixelFactor * 1800 / 1000f
+    private val minSpeedY = -mPixelFactor * 10000 / 1000f
+    private val maxSpeedY = -mPixelFactor * 6800 / 1000f
+    private val scaleSpeed = -2.4f / 1000f
+    private val alphaSpeed = -620f / 1000f
+    private val gravity = mPixelFactor * 11 / 1000f
 
     private var speedX = 0f
     private var speedY = 0f
+    private var rotationSpeed = 0f
+    private var trailTimer = 0L
+    private var flightTime = 0L
     private var pop = false
     private var bonusTimeEndListener: BonusTimeEndListener? = null
 
@@ -56,11 +61,19 @@ class BonusBubble(
         bonusTimeEndListener = listener
     }
 
-    fun activate(x: Float, y: Float) {
+    fun activate(x: Float, y: Float, fanDirection: Float = 0f) {
         mX = x - mWidth / 2f
         mY = y - mHeight / 2f
-        speedX = mGame.random.nextFloat() * (maxSpeedX - minSpeedX) + minSpeedX
+        val baseVx = mGame.random.nextFloat() * (maxSpeedX - minSpeedX) + minSpeedX
+        val fanBias = fanDirection * mPixelFactor * 950 / 1000f
+        speedX = baseVx * 0.55f + fanBias
         speedY = mGame.random.nextFloat() * (maxSpeedY - minSpeedY) + minSpeedY
+        rotationSpeed = (if (fanDirection >= 0f) 1f else -1f) * (240f + mGame.random.nextFloat() * 220f)
+        mScale = 0.85f
+        mAlpha = 255f
+        trailTimer = 0L
+        flightTime = 0L
+        pop = false
         addToGame()
     }
 
@@ -75,9 +88,23 @@ class BonusBubble(
 
     private fun updatePosition(elapsedMillis: Long) {
         if (pop) return
+        flightTime += elapsedMillis
+        trailTimer += elapsedMillis
         mX += speedX * elapsedMillis
         mY += speedY * elapsedMillis
         speedY += gravity * elapsedMillis
+        mRotation += rotationSpeed * elapsedMillis / 1000f
+
+        // Smooth launch-in & energetic anticipation pulse before detonation.
+        val pulse = 1.0f + 0.14f * kotlin.math.sin((flightTime / 90f).toDouble()).toFloat()
+        mScale = pulse.coerceIn(0.85f, 1.25f)
+
+        // Comet spark trail along the rising arc.
+        if (trailSystem != null && trailTimer >= 42L) {
+            trailSystem.oneShot(mX + mWidth / 2f, mY + mHeight / 2f, trailCount)
+            trailTimer = 0L
+        }
+
         if (speedY >= 0f) {
             explode()
             speedX = 0f
@@ -90,15 +117,18 @@ class BonusBubble(
         if (pop) {
             mScale += scaleSpeed * elapsedMillis
             mAlpha += alphaSpeed * elapsedMillis
-            if (mScale <= 0f) {
+            if (mScale <= 0f || mAlpha <= 0f) {
                 removeFromGame()
             }
         }
     }
 
     private fun explode() {
-        fireworkSystem.oneShot(mX + mWidth / 2f, mY + mHeight / 2f, fireworkCount)
-        scoreEffect.activate(mX + mWidth / 2f, mY + mHeight / 2f)
+        val cx = mX + mWidth / 2f
+        val cy = mY + mHeight / 2f
+        mScale = 1.45f
+        fireworkSystem.oneShot(cx, cy, fireworkCount)
+        scoreEffect.activate(cx, cy)
         repeat(3) {
             gameEvent(MyGameEvent.BUBBLE_POP)
         }
@@ -110,6 +140,7 @@ class BonusBubble(
     }
 
     companion object {
-        internal const val FIREWORK_PARTICLES = 30
+        internal const val FIREWORK_PARTICLES = 36
+        internal const val TRAIL_PARTICLES = 2
     }
 }
