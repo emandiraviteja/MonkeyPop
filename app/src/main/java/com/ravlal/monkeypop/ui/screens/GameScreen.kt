@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
@@ -61,6 +62,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import android.widget.Toast
 import kotlinx.coroutines.launch
@@ -73,6 +75,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -88,6 +92,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -247,7 +252,10 @@ fun GameScreen(
                 val topCutoutInsets = WindowInsets.statusBars
                     .union(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 val baseHudBarHeight = (dimens.image.stateBarHeight * 0.70f).coerceIn(44.dp, 52.dp)
-                val hudBarHeight = if (state.balanceLeft >= 0) baseHudBarHeight + 22.dp else baseHudBarHeight
+                val hudBarHeight = baseHudBarHeight + computeExtraHudHeight(
+                    isTimedLevel = state.isTimedLevel,
+                    showBalance = state.balanceLeft >= 0
+                )
                 val boardModifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(topCutoutInsets)
@@ -632,6 +640,67 @@ fun GameScreen(
                     }
                 }
 
+                // Compact live Paint Splash indicator pill + celebration
+                if (state.showStateBar && (state.paintRemaining > 0 || state.paintClearedEventId > 0)) {
+                    var showPaintCleared by remember { mutableStateOf(false) }
+                    LaunchedEffect(state.paintClearedEventId) {
+                        if (state.paintClearedEventId > 0) {
+                            showPaintCleared = true
+                            kotlinx.coroutines.delay(1600)
+                            showPaintCleared = false
+                        }
+                    }
+                    when {
+                        showPaintCleared -> {
+                            Text(
+                                text = "Paint Splashed!",
+                                color = Color(0xFF4A148C),
+                                fontFamily = BalooFontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = dimens.text.state * 0.72f,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .windowInsetsPadding(topCutoutInsets)
+                                    .padding(top = hudBarHeight + 6.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFF8BBD0))
+                                    .border(1.5.dp, Color(0xFFE91E63), CircleShape)
+                                    .padding(horizontal = 12.dp, vertical = 3.dp)
+                            )
+                        }
+                        state.paintRemaining > 0 -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .windowInsetsPadding(topCutoutInsets)
+                                    .padding(top = hudBarHeight + 5.dp, end = 10.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xEEFCE4EC))
+                                    .border(1.5.dp, Color(0xFFE91E63), CircleShape)
+                                    .padding(horizontal = 9.dp, vertical = 3.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFE91E63))
+                                )
+                                Text(
+                                    text = "${state.paintRemaining}",
+                                    color = Color(0xFF4A148C),
+                                    fontFamily = BalooFontFamily,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = dimens.text.state * 0.66f,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // Bottom pause + boosters bar
                 if (state.showBoosterBar) {
                     Column(
@@ -798,7 +867,11 @@ private fun GameStateBar(
     val showBalance = balanceLeft >= 0
     val showKeys = keysRemaining >= 0
     val baseHudBarHeight = (dimens.image.stateBarHeight * 0.70f).coerceIn(44.dp, 52.dp)
-    val totalHudHeight = if (showBalance) baseHudBarHeight + 22.dp else baseHudBarHeight
+    val extraHudHeight = computeExtraHudHeight(
+        isTimedLevel = isTimedLevel,
+        showBalance = showBalance
+    )
+    val totalHudHeight = baseHudBarHeight + extraHudHeight
     val boardHeight = when {
         showBalance -> (baseHudBarHeight * 0.68f).coerceIn(29.dp, 34.dp)
         showKeys -> (baseHudBarHeight * 0.70f).coerceIn(30.dp, 36.dp)
@@ -847,8 +920,12 @@ private fun GameStateBar(
                     .height(baseHudBarHeight)
                     .padding(horizontal = dimens.spacing.sm * 1.0f)
             ) {
-                val maxScoreW = maxWidth * if (showKeys) 0.34f else 0.38f
-                val maxTargetW = maxWidth * if (showKeys || isTimedLevel) 0.26f else 0.26f
+                val maxScoreW = maxWidth * when {
+                    showKeys -> 0.34f
+                    level >= 100 -> 0.36f
+                    else -> 0.38f
+                }
+                val maxTargetW = maxWidth * 0.26f
                 val scoreWidth = (boardHeight * 3.65f).coerceAtMost(maxScoreW)
                 val targetWidth = (boardHeight * 2.15f).coerceAtMost(maxTargetW)
                 val capsuleHeight = (targetWidth / 2.15f).coerceAtMost(boardHeight)
@@ -857,39 +934,6 @@ private fun GameStateBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                if (isTimedLevel) {
-                    // Timed levels place objective on the left, PB badge center, and glossy timer right.
-                    HudRecessedCapsule(
-                        modifier = Modifier.size(width = targetWidth, height = capsuleHeight)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxSize().padding(horizontal = dimens.spacing.xs),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Image(
-                                painter = painterResource(id = targetDrawableRes),
-                                contentDescription = "Timed objective",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(boardHeight * 0.68f)
-                            )
-                            Text(
-                                text = targetText,
-                                fontFamily = BalooFontFamily,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = hudTextSize,
-                                color = Color(0xFF3E1B06),
-                                maxLines = 1,
-                                modifier = Modifier.padding(start = 3.dp)
-                            )
-                        }
-                    }
-                    TimedHudBadge(
-                        timeSeconds = timeSeconds,
-                        fontSize = hudTextSize * 0.88f,
-                        modifier = Modifier.size(boardHeight * 0.96f)
-                    )
-                } else {
                     // Score & glossy star-progress capsule
                     HudRecessedCapsule(
                         modifier = Modifier.size(width = scoreWidth, height = capsuleHeight)
@@ -897,13 +941,13 @@ private fun GameStateBar(
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = dimens.spacing.sm * 0.75f),
+                                .padding(horizontal = dimens.spacing.sm * 0.65f),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(
                                 modifier = Modifier
-                                    .weight(0.38f)
-                                    .padding(end = dimens.spacing.xs),
+                                    .weight(0.43f)
+                                    .padding(end = dimens.spacing.xs * 0.8f),
                                 horizontalAlignment = Alignment.End,
                                 verticalArrangement = Arrangement.Center
                             ) {
@@ -911,7 +955,9 @@ private fun GameStateBar(
                                     text = compactCount(score),
                                     fontFamily = BalooFontFamily,
                                     fontWeight = FontWeight.ExtraBold,
-                                    fontSize = hudTextSize * 0.88f,
+                                    fontSize = hudTextSize * 0.86f,
+                                    lineHeight = hudTextSize * 0.90f,
+                                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
                                     color = Color(0xFF3E1B06),
                                     maxLines = 1,
                                     softWrap = false,
@@ -921,7 +967,9 @@ private fun GameStateBar(
                                     text = "Best ${compactCount(personalBest)}",
                                     fontFamily = BalooFontFamily,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = hudTextSize * 0.48f,
+                                    fontSize = hudTextSize * 0.50f,
+                                    lineHeight = hudTextSize * 0.56f,
+                                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
                                     color = Color(0xFF8C4E1C),
                                     maxLines = 1,
                                     softWrap = false,
@@ -931,7 +979,7 @@ private fun GameStateBar(
                             // Recessed walnut track with glossy animated gold fill + popping stars
                             Box(
                                 modifier = Modifier
-                                    .weight(0.62f)
+                                    .weight(0.57f)
                                     .height(starMarkerSize),
                                 contentAlignment = Alignment.CenterStart
                             ) {
@@ -1020,9 +1068,8 @@ private fun GameStateBar(
                         }
                     }
                 }
-                }
                 // Exact horizontal & vertical center of the top HUD row
-                if (showKeys && !isTimedLevel) {
+                if (showKeys) {
                     Row(
                         modifier = Modifier.align(Alignment.Center),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1061,7 +1108,6 @@ private fun GameStateBar(
                 } else {
                     LevelHudBadge(
                         level = level,
-                        personalBest = if (isTimedLevel) personalBest else 0,
                         fontSize = hudTextSize * 0.78f,
                         modifier = Modifier
                             .align(Alignment.Center)
@@ -1069,15 +1115,31 @@ private fun GameStateBar(
                     )
                 }
             }
-            if (showBalance) {
-                BalanceHud(
-                    left = balanceLeft,
-                    right = balanceRight,
-                    limit = balanceLimit,
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                        .height(20.dp)
-                        .padding(bottom = 3.dp)
-                )
+            if (isTimedLevel || showBalance) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .height(extraHudHeight)
+                        .padding(top = 1.dp, bottom = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (isTimedLevel) {
+                        TimedHudBadge(
+                            timeSeconds = timeSeconds,
+                            fontSize = hudTextSize * 0.84f,
+                            modifier = Modifier.fillMaxHeight()
+                        )
+                    }
+                    if (showBalance) {
+                        BalanceHud(
+                            left = balanceLeft,
+                            right = balanceRight,
+                            limit = balanceLimit,
+                            modifier = Modifier.fillMaxHeight()
+                        )
+                    }
+                }
             }
         }
         // Soft drop shadow falling onto the gameplay sky
@@ -1170,12 +1232,13 @@ private fun TimedHudBadge(
     fontSize: androidx.compose.ui.unit.TextUnit,
     modifier: Modifier = Modifier
 ) {
-    val urgent = timeSeconds in 1..10
-    val pulse = if (urgent) {
+    val pulsing = timeSeconds in 1..10
+    val urgent = timeSeconds in 0..10
+    val pulse = if (pulsing) {
         val transition = rememberInfiniteTransition(label = "timerPulse")
         val animated by transition.animateFloat(
             initialValue = 1f,
-            targetValue = 1.07f,
+            targetValue = 1.06f,
             animationSpec = infiniteRepeatable(
                 animation = tween(420, easing = LinearEasing),
                 repeatMode = RepeatMode.Reverse
@@ -1189,35 +1252,88 @@ private fun TimedHudBadge(
     } else {
         Brush.verticalGradient(listOf(Color(0xFFFFF0A0), Color(0xFFFFC226), Color(0xFFC96D08)))
     }
+    val tint = if (urgent) Color(0xFFB71C1C) else Color(0xFF3E1B06)
     Box(
         modifier = modifier
             .graphicsLayer {
                 scaleX = pulse
                 scaleY = pulse
             }
+            .widthIn(min = 78.dp)
             .clip(CircleShape)
             .background(ringBrush)
-            .border(1.6.dp, Color(0xFF4E2208), CircleShape)
-            .padding(2.5.dp)
+            .border(1.4.dp, Color(0xFF4E2208), CircleShape)
+            .padding(1.5.dp)
             .clip(CircleShape)
             .background(
                 Brush.verticalGradient(
                     listOf(Color(0xFFFFFCF0), Color(0xFFFFEAB8), Color(0xFFEFBD6B))
                 )
             )
-            .border(1.2.dp, if (urgent) Color(0xFFC62828) else Color(0x88C78234), CircleShape),
+            .border(0.9.dp, if (urgent) Color(0xFFC62828) else Color(0x88C78234), CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = "${timeSeconds}s",
-            fontFamily = BalooFontFamily,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = fontSize,
-            color = if (urgent) Color(0xFFB71C1C) else Color(0xFF3E1B06),
-            textAlign = TextAlign.Center,
-            maxLines = 1
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
+        ) {
+            Canvas(modifier = Modifier.size(13.dp)) {
+                val r = size.minDimension * 0.40f
+                val c = Offset(size.width * 0.5f, size.height * 0.56f)
+                val strokeW = (size.minDimension * 0.13f).coerceAtLeast(1.2.dp.toPx())
+                val stroke = Stroke(width = strokeW, cap = StrokeCap.Round)
+                // Stopwatch crown button
+                drawLine(
+                    color = tint,
+                    start = Offset(c.x - r * 0.30f, c.y - r * 1.32f),
+                    end = Offset(c.x + r * 0.30f, c.y - r * 1.32f),
+                    strokeWidth = strokeW,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = tint,
+                    start = Offset(c.x, c.y - r * 1.32f),
+                    end = Offset(c.x, c.y - r * 0.98f),
+                    strokeWidth = strokeW,
+                    cap = StrokeCap.Round
+                )
+                drawCircle(color = tint, radius = r, center = c, style = stroke)
+                drawLine(
+                    color = tint,
+                    start = c,
+                    end = Offset(c.x, c.y - r * 0.54f),
+                    strokeWidth = strokeW,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = tint,
+                    start = c,
+                    end = Offset(c.x + r * 0.44f, c.y - r * 0.10f),
+                    strokeWidth = strokeW,
+                    cap = StrokeCap.Round
+                )
+            }
+            Text(
+                text = "${timeSeconds}s",
+                fontFamily = BalooFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = fontSize,
+                lineHeight = fontSize * 1.15f,
+                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                color = tint,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
     }
+}
+
+private fun computeExtraHudHeight(isTimedLevel: Boolean, showBalance: Boolean): Dp = when {
+    isTimedLevel -> 30.dp
+    showBalance -> 22.dp
+    else -> 0.dp
 }
 
 @Composable
@@ -1770,21 +1886,24 @@ private fun GameLevel1PhonePreview() {
     }
 }
 
-@Preview(name = "Timed Level - Countdown UI", device = "spec:width=360dp,height=800dp,dpi=420")
+@Preview(name = "Timed Level 205 - Countdown UI", device = "spec:width=360dp,height=800dp,dpi=420")
 @Composable
 private fun TimedGameScreenPreview() {
     MonkeyPopTheme {
         GameScreen(
             state = remember {
                 createPreviewGameState(
-                    level = 1,
-                    score = 0,
-                    progress = 0f,
-                    targetText = "32",
-                    moves = 12
+                    level = 205,
+                    score = 3420,
+                    progress = 0.68f,
+                    targetText = "87",
+                    moves = 24
                 ).apply {
+                    personalBest = 4200
+                    star1Achieved = true
+                    star2Achieved = true
                     isTimedLevel = true
-                    timeSeconds = 45
+                    timeSeconds = 58
                 }
             },
             actions = PreviewGameActions

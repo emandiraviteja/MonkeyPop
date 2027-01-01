@@ -313,7 +313,7 @@ interface MapScreenActions {
     fun onClaimWeeklyStarChest() {}
     fun onClaimWeeklyStarChestBoosterAd() {}
     fun onRetryCloudSignIn() {}
-    suspend fun onPurchaseProduct(product: ShopProductUi, transactionId: String): Boolean // false if insufficient coins or persistence failed
+    suspend fun onPurchaseProduct(product: ShopProductUi, quantity: Int = 1, transactionId: String): Boolean // false if insufficient coins or persistence failed
     fun hasEnoughLives(): Boolean
     fun onStartGame(level: Int)
     fun onNavigateBackToMenu()
@@ -474,20 +474,25 @@ fun MapScreen(
         }
     }
 
-    fun completeShopPurchase(product: ShopProductUi, transactionId: String) {
+    fun completeShopPurchase(product: ShopProductUi, quantity: Int, transactionId: String) {
         if (state.purchaseInFlight) return
+        val safeQty = quantity.coerceAtLeast(1)
+        val totalCost = product.price.toLong() * safeQty.toLong()
         state.purchaseInFlight = true
         scope.launch {
-            val purchased = actions.onPurchaseProduct(product, transactionId)
+            val purchased = actions.onPurchaseProduct(product, safeQty, transactionId)
             state.purchaseInFlight = false
             state.confirmProduct = null
             if (purchased) {
                 state.pendingPurchaseTransactionId = null
-                state.showReward(product.imageRes)
+                state.showReward(
+                    drawableRes = product.imageRes,
+                    amountLabel = if (safeQty > 1) "×$safeQty" else null
+                )
                 actions.onPlayWinSound()
-            } else if (state.coin >= product.price) {
+            } else if (state.coin.toLong() >= totalCost) {
                 // Retry the same receipt ID: an interrupted response must never charge twice.
-                state.pendingRetryAction = { completeShopPurchase(product, transactionId) }
+                state.pendingRetryAction = { completeShopPurchase(product, safeQty, transactionId) }
                 state.showError = true
                 actions.onDialogShow()
             } else {
@@ -976,13 +981,14 @@ fun MapScreen(
         ConfirmDialogOverlay(
             visible = state.confirmProduct != null && !hasChildOverlay,
             product = state.confirmProduct,
-            onConfirm = {
+            coinBalance = state.coin,
+            onConfirm = { quantity ->
                 val product = state.confirmProduct ?: return@ConfirmDialogOverlay
                 if (state.purchaseInFlight) return@ConfirmDialogOverlay
                 actions.onButtonClick()
                 val transactionId = state.pendingPurchaseTransactionId
                     ?: java.util.UUID.randomUUID().toString().also { state.pendingPurchaseTransactionId = it }
-                completeShopPurchase(product, transactionId)
+                completeShopPurchase(product, quantity, transactionId)
             },
             onDismiss = {
                 if (state.purchaseInFlight) return@ConfirmDialogOverlay
@@ -1696,7 +1702,7 @@ private val PreviewMapActions = object : MapScreenActions {
     override fun onRequestWheelAd() {}
     override fun onRequestCoinAd() {}
     override fun onRequestLivesAd() {}
-    override suspend fun onPurchaseProduct(product: ShopProductUi, transactionId: String) = true
+    override suspend fun onPurchaseProduct(product: ShopProductUi, quantity: Int, transactionId: String) = true
     override fun hasEnoughLives() = true
     override fun onStartGame(level: Int) {}
     override fun onNavigateBackToMenu() {}

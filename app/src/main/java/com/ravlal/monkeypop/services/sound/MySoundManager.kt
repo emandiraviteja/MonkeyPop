@@ -22,6 +22,12 @@ class MySoundManager(context: Context) : SoundManager(context) {
     private var popSampleId: Int = 0
     @Volatile
     private var popSampleLoaded: Boolean = false
+    @Volatile
+    private var scoreSampleId: Int = 0
+    @Volatile
+    private var scoreSampleLoaded: Boolean = false
+    @Volatile
+    private var lastScoreStreamId: Int = 0
     private val popStreak = AtomicInteger(0)
     private val lastPopAtMs = AtomicLong(0L)
 
@@ -59,14 +65,20 @@ class MySoundManager(context: Context) : SoundManager(context) {
             .setMaxStreams(6)
             .build()
         pool.setOnLoadCompleteListener { sp, sampleId, status ->
-            if (status == 0 && sp === popSoundPool && sampleId == popSampleId) {
-                popSampleLoaded = true
+            if (status == 0 && sp === popSoundPool) {
+                when (sampleId) {
+                    popSampleId -> popSampleLoaded = true
+                    scoreSampleId -> scoreSampleLoaded = true
+                }
             }
         }
         synchronized(popPoolLock) {
             popSoundPool = pool
             popSampleLoaded = false
+            scoreSampleLoaded = false
+            lastScoreStreamId = 0
             popSampleId = pool.load(appContext, R.raw.bubble_pop, 1)
+            scoreSampleId = pool.load(appContext, R.raw.calculate_score, 1)
         }
     }
 
@@ -86,6 +98,9 @@ class MySoundManager(context: Context) : SoundManager(context) {
             popSoundPool = null
             popSampleId = 0
             popSampleLoaded = false
+            scoreSampleId = 0
+            scoreSampleLoaded = false
+            lastScoreStreamId = 0
         }
         poolToRelease?.setOnLoadCompleteListener(null)
         poolToRelease?.release()
@@ -108,7 +123,32 @@ class MySoundManager(context: Context) : SoundManager(context) {
             playEscalatingPop()
             return
         }
+        if (event == MySoundEvent.CALCULATE_SCORE) {
+            playScoreSound()
+            return
+        }
         super.playSound(event)
+    }
+
+    private fun playScoreSound() {
+        if (!audioFocusAllowed || !soundState) return
+        stopScoreSound()
+        val pool = popSoundPool
+        val sample = scoreSampleId
+        if (pool != null && scoreSampleLoaded && sample > 0) {
+            lastScoreStreamId = pool.play(sample, 1.0f, 1.0f, 0, 0, 1.0f)
+        } else {
+            super.playSound(MySoundEvent.CALCULATE_SCORE)
+        }
+    }
+
+    /** Stops the win score-counter sound immediately when the dialog closes. */
+    fun stopScoreSound() {
+        val streamId = lastScoreStreamId
+        lastScoreStreamId = 0
+        if (streamId != 0) {
+            popSoundPool?.stop(streamId)
+        }
     }
 
     /** Reset pop pitch climb at the start of a new player shot. */

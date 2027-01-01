@@ -707,13 +707,15 @@ private fun MissionBonusChestCard(
                 )
                 ClaimActionPill(
                     label = "WATCH AD",
-                    subLabel = "+${reward.adCoins} + 1",
+                    subLabel = "+${reward.adCoins}",
+                    bonusIconRes = R.drawable.color_bubble,
+                    bonusCountLabel = "1",
                     enabled = !claimInFlight,
                     pulseScale = pulseScale,
                     scale = scale,
                     style = JungleButtonStyle.BLUE,
                     onClick = onClaimChestBoosterAd,
-                    modifier = Modifier.weight(1.25f)
+                    modifier = Modifier.weight(1.30f)
                 )
             }
         }
@@ -920,7 +922,7 @@ private fun MissionKindBadge(
         ) {
         when (kind) {
             DailyMissionKind.POP_COLOR_BUBBLES -> Image(
-                painter = painterResource(entry.mission.color?.drawableId ?: R.drawable.product_color_ball),
+                painter = painterResource(entry.mission.color?.drawableId ?: R.drawable.color_bubble),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.size(sizeDp * 0.68f)
@@ -932,13 +934,13 @@ private fun MissionKindBadge(
                 modifier = Modifier.size(sizeDp * 0.68f)
             )
             DailyMissionKind.USE_BOOSTERS -> Image(
-                painter = painterResource(R.drawable.product_bomb),
+                painter = painterResource(R.drawable.bomb_bubble),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.size(sizeDp * 0.68f)
             )
             DailyMissionKind.POP_BUBBLES -> Image(
-                painter = painterResource(R.drawable.product_color_ball),
+                painter = painterResource(R.drawable.target_pop),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.size(sizeDp * 0.66f)
@@ -1063,7 +1065,9 @@ private fun ClaimActionPill(
     scale: Float,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    style: JungleButtonStyle = JungleButtonStyle.GREEN
+    style: JungleButtonStyle = JungleButtonStyle.GREEN,
+    bonusIconRes: Int? = null,
+    bonusCountLabel: String? = null
 ) {
     Box(
         modifier = modifier
@@ -1125,6 +1129,30 @@ private fun ClaimActionPill(
                             fontSize = (8.8f * scale).coerceIn(8f, 10f).sp
                         )
                     )
+                    if (bonusIconRes != null && bonusCountLabel != null) {
+                        Text(
+                            text = "+",
+                            style = MissionTightStyle.copy(
+                                color = Color.White.copy(alpha = 0.9f),
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = (8.6f * scale).coerceIn(7.8f, 9.8f).sp
+                            )
+                        )
+                        Image(
+                            painter = painterResource(bonusIconRes),
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size((10.5f * scale).dp)
+                        )
+                        Text(
+                            text = bonusCountLabel,
+                            style = MissionTightStyle.copy(
+                                color = Color(0xFFFFF6B3),
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = (8.8f * scale).coerceIn(8f, 10f).sp
+                            )
+                        )
+                    }
                 }
             }
         }
@@ -1495,7 +1523,7 @@ private fun WeeklyStarChestTabContent(
                             )
                         )
                         Image(
-                            painter = painterResource(R.drawable.product_color_ball),
+                            painter = painterResource(R.drawable.color_bubble),
                             contentDescription = null,
                             modifier = Modifier.size((22f * scale).dp)
                         )
@@ -1529,13 +1557,15 @@ private fun WeeklyStarChestTabContent(
                     if (adAvailable) {
                         ClaimActionPill(
                             label = "WATCH AD",
-                            subLabel = "+${WeeklyStarChestPolicy.AD_COIN_REWARD} + 1",
+                            subLabel = "+${WeeklyStarChestPolicy.AD_COIN_REWARD}",
+                            bonusIconRes = R.drawable.color_bubble,
+                            bonusCountLabel = "1",
                             enabled = !claiming,
                             pulseScale = pulseScale,
                             scale = scale,
                             style = JungleButtonStyle.BLUE,
                             onClick = onClaimAd,
-                            modifier = Modifier.weight(1.25f)
+                            modifier = Modifier.weight(1.30f)
                         )
                     }
                 }

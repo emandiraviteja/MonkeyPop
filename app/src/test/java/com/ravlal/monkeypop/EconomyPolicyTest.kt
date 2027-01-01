@@ -44,4 +44,17 @@ class EconomyPolicyTest {
         assertEquals(0, EconomyPolicy.add(profile, Item.FIREBALL, -1).fireballs)
         assertEquals(0, EconomyPolicy.add(profile, Item.BOMB, -1).bombs)
     }
+
+    @Test fun bulkPurchaseChargesExactTotalAndRejectsInvalidQuantities() {
+        val price = UserProfileEntity.COLOR_BALL_PRICE
+        val bought = EconomyPolicy.purchase(UserProfileEntity(coins = price * 5 + 10), Item.COLOR_BALL, price * 5, quantity = 5)!!
+        assertEquals(10, bought.coins)
+        assertEquals(UserProfileEntity.STARTING_COLOR_BALLS + 5, bought.colorBalls)
+
+        assertNull(EconomyPolicy.purchase(UserProfileEntity(coins = price * 5 - 1), Item.COLOR_BALL, price * 5, quantity = 5))
+        assertNull(EconomyPolicy.purchase(UserProfileEntity(coins = price * 5), Item.COLOR_BALL, price, quantity = 5))
+        assertNull(EconomyPolicy.purchase(UserProfileEntity(coins = 10_000), Item.COLOR_BALL, 0, quantity = 0))
+        assertNull(EconomyPolicy.purchase(UserProfileEntity(coins = 10_000), Item.COLOR_BALL, -price, quantity = -1))
+        assertNull(EconomyPolicy.purchase(UserProfileEntity(coins = 10_000, bombs = Int.MAX_VALUE - 2), Item.BOMB, UserProfileEntity.BOMB_PRICE * 3, quantity = 3))
+    }
 }

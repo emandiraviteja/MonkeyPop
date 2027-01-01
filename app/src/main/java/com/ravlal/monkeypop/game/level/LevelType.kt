@@ -16,7 +16,7 @@ enum class LevelType {
     ECHO_SHOT, DECOY_BUBBLES, RISING_TIDE, COLOR_RELAY, PULSE_WAVE,
     DECOY_GATE_TIMED, COLLECT_GATE_TIMED,
     TICKING_BOMB, CHAMELEON, BOMB_CHAMELEON,
-    SPREADING_SAP, ICE_SHELL;
+    SPREADING_SAP, ICE_SHELL, SPLASH_PAINT;
 
     val balanceLimit: Int get() = when (this) {
         TRIPLE_BALANCE, DOUBLE_BALANCE -> 8
@@ -43,7 +43,7 @@ enum class LevelType {
             DROP_RESCUE, LOCKED, OBSTACLE, MIXED, TIMED, SHIFTING_HEX, BLACKOUT_SHOTS, MAGNET_ZONES,
             GRAVITY_FLIP, COLOR_CHAIN, PORTAL_PAIR, MOVING_GATE, BUBBLE_SHIELD, ECHO_SHOT,
             DECOY_BUBBLES, RISING_TIDE, COLOR_RELAY, PULSE_WAVE, DECOY_GATE_TIMED,
-            TICKING_BOMB, CHAMELEON, BOMB_CHAMELEON, ICE_SHELL -> R.drawable.target_pop
+            TICKING_BOMB, CHAMELEON, BOMB_CHAMELEON, ICE_SHELL, SPLASH_PAINT -> R.drawable.target_pop
         }
 
     val animalDrawableId: Int
@@ -55,7 +55,7 @@ enum class LevelType {
             DROP_RESCUE, LOCKED, OBSTACLE, MIXED, TIMED, SHIFTING_HEX, BLACKOUT_SHOTS, MAGNET_ZONES,
             GRAVITY_FLIP, COLOR_CHAIN, PORTAL_PAIR, MOVING_GATE, BUBBLE_SHIELD, ECHO_SHOT,
             DECOY_BUBBLES, RISING_TIDE, COLOR_RELAY, PULSE_WAVE, DECOY_GATE_TIMED,
-            TICKING_BOMB, CHAMELEON, BOMB_CHAMELEON, ICE_SHELL -> R.drawable.monkey_target_pop
+            TICKING_BOMB, CHAMELEON, BOMB_CHAMELEON, ICE_SHELL, SPLASH_PAINT -> R.drawable.monkey_target_pop
         }
 
     val targetStringId: Int
@@ -94,5 +94,6 @@ enum class LevelType {
             BOMB_CHAMELEON -> R.string.txt_level_type_bomb_chameleon
             SPREADING_SAP -> R.string.txt_level_type_spreading_sap
             ICE_SHELL -> R.string.txt_level_type_ice_shell
+            SPLASH_PAINT -> R.string.txt_level_type_splash_paint
         }
 }

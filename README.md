@@ -73,7 +73,7 @@ Developed by **Emandi Raviteja**
 
 ## Key Features
 
-- **700 Levels & Signature Mechanics:** Classic Pop & Collect plus **Ice Shell**, **Honey Sap (`spreading_sap`)**, **Ticking Bombs**, **Chameleon Bubbles**, **Timber Fortress Wood Blocks**, **Timed**, **Shifting Hex**, **Color Chain**, **Echo Shot**, **Gravity Flip**, **Rising Tide**, **Key Collection**, **Double Shooter**, **Moving Launcher**, **Portal Pair**, and **Moving Gate**.
+- **700 Levels & Signature Mechanics:** Classic Pop & Collect plus **Paint Splash (`splash_paint`)**, **Ice Shell**, **Honey Sap (`spreading_sap`)**, **Ticking Bombs**, **Chameleon Bubbles**, **Timber Fortress Wood Blocks**, **Timed**, **Shifting Hex**, **Color Chain**, **Echo Shot**, **Gravity Flip**, **Rising Tide**, **Key Collection**, **Double Shooter**, **Moving Launcher**, **Portal Pair**, and **Moving Gate**.
 - **Google Play Games Integration:** 3 live leaderboards, 42 published achievement medallions, auto cloud sync/restore across devices, and a quick **Trophy** button on the map plus **Medals** / **Scores** buttons and **Next Star Badge** goal inside the Player Profile.
 - **Smart In-App Updates & Changelog:** Non-blocking Google Play Flexible background updates with a custom `v1.0.0.14 → v1.0.0.15` version transition pill, plus a local **What's New** popup after upgrading (reopenable anytime from **Settings → Help → What's New**).
 - **Daily & Weekly Retention Loops:** 7-day Daily Login streak calendar, **Daily Missions + 5/5 Bonus Chest**, **Weekly Star Chest (8-week rotating missions)**, Daily Bonus Wheel (**1 free spin + up to 5 ad spins/day**), and quiet-hour-safe WorkManager reminders.
@@ -299,8 +299,8 @@ Level loading is unified by [`app/level-index.gradle`](app/level-index.gradle) a
 | :---: | --- | --- | --- |
 | ✅ | `1–100` | `ice_shell` (34), `pop` (14), `shifting_hex` (14), `color_chain` (12), `echo_shot` (11), `gravity_flip` (8), `rising_tide` (7) | Opening variety curve, tutorials (`1–3, 7, 10, 12`), Ice Shell introduced at `L16` |
 | ✅ | `101–150` | `collect` (24), `spreading_sap` (26) | Banana-drop chapter + **Honey Sap** (`125–150`, `L150` Royal Honeycomb finale) |
-| ✅ | `151–200` | `pop` (25), `collect` (25) | Alternating modes, wood + ice from `L175+`, `L200` Big Banana boss |
-| ✅ | `201–300` | `pop` (42), `collect` (40), `timed` (18) | Wave pacing (`45–60s` timed), wood & ice, Big Banana bosses every 10 levels |
+| ✅ | `151–200` | `pop` (25), `splash_paint` (25) | Alternating **Pop** & **Paint Splash** (even levels), tuned `186–200`, `L200` Rainbow Burst finale |
+| ✅ | `201–300` | `pop` (50), `collect` (30), `timed` (20) | Strictly every 5th level **timed** (`45–60s`), wood & ice, balanced `24`-ball timers |
 | ✅ | `301–400` | `ticking_bomb` (30), `chameleon` (30), `bomb_chameleon` (40) | Instant Game Over bombs at `0`, color-shifting chameleons, hybrid chapter |
 | ✅ | `401–500` | `ticking_bomb` (25), `chameleon` (25), `bomb_chameleon` (50) | **60s timed** master mix (ice + timer + bomb + chameleon + wood) |
 | ✅ | `501–600` | `obstacle` (53), `ice_shell` (22), `ticking_bomb` (9), `chameleon` (8), `bomb_chameleon` (8) | **Timber Fortress**: 100 unique silhouettes, small/large wood + locked + timed |
@@ -327,9 +327,9 @@ Level loading is unified by [`app/level-index.gradle`](app/level-index.gradle) a
 | 121–130 | `spreading_sap` (6), `collect` (4) | 9–10 | 15–18 | 9–10 | 2 / lvl |
 | 131–140 | `spreading_sap` (10) | 11–12 | 19–20 | 11–12 | 2 / lvl |
 | 141–150 | `spreading_sap` (10) | 13–14 | 21–22 | 13–14 | 2 / lvl |
-| 151–200 | `pop` (25), `collect` (25) | 7–83 | 14–26 | 0–13 | 2 / lvl |
-| 201–250 | `pop` (21), `collect` (20), `timed` (9) | 10–97 | 17–26 · 50–60s | 0–22 | 2 / lvl |
-| 251–300 | `pop` (21), `collect` (20), `timed` (9) | 13–108 | 17–28 · 45–55s | 0–25 | 2 / lvl |
+| 151–200 | `pop` (25), `splash_paint` (25) | 7–83 | 14–26 | 3–7 paint bubbles | 2 / lvl |
+| 201–250 | `pop` (25), `collect` (15), `timed` (10) | 10–97 | 17–26 · 55–60s | 0–22 | 2 / lvl |
+| 251–300 | `pop` (25), `collect` (15), `timed` (10) | 13–108 | 17–28 · 45–55s | 0–25 | 2 / lvl |
 | 301–330 | `ticking_bomb` (30) | 50–83 | 17–27 | — | 2 / lvl |
 | 331–360 | `chameleon` (30) | 54–81 | 19–26 | — | 2 / lvl |
 | 361–400 | `bomb_chameleon` (40) | 51–79 | 19–28 | — | 2 / lvl |
@@ -345,7 +345,7 @@ Level loading is unified by [`app/level-index.gradle`](app/level-index.gradle) a
 | 661–680 | `portal_pair` (20) | 79–122 | 45–62 | mid-board horizontal warp | 2 / lvl |
 | 681–700 | `moving_gate` (20) | 90–114 | 54–64 | shifting gate (`o`) row | 2 / lvl |
 
-**L1–L700 mode totals:** `bomb_chameleon` (98), `collect` (89), `pop` (81), `ticking_bomb` (64), `chameleon` (63), `ice_shell` (56), `obstacle` (53), `double_shooter` (30), `spreading_sap` (26), `moving_launcher` (20), `portal_pair` (20), `moving_gate` (20), `timed` (18), `shifting_hex` (14), `color_chain` (12), `echo_shot` (11), `key_collection` (10), `gravity_flip` (8), `rising_tide` (7).
+**L1–L700 mode totals:** `bomb_chameleon` (98), `pop` (89), `ticking_bomb` (64), `chameleon` (63), `ice_shell` (56), `collect` (54), `obstacle` (53), `double_shooter` (30), `spreading_sap` (26), `splash_paint` (25), `moving_launcher` (20), `portal_pair` (20), `moving_gate` (20), `timed` (20), `shifting_hex` (14), `color_chain` (12), `echo_shot` (11), `key_collection` (10), `gravity_flip` (8), `rising_tide` (7).
 
 </details>
 
@@ -444,7 +444,7 @@ app/
         dialogs/                  Shared jungle dialogs (Settings, Profile, Update, etc.)
         components/               Ads, HUD, effects, day/night helpers
         theme/                    Theme & ResponsiveMetrics.kt
-  src/test/                       258 JVM unit tests (60 suites)
+  src/test/                       265 JVM unit tests (62 suites)
   src/androidTest/                Instrumentation & encrypted DB tests
 play-console/leaderboards/        512×512 PNG icons for the 3 Play leaderboards
 ```
@@ -464,7 +464,7 @@ play-console/leaderboards/        512×512 PNG icons for the 3 Play leaderboards
 ### Common Commands
 
 ```sh
-# Run all JVM unit tests (258 tests)
+# Run all JVM unit tests (265 tests)
 ./gradlew :app:testDebugUnitTest
 
 # Build debug APK (uses Google test ad IDs)
@@ -505,6 +505,18 @@ MonkeyPop publishes **directly from Gradle to Google Play Store** — no manual 
 ---
 
 ## Release History
+
+### `v1.0.0.20` *(Unreleased — `dev`)*
+
+- **New `SPLASH_PAINT` (`splash_paint`) Level Type (`L152–L200` even, 25 levels):** Deterministic placement (`3 → 7` paint bubbles via `PaintSplashRules.kt`, `RAINBOW_BURST` finale on `L200`), popping splashes all 6 adjacent normal bubbles to the paint color, orbiting droplet badge + paint burst VFX, `PAINT_CHECKPOINT_FLAG` checkpoint support, pink remaining HUD pill & `"Paint Splashed!"` toast, and `PaintSplashRulesTest` (`5` tests).
+- **Level Pacing & Balance (`L186–L200`, `L201–L300`):** Tuned `L186`, `L187`, `L188`, `L192`, `L195`, `L198`, `L199` (redesigned symmetrical layout, fixed `target: 77 → 82` click validation bug), and `L200`; reorganized `L201–L300` so strictly every 5th level is `timed` (`50 pop / 30 collect / 20 timed`, `45–60s`).
+- **Timed Level Top HUD Redesign (`GameScreen.kt`):** Kept Score + `Best` + 3-star progress bar on timed levels, made center `LV` pill single-line, moved the countdown to a dedicated roomier sub-strip stopwatch pill (`TimedHudBadge`, matching `BalanceHud`), and synced `hudBarHeight` via `computeExtraHudHeight`.
+- **Premium Extra Time / Extra Moves Dialog (`GameDialogs.kt`):** Added custom animated golden stopwatch medallion (`ExtraTimeHeroMedallion`) with rotating sunburst rays & pulsing `+5s` badge, inset cream offer card, anchored balance bar, floating `BEST` badge on the free ad option, pill-rounded single-row action buttons (`[banana] 60` / `[play] FREE`), compact glossy red `Quit` pill, and safe wooden-frame padding (`10.8%` horizontal, `16.8%` top, `9.5%` bottom).
+- **Score Formatting Bug Fix (`CompactNumber.kt`):** Fixed `removeSuffix(".0K")` / `removeSuffix(".0M")` dropping the `K`/`M` suffix on exact thousands/millions (e.g., `1000` showed `"1"` instead of `"1K"`); added `CompactNumberTest`.
+- **Shop Bulk Cart Purchase (`ConfirmDialogOverlay`, `EconomyPolicy`, `UserProfileRepository`):** Added a `− / qty / + / MAX` quantity selector capped by current banana balance (up to `999`), live `Total` vs `Have` summary bar, `×N` badge on both the product card and reward popup, `Buy ×N` label, and atomic single-transaction Room + receipt persistence with overflow & idempotency checks (`EconomyPolicyTest` bulk tests).
+- **Clean Booster & Banana Reward Artwork (`MapDialogs.kt`):** Added `cleanRewardDrawableRes` to swap baked-count `product_*` artwork (`product_color_ball`, `product_fireball`, `product_bomb`, `product_coin_25`) to clean text-free assets (`color_bubble`, `fire_bubble`, `bomb_bubble`, `banana_coin`) whenever a custom count/label is shown, rendering short badges like `×4` inline where `X1` used to sit instead of stacking a conflicting pill.
+- **Win Score Counter Audio (`calculate_score.m4a`, `MySoundManager.kt`, `MonkeyPopNavHost.kt`):** Replaced the `3.12s` (`28 KB`) score counter clip with silence-trimmed `mixkit-final-level-bonus-2061` (`1.90s`, `21 KB`, `32 kHz` AAC, `60ms` fade-out) and added `stopScoreSound()` triggered on Win `Next` / `Home` so audio never bleeds past dialog dismiss.
+- **Daily Missions Bonus Buttons & Icons (`DailyMissionsDialog.kt`):** Updated Daily **5/5 Bonus** and Weekly Star Chest `WATCH AD` buttons to show `[banana] +10 + [color_bubble] 1` / `[banana] +30 + [color_bubble] 1` via `ClaimActionPill` instead of ambiguous `+10 + 1`, swapped the Weekly chest preview icon to clean `color_bubble`, and fixed mission row badges (`POP_BUBBLES` → `target_pop`, `USE_BOOSTERS` → `bomb_bubble`, `POP_COLOR_BUBBLES` fallback → `color_bubble`).
 
 ### `v1.0.0.19` *(Internal Testing)*
 

@@ -2,8 +2,13 @@ package com.ravlal.monkeypop.ui.dialogs
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -28,6 +33,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,13 +49,17 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -498,149 +508,213 @@ fun ExtraMoveDialogOverlay(
             )
             val hasBothOffers = coinBalance != null && canWatchAd
             val hasNearMissBadge = isNearMiss && !targetBadgeText.isNullOrBlank()
-            val offerShortLabel = if (extraTime) "+5s" else "+${UserProfileEntity.EXTRA_MOVES_COUNT} Moves"
             val offerHeadline = if (extraTime) {
-                "Get 5 more seconds!"
+                "Add 5 More Seconds!"
             } else {
-                "Get ${UserProfileEntity.EXTRA_MOVES_COUNT} more moves!"
+                "Add ${UserProfileEntity.EXTRA_MOVES_COUNT} More Moves!"
             }
-            val headlineSize = (cardWidth.value * 0.062f).coerceIn(15f, 20f).sp
-            val badgeTextSize = (cardWidth.value * 0.048f).coerceIn(12f, 15f).sp
-            val balanceTextSize = (cardWidth.value * 0.046f).coerceIn(12f, 15f).sp
-            val heroSize = cardWidth * (if (hasNearMissBadge) 0.27f else 0.31f)
-            val tileHeight = cardWidth * 0.23f
-            val singleButtonHeight = cardWidth * 0.17f
-            val priceTextSize = (cardWidth.value * 0.068f).coerceIn(17f, 22f).sp
-            val subLabelSize = (cardWidth.value * 0.044f).coerceIn(12f, 14f).sp
-            val singleLabelSize = (cardWidth.value * 0.058f).coerceIn(15f, 19f).sp
+            val offerSubtitle = when {
+                isNearMiss -> "So close — keep your streak alive!"
+                extraTime -> "Beat the clock and claim victory!"
+                else -> "Finish the board and claim victory!"
+            }
+            val headlineSize = (cardWidth.value * 0.057f).coerceIn(14.5f, 19.5f).sp
+            val subtitleSize = (cardWidth.value * 0.039f).coerceIn(11f, 13f).sp
+            val badgeTextSize = (cardWidth.value * 0.042f).coerceIn(11f, 13.5f).sp
+            val balanceTextSize = (cardWidth.value * 0.044f).coerceIn(12f, 14.5f).sp
+            val heroSize = cardWidth * (if (hasNearMissBadge) 0.28f else 0.33f)
+            val tileHeight = cardWidth * 0.175f
+            val singleButtonHeight = cardWidth * 0.16f
+            val priceTextSize = (cardWidth.value * 0.066f).coerceIn(17f, 22f).sp
+            val singleLabelSize = (cardWidth.value * 0.056f).coerceIn(15f, 18.5f).sp
 
             JungleDialogCard(
                 title = com.ravlal.monkeypop.game.NearMissPolicy.dialogTitle(isNearMiss, extraTime),
                 cardWidth = cardWidth,
                 showCloseButton = true,
                 onCloseClick = onDecline,
-                contentTopPadding = cardWidth * 0.155f,
-                contentBottomPadding = cardWidth * 0.065f,
-                contentHorizontalPadding = cardWidth * 0.068f,
+                contentTopPadding = cardWidth * 0.168f,
+                contentBottomPadding = cardWidth * 0.095f,
+                contentHorizontalPadding = cardWidth * 0.108f,
                 modifier = Modifier.popInEntrance(delayIndex = 0)
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(cardWidth * 0.030f)
+                    verticalArrangement = Arrangement.spacedBy(cardWidth * 0.028f)
                 ) {
-                    // Hero illustration with warm radial glow
+                    // Premium inset offer showcase card
                     Box(
                         modifier = Modifier
-                            .size(heroSize * 1.18f)
-                            .popInEntrance(delayIndex = 0),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        Color(0xFFFFE57F).copy(alpha = 0.65f),
-                                        Color(0xFFFFB300).copy(alpha = 0.18f),
-                                        Color.Transparent
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color(0xFFFFFEF8),
+                                        Color(0xFFFFF4D6),
+                                        Color(0xFFFDE3A8)
                                     )
                                 )
                             )
-                        }
-                        Image(
-                            painter = painterResource(id = R.drawable.extra_move),
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(heroSize)
-                        )
-                    }
-
-                    if (hasNearMissBadge) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(Color(0xFFFFF176), Color(0xFFFFB300))
-                                    )
-                                )
-                                .border(
-                                    width = 1.8.dp,
-                                    color = Color(0xFF9E5100),
-                                    shape = RoundedCornerShape(50)
-                                )
-                                .padding(horizontal = 13.dp, vertical = 4.dp)
-                                .popInEntrance(delayIndex = 1),
-                            contentAlignment = Alignment.Center
+                            .border(
+                                width = 1.6.dp,
+                                brush = Brush.verticalGradient(
+                                    listOf(Color(0xFFF0C97B), Color(0xFFD09742))
+                                ),
+                                shape = RoundedCornerShape(18.dp)
+                            )
+                            .padding(
+                                top = cardWidth * 0.032f,
+                                bottom = cardWidth * 0.038f,
+                                start = cardWidth * 0.036f,
+                                end = cardWidth * 0.036f
+                            )
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(cardWidth * 0.018f)
                         ) {
+                            if (extraTime) {
+                                ExtraTimeHeroMedallion(
+                                    size = heroSize,
+                                    bonusLabel = "+5s",
+                                    modifier = Modifier.popInEntrance(delayIndex = 0)
+                                )
+                            } else {
+                                ExtraMovesHeroShowcase(
+                                    size = heroSize,
+                                    modifier = Modifier.popInEntrance(delayIndex = 0)
+                                )
+                            }
+
+                            if (hasNearMissBadge) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                listOf(Color(0xFFFFF176), Color(0xFFFFB300))
+                                            )
+                                        )
+                                        .border(
+                                            width = 1.6.dp,
+                                            color = Color(0xFF9E5100),
+                                            shape = RoundedCornerShape(50)
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = 3.dp)
+                                        .popInEntrance(delayIndex = 1),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = targetBadgeText,
+                                        fontFamily = BalooFontFamily,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = badgeTextSize,
+                                        style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                                        color = Color(0xFF4E2300),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+
                             Text(
-                                text = targetBadgeText,
+                                text = offerHeadline,
+                                modifier = Modifier.fillMaxWidth(),
                                 fontFamily = BalooFontFamily,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = badgeTextSize,
-                                color = Color(0xFF4E2300),
+                                fontSize = headlineSize,
+                                lineHeight = headlineSize * 1.1f,
+                                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                                color = JunglePalette.TextDark,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = offerSubtitle,
+                                modifier = Modifier.fillMaxWidth(),
+                                fontFamily = BalooFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = subtitleSize,
+                                lineHeight = subtitleSize * 1.15f,
+                                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                                color = Color(0xFF8C5A2B),
+                                textAlign = TextAlign.Center,
                                 maxLines = 1
                             )
                         }
                     }
 
-                    // Headline + compact banana balance chip
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(cardWidth * 0.018f)
-                    ) {
-                        Text(
-                            text = offerHeadline,
-                            modifier = Modifier.fillMaxWidth(),
-                            fontFamily = BalooFontFamily,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = headlineSize,
-                            color = JunglePalette.TextDark,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1
-                        )
-                        if (coinBalance != null) {
+                    // Anchored balance bar
+                    if (coinBalance != null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0x66F3CFA0))
+                                .border(
+                                    width = 1.dp,
+                                    color = Color(0x99CFA063),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Your balance",
+                                fontFamily = BalooFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = subtitleSize,
+                                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                                color = Color(0xFF7B4A22),
+                                maxLines = 1
+                            )
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
-                                    .background(Color(0xFFFFF3CC))
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(Color(0xFFFFFCF0), Color(0xFFFFEAB5))
+                                        )
+                                    )
                                     .border(
-                                        width = 1.5.dp,
-                                        color = Color(0xFFD5A547),
+                                        width = 1.4.dp,
+                                        color = Color(0xFFC9933B),
                                         shape = RoundedCornerShape(50)
                                     )
-                                    .padding(horizontal = 11.dp, vertical = 3.dp),
+                                    .padding(horizontal = 9.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Image(
                                     painter = painterResource(id = R.drawable.banana_coin),
                                     contentDescription = "Bananas",
                                     contentScale = ContentScale.Fit,
-                                    modifier = Modifier.size((cardWidth * 0.056f).coerceIn(16.dp, 21.dp))
+                                    modifier = Modifier.size((cardWidth * 0.052f).coerceIn(15.dp, 19.dp))
                                 )
                                 Text(
-                                    text = "${compactCount(coinBalance)} bananas",
+                                    text = compactCount(coinBalance),
                                     fontFamily = BalooFontFamily,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.ExtraBold,
                                     fontSize = balanceTextSize,
-                                    color = Color(0xFF5E3400),
+                                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                                    color = Color(0xFF4E2300),
                                     maxLines = 1
                                 )
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(cardWidth * 0.008f))
-
                     if (hasBothOffers) {
-                        // Side-by-side glossy 3D choice cards (no cramped 3-row stack)
+                        // Side-by-side glossy 3D choice cards with BEST badge on free ad option
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(top = 4.dp)
                                 .popInEntrance(delayIndex = 1),
-                            horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.032f),
+                            horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.030f),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             ContinueChoiceTile(
@@ -649,54 +723,39 @@ fun ExtraMoveDialogOverlay(
                                 onClick = onBuyWithCoins,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Image(
-                                            painter = painterResource(id = R.drawable.banana_coin),
-                                            contentDescription = null,
-                                            contentScale = ContentScale.Fit,
-                                            modifier = Modifier.size((cardWidth * 0.068f).coerceIn(20.dp, 26.dp))
-                                        )
-                                        OutlinedBalooText(
-                                            text = "${UserProfileEntity.EXTRA_MOVES_PRICE}",
-                                            fontSize = priceTextSize,
-                                            fillColor = JungleButtonStyle.GREEN.textColor,
-                                            outlineColor = JungleButtonStyle.GREEN.textOutline,
-                                            outlineWidthDp = 2.dp
-                                        )
-                                    }
+                                    Image(
+                                        painter = painterResource(id = R.drawable.banana_coin),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.size((cardWidth * 0.068f).coerceIn(20.dp, 26.dp))
+                                    )
                                     OutlinedBalooText(
-                                        text = offerShortLabel,
-                                        fontSize = subLabelSize,
-                                        fillColor = Color(0xFFFFFDE7),
+                                        text = "${UserProfileEntity.EXTRA_MOVES_PRICE}",
+                                        fontSize = priceTextSize,
+                                        fillColor = JungleButtonStyle.GREEN.textColor,
                                         outlineColor = JungleButtonStyle.GREEN.textOutline,
-                                        outlineWidthDp = 1.6.dp
+                                        outlineWidthDp = 2.dp
                                     )
                                 }
                             }
 
-                            ContinueChoiceTile(
-                                style = JungleButtonStyle.BLUE,
-                                height = tileHeight,
-                                onClick = onWatchAd,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                            Box(modifier = Modifier.weight(1f)) {
+                                ContinueChoiceTile(
+                                    style = JungleButtonStyle.BLUE,
+                                    height = tileHeight,
+                                    onClick = onWatchAd,
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         AdPlayBadgeIcon(
-                                            size = (cardWidth * 0.062f).coerceIn(18.dp, 23.dp)
+                                            size = (cardWidth * 0.060f).coerceIn(18.dp, 23.dp)
                                         )
                                         OutlinedBalooText(
                                             text = "FREE",
@@ -706,12 +765,31 @@ fun ExtraMoveDialogOverlay(
                                             outlineWidthDp = 2.dp
                                         )
                                     }
-                                    OutlinedBalooText(
-                                        text = "Watch Ad",
-                                        fontSize = subLabelSize,
-                                        fillColor = JungleButtonStyle.BLUE.textColor,
-                                        outlineColor = JungleButtonStyle.BLUE.textOutline,
-                                        outlineWidthDp = 1.6.dp
+                                }
+                                // Floating golden BEST badge tucked onto the top lip of the free option
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .offset(y = (-8).dp)
+                                        .zIndex(1f)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(Color(0xFFFFF59D), Color(0xFFFFC107), Color(0xFFF57F17))
+                                            )
+                                        )
+                                        .border(1.2.dp, Color(0xFF5A2A00), RoundedCornerShape(50))
+                                        .padding(horizontal = 8.dp, vertical = 1.5.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "BEST",
+                                        fontFamily = BalooFontFamily,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = (cardWidth.value * 0.032f).coerceIn(9f, 11f).sp,
+                                        style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                                        color = Color(0xFF4A2000),
+                                        maxLines = 1
                                     )
                                 }
                             }
@@ -722,7 +800,7 @@ fun ExtraMoveDialogOverlay(
                             onClick = onBuyWithCoins,
                             height = singleButtonHeight,
                             modifier = Modifier
-                                .fillMaxWidth(0.86f)
+                                .fillMaxWidth(0.90f)
                                 .popInEntrance(delayIndex = 1)
                         ) {
                             Row(
@@ -736,7 +814,7 @@ fun ExtraMoveDialogOverlay(
                                     modifier = Modifier.size((cardWidth * 0.066f).coerceIn(20.dp, 25.dp))
                                 )
                                 OutlinedBalooText(
-                                    text = "${UserProfileEntity.EXTRA_MOVES_PRICE} • $offerShortLabel",
+                                    text = "${UserProfileEntity.EXTRA_MOVES_PRICE}",
                                     fontSize = singleLabelSize,
                                     fillColor = JungleButtonStyle.GREEN.textColor,
                                     outlineColor = JungleButtonStyle.GREEN.textOutline,
@@ -750,7 +828,7 @@ fun ExtraMoveDialogOverlay(
                             onClick = onWatchAd,
                             height = singleButtonHeight,
                             modifier = Modifier
-                                .fillMaxWidth(0.86f)
+                                .fillMaxWidth(0.90f)
                                 .popInEntrance(delayIndex = 1)
                         ) {
                             Row(
@@ -761,9 +839,9 @@ fun ExtraMoveDialogOverlay(
                                     size = (cardWidth * 0.064f).coerceIn(19.dp, 24.dp)
                                 )
                                 OutlinedBalooText(
-                                    text = "Watch Ad • $offerShortLabel",
+                                    text = "FREE",
                                     fontSize = singleLabelSize,
-                                    fillColor = JungleButtonStyle.BLUE.textColor,
+                                    fillColor = Color(0xFFFFF59D),
                                     outlineColor = JungleButtonStyle.BLUE.textOutline,
                                     outlineWidthDp = 2.dp
                                 )
@@ -771,30 +849,409 @@ fun ExtraMoveDialogOverlay(
                         }
                     }
 
-                    // Subtle low-emphasis Quit action (top-right X also quits)
+                    // Compact glossy red Quit pill (same size as before)
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        JungleButtonStyle.RED.top,
+                                        JungleButtonStyle.RED.mid,
+                                        JungleButtonStyle.RED.bottom
+                                    )
+                                )
+                            )
+                            .border(1.4.dp, JungleButtonStyle.RED.border, RoundedCornerShape(50))
                             .clickable(
                                 role = Role.Button,
                                 onClick = onDecline
                             )
-                            .padding(horizontal = 24.dp, vertical = 6.dp),
+                            .padding(horizontal = 28.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
+                        OutlinedBalooText(
                             text = "Quit",
-                            fontFamily = BalooFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = (cardWidth.value * 0.048f).coerceIn(13f, 16f).sp,
-                            color = Color(0xFF7A4B2A),
-                            textDecoration = TextDecoration.Underline
+                            fontSize = (cardWidth.value * 0.044f).coerceIn(12.5f, 15f).sp,
+                            fillColor = JungleButtonStyle.RED.textColor,
+                            outlineColor = JungleButtonStyle.RED.textOutline,
+                            outlineWidthDp = 1.6.dp
                         )
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ExtraMovesHeroShowcase(
+    size: Dp,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "extraMovesGlow")
+    val rayAngle by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 16000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "movesRayRotation"
+    )
+    Box(
+        modifier = modifier.size(size * 1.18f),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawHeroSunburst(rayAngle = rayAngle, accent = Color(0xFFFFD54F))
+        }
+        Image(
+            painter = painterResource(id = R.drawable.extra_move),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(size)
+        )
+    }
+}
+
+@Composable
+private fun ExtraTimeHeroMedallion(
+    size: Dp,
+    bonusLabel: String,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "extraTimeHero")
+    val rayAngle by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 16000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "timeRayRotation"
+    )
+    val badgePulse by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.07f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 750, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "bonusBadgePulse"
+    )
+    Box(
+        modifier = modifier.size(size * 1.18f),
+        contentAlignment = Alignment.Center
+    ) {
+        // Rotating sunburst rays + warm golden halo + custom vector stopwatch
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawHeroSunburst(rayAngle = rayAngle, accent = Color(0xFFFFCA28))
+
+            val cx = this.size.width * 0.48f
+            val cy = this.size.height * 0.54f
+            val r = this.size.minDimension * 0.34f
+            val center = Offset(cx, cy)
+            val outline = Color(0xFF4A2006)
+            val outlineW = (r * 0.085f).coerceAtLeast(2.2.dp.toPx())
+
+            // Soft ground shadow under medallion
+            drawCircle(
+                color = Color(0x38502404),
+                radius = r * 1.02f,
+                center = Offset(cx, cy + r * 0.13f)
+            )
+
+            // Side angled pusher ears
+            for (angleDeg in listOf(-42f, 42f)) {
+                rotate(degrees = angleDeg, pivot = center) {
+                    val earW = r * 0.30f
+                    val earH = r * 0.22f
+                    val earLeft = cx - earW * 0.5f
+                    val earTop = cy - r * 1.18f
+                    drawRoundRect(
+                        color = outline,
+                        topLeft = Offset(earLeft - outlineW * 0.5f, earTop - outlineW * 0.5f),
+                        size = Size(earW + outlineW, earH + outlineW),
+                        cornerRadius = CornerRadius(earH * 0.45f, earH * 0.45f)
+                    )
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            listOf(Color(0xFFFFF4A3), Color(0xFFFFB300), Color(0xFFC86A00)),
+                            startY = earTop,
+                            endY = earTop + earH
+                        ),
+                        topLeft = Offset(earLeft, earTop),
+                        size = Size(earW, earH),
+                        cornerRadius = CornerRadius(earH * 0.42f, earH * 0.42f)
+                    )
+                }
+            }
+
+            // Top crown stem & gold loop ring
+            val ringCenter = Offset(cx, cy - r * 1.24f)
+            drawCircle(
+                color = outline,
+                radius = r * 0.19f,
+                center = ringCenter,
+                style = Stroke(width = r * 0.12f + outlineW * 0.7f)
+            )
+            drawCircle(
+                brush = Brush.verticalGradient(
+                    listOf(Color(0xFFFFF7B2), Color(0xFFFFC107), Color(0xFFB85E00))
+                ),
+                radius = r * 0.19f,
+                center = ringCenter,
+                style = Stroke(width = r * 0.105f)
+            )
+            val stemW = r * 0.24f
+            val stemH = r * 0.24f
+            val stemTop = cy - r * 1.15f
+            drawRoundRect(
+                color = outline,
+                topLeft = Offset(cx - stemW * 0.5f - outlineW * 0.4f, stemTop - outlineW * 0.3f),
+                size = Size(stemW + outlineW * 0.8f, stemH + outlineW * 0.6f),
+                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+            )
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    listOf(Color(0xFFC86A00), Color(0xFFFFF4A3), Color(0xFFE08800)),
+                    startX = cx - stemW * 0.5f,
+                    endX = cx + stemW * 0.5f
+                ),
+                topLeft = Offset(cx - stemW * 0.5f, stemTop),
+                size = Size(stemW, stemH),
+                cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+            )
+
+            // Outer dark espresso outline + 3D beveled gold bezel
+            drawCircle(color = outline, radius = r * 1.04f, center = center)
+            drawCircle(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0xFFFFF8B8), Color(0xFFFFC61E), Color(0xFFB85D00)),
+                    startY = cy - r,
+                    endY = cy + r
+                ),
+                radius = r * 0.98f,
+                center = center
+            )
+            // Metallic top specular arc on gold bezel
+            drawArc(
+                color = Color.White.copy(alpha = 0.65f),
+                startAngle = -148f,
+                sweepAngle = 115f,
+                useCenter = false,
+                topLeft = Offset(cx - r * 0.90f, cy - r * 0.90f),
+                size = Size(r * 1.80f, r * 1.80f),
+                style = Stroke(width = r * 0.08f, cap = StrokeCap.Round)
+            )
+
+            // Inner espresso groove + crisp ivory clock dial
+            val faceR = r * 0.78f
+            drawCircle(color = Color(0xFF7B3E07), radius = faceR * 1.045f, center = center)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFFFFFFFF), Color(0xFFFFF9E6), Color(0xFFF6DFAB)),
+                    center = Offset(cx - faceR * 0.18f, cy - faceR * 0.22f),
+                    radius = faceR * 1.35f
+                ),
+                radius = faceR,
+                center = center
+            )
+
+            // Active emerald countdown sweep wedge (+5s energy)
+            drawArc(
+                brush = Brush.sweepGradient(
+                    colors = listOf(
+                        Color(0x4481C784),
+                        Color(0x9943A047),
+                        Color(0xCC2E7D32),
+                        Color(0x4481C784)
+                    ),
+                    center = center
+                ),
+                startAngle = -90f,
+                sweepAngle = 240f,
+                useCenter = true,
+                topLeft = Offset(cx - faceR * 0.92f, cy - faceR * 0.92f),
+                size = Size(faceR * 1.84f, faceR * 1.84f)
+            )
+            // Bright emerald outer arc rim
+            drawArc(
+                color = Color(0xFF2E9E1E),
+                startAngle = -90f,
+                sweepAngle = 240f,
+                useCenter = false,
+                topLeft = Offset(cx - faceR * 0.89f, cy - faceR * 0.89f),
+                size = Size(faceR * 1.78f, faceR * 1.78f),
+                style = Stroke(width = faceR * 0.085f, cap = StrokeCap.Round)
+            )
+
+            // Crisp 12-hour dial ticks
+            for (i in 0 until 12) {
+                val rad = Math.toRadians((i * 30 - 90).toDouble())
+                val cardinal = i % 3 == 0
+                val inner = faceR * if (cardinal) 0.72f else 0.81f
+                val outer = faceR * 0.92f
+                drawLine(
+                    color = if (cardinal) Color(0xFF4A2006) else Color(0xFF9C6B37),
+                    start = Offset(
+                        cx + (cos(rad) * inner).toFloat(),
+                        cy + (sin(rad) * inner).toFloat()
+                    ),
+                    end = Offset(
+                        cx + (cos(rad) * outer).toFloat(),
+                        cy + (sin(rad) * outer).toFloat()
+                    ),
+                    strokeWidth = if (cardinal) faceR * 0.085f else faceR * 0.045f,
+                    cap = StrokeCap.Round
+                )
+            }
+
+            // Stopwatch hands
+            drawLine(
+                color = Color(0xFF4A2006),
+                start = center,
+                end = Offset(cx, cy - faceR * 0.56f),
+                strokeWidth = faceR * 0.105f,
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = Color(0xFFC62828),
+                start = center,
+                end = Offset(cx + faceR * 0.44f, cy - faceR * 0.18f),
+                strokeWidth = faceR * 0.085f,
+                cap = StrokeCap.Round
+            )
+
+            // Glossy ruby center cap
+            drawCircle(color = outline, radius = faceR * 0.135f, center = center)
+            drawCircle(
+                brush = Brush.verticalGradient(listOf(Color(0xFFFF8A80), Color(0xFFD32F2F))),
+                radius = faceR * 0.105f,
+                center = center
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.85f),
+                radius = faceR * 0.036f,
+                center = Offset(cx - faceR * 0.03f, cy - faceR * 0.035f)
+            )
+
+            // Curved glass sheen highlight over dial
+            drawArc(
+                color = Color.White.copy(alpha = 0.34f),
+                startAngle = -155f,
+                sweepAngle = 120f,
+                useCenter = false,
+                topLeft = Offset(cx - faceR * 0.72f, cy - faceR * 0.76f),
+                size = Size(faceR * 1.44f, faceR * 1.25f),
+                style = Stroke(width = faceR * 0.12f, cap = StrokeCap.Round)
+            )
+
+            // Crisp 4-point sparkle stars around top-left and top-right
+            drawFourPointSparkle(
+                center = Offset(cx - r * 1.12f, cy - r * 0.68f),
+                radius = r * 0.21f,
+                color = Color(0xFFFFF59D)
+            )
+            drawFourPointSparkle(
+                center = Offset(cx + r * 1.08f, cy - r * 0.76f),
+                radius = r * 0.16f,
+                color = Color(0xFFFFFFFF)
+            )
+        }
+
+        // Floating glossy emerald "+5s" badge anchored at bottom-right rim
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = size * 0.02f, bottom = size * 0.08f)
+                .graphicsLayer {
+                    scaleX = badgePulse
+                    scaleY = badgePulse
+                    rotationZ = -7f
+                }
+                .clip(CircleShape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFFA6F038), Color(0xFF39B500), Color(0xFF1D7A00))
+                    )
+                )
+                .border(2.dp, Color(0xFF2B1404), CircleShape)
+                .padding(1.5.dp)
+                .border(1.dp, Color(0xCCFFFFFF), CircleShape)
+                .padding(horizontal = 9.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            OutlinedBalooText(
+                text = bonusLabel,
+                fontSize = (size.value * 0.18f).coerceIn(13f, 19f).sp,
+                fillColor = Color.White,
+                outlineColor = Color(0xFF145200),
+                outlineWidthDp = 2.dp
+            )
+        }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawHeroSunburst(
+    rayAngle: Float,
+    accent: Color
+) {
+    val c = Offset(size.width * 0.5f, size.height * 0.52f)
+    val maxR = size.minDimension * 0.52f
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                accent.copy(alpha = 0.52f),
+                accent.copy(alpha = 0.16f),
+                Color.Transparent
+            ),
+            center = c,
+            radius = maxR
+        ),
+        radius = maxR,
+        center = c
+    )
+    rotate(degrees = rayAngle, pivot = c) {
+        val rayCount = 12
+        val step = 360f / rayCount
+        for (i in 0 until rayCount) {
+            drawArc(
+                brush = Brush.radialGradient(
+                    colors = listOf(accent.copy(alpha = 0.28f), Color.Transparent),
+                    center = c,
+                    radius = maxR * 0.96f
+                ),
+                startAngle = i * step,
+                sweepAngle = step * 0.42f,
+                useCenter = true,
+                topLeft = Offset(c.x - maxR * 0.96f, c.y - maxR * 0.96f),
+                size = Size(maxR * 1.92f, maxR * 1.92f)
+            )
+        }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFourPointSparkle(
+    center: Offset,
+    radius: Float,
+    color: Color
+) {
+    val inner = radius * 0.28f
+    val path = Path().apply {
+        moveTo(center.x, center.y - radius)
+        lineTo(center.x + inner, center.y - inner)
+        lineTo(center.x + radius, center.y)
+        lineTo(center.x + inner, center.y + inner)
+        lineTo(center.x, center.y + radius)
+        lineTo(center.x - inner, center.y + inner)
+        lineTo(center.x - radius, center.y)
+        lineTo(center.x - inner, center.y - inner)
+        close()
+    }
+    drawPath(path = path, color = Color(0x55B86E00))
+    drawPath(path = path, color = color)
 }
 
 @Composable
@@ -814,7 +1271,7 @@ private fun ContinueChoiceTile(
     )
     Box(
         modifier = modifier
-            .height(height.coerceAtLeast(62.dp))
+            .height(height.coerceAtLeast(52.dp))
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -830,9 +1287,9 @@ private fun ContinueChoiceTile(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val rad = (h * 0.28f).coerceAtMost(24.dp.toPx())
-            val borderW = (h * 0.048f).coerceAtLeast(2.4f)
-            val lipOffset = h * 0.09f
+            val rad = h * 0.48f
+            val borderW = (h * 0.052f).coerceAtLeast(2.4f)
+            val lipOffset = h * 0.095f
 
             // Ground shadow
             drawRoundRect(
@@ -866,12 +1323,12 @@ private fun ContinueChoiceTile(
                         Color.White.copy(alpha = 0.48f),
                         Color.White.copy(alpha = 0.08f)
                     ),
-                    startY = h * 0.07f,
-                    endY = h * 0.40f
+                    startY = h * 0.08f,
+                    endY = h * 0.38f
                 ),
-                topLeft = Offset(w * 0.07f, h * 0.07f),
-                size = Size(w * 0.86f, h * 0.29f),
-                cornerRadius = CornerRadius(rad * 0.6f, rad * 0.6f)
+                topLeft = Offset(w * 0.10f, h * 0.08f),
+                size = Size(w * 0.80f, h * 0.28f),
+                cornerRadius = CornerRadius(rad * 0.85f, rad * 0.85f)
             )
             // Crisp dark border
             drawRoundRect(
@@ -1658,6 +2115,22 @@ private fun ExtraMoveBothOffersPreview() {
             canWatchAd = true,
             isNearMiss = true,
             targetBadgeText = "Only 2 bananas left!",
+            onBuyWithCoins = {},
+            onWatchAd = {},
+            onDecline = {}
+        )
+    }
+}
+
+@Preview(name = "Extra Time Dialog (Premium)", device = "spec:width=360dp,height=800dp,dpi=420")
+@Composable
+private fun ExtraTimeBothOffersPreview() {
+    MonkeyPopTheme {
+        ExtraMoveDialogOverlay(
+            visible = true,
+            coinBalance = 95000,
+            canWatchAd = true,
+            extraTime = true,
             onBuyWithCoins = {},
             onWatchAd = {},
             onDecline = {}

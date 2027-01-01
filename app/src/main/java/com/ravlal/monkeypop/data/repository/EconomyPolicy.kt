@@ -17,26 +17,37 @@ internal object EconomyPolicy {
         }
     }
 
-    fun purchase(profile: UserProfileEntity, item: String, suppliedPrice: Int): UserProfileEntity? {
-        val price = when (item) {
+    fun purchase(
+        profile: UserProfileEntity,
+        item: String,
+        suppliedPrice: Int,
+        quantity: Int = 1
+    ): UserProfileEntity? {
+        if (quantity <= 0) return null
+        val unitPrice = when (item) {
             Item.COLOR_BALL -> UserProfileEntity.COLOR_BALL_PRICE
             Item.FIREBALL -> UserProfileEntity.FIREBALL_PRICE
             Item.BOMB -> UserProfileEntity.BOMB_PRICE
             else -> return null
         }
-        if (suppliedPrice != price || profile.coins < price) return null
+        val totalPriceLong = unitPrice.toLong() * quantity.toLong()
+        if (totalPriceLong > Int.MAX_VALUE || suppliedPrice != totalPriceLong.toInt()) return null
+        val totalPrice = totalPriceLong.toInt()
+        if (profile.coins < totalPrice) return null
         val count = when (item) {
             Item.COLOR_BALL -> profile.colorBalls
             Item.FIREBALL -> profile.fireballs
             else -> profile.bombs
         }
-        if (count == Int.MAX_VALUE) return null
+        val newCountLong = count.toLong() + quantity.toLong()
+        if (newCountLong > Int.MAX_VALUE) return null
+        val newCount = newCountLong.toInt()
         val updated = when (item) {
-            Item.COLOR_BALL -> profile.copy(colorBalls = count + 1)
-            Item.FIREBALL -> profile.copy(fireballs = count + 1)
-            else -> profile.copy(bombs = count + 1)
+            Item.COLOR_BALL -> profile.copy(colorBalls = newCount)
+            Item.FIREBALL -> profile.copy(fireballs = newCount)
+            else -> profile.copy(bombs = newCount)
         }
-        return updated.copy(coins = profile.coins - price)
+        return updated.copy(coins = profile.coins - totalPrice)
     }
 
     fun spend(profile: UserProfileEntity, amount: Int): UserProfileEntity? =

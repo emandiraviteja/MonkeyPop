@@ -21,8 +21,8 @@
   {
     "level": 202,
     "level_type": "collect",
-    "level_tutorial": "collect_items",
     "target": 10,
+    "level_tutorial": "collect_items",
     "player": "pyrbgpybgrgbyprrpybgbrp",
     "bubble": [
       "0pgbbpgggr0",
@@ -78,9 +78,10 @@
   },
   {
     "level": 205,
-    "level_type": "pop",
+    "level_type": "timed",
     "target": 87,
-    "player": "prybgrpbgyybprggpbr",
+    "time_limit": 60,
+    "player": "prybgrpbgyybprggpbrbgpry",
     "bubble": [
       "0gyrppyppp0",
       "ygyrpyyryy0",
@@ -97,9 +98,8 @@
   },
   {
     "level": 206,
-    "level_type": "timed",
+    "level_type": "pop",
     "target": 85,
-    "time_limit": 60,
     "player": "pyrgbpgyrbgypbrrybpgpbrg",
     "bubble": [
       "0bbbggpyyy0",
@@ -174,28 +174,28 @@
   },
   {
     "level": 210,
-    "level_type": "collect",
-    "target": 12,
+    "level_type": "timed",
+    "target": 74,
+    "time_limit": 60,
     "player": "pbgrygprybypbrgrpbyggyrp",
     "bubble": [
       "yyryrrprrr0",
       "rryrggpbbp0",
-      "0000pgpbxp0",
-      "000p++ryyp0",
-      "000r+X+rPR0",
-      "00xr++pxo00",
+      "0000pgpbbp0",
+      "000pppryyp0",
+      "000rrpprPR0",
+      "00rrrpppo00",
       "00yorprp000",
-      "rpyyxpr0000",
-      "ryprrrx0000",
-      "Yyxypx00000",
+      "rpyyrpr0000",
+      "ryprrrr0000",
+      "Yyyypr00000",
       "0rryprr0000"
     ]
   },
   {
     "level": 211,
-    "level_type": "timed",
+    "level_type": "pop",
     "target": 78,
-    "time_limit": 60,
     "player": "bgrpyrgypbybrpgbypgrpbyr",
     "bubble": [
       "bppryypprg0",
@@ -270,9 +270,10 @@
   },
   {
     "level": 215,
-    "level_type": "pop",
+    "level_type": "timed",
     "target": 85,
-    "player": "gprbypgrbybrgpyygb",
+    "time_limit": 60,
+    "player": "gprbypgrbybrgpyygbgprybg",
     "bubble": [
       "0bbbrggbgg0",
       "0pggrrbpp00",
@@ -289,9 +290,8 @@
   },
   {
     "level": 216,
-    "level_type": "timed",
+    "level_type": "pop",
     "target": 80,
-    "time_limit": 60,
     "player": "gybrprbpgypgybryrgpbgbpy",
     "bubble": [
       "0bbgbgyybb0",
@@ -369,29 +369,29 @@
   },
   {
     "level": 220,
-    "level_type": "collect",
-    "target": 14,
+    "level_type": "timed",
+    "target": 87,
+    "time_limit": 60,
     "player": "yprbgkbrpkygbkrgpygrbykp",
     "bubble": [
       "0rryygkkyy0",
-      "0gykkg++000",
-      "0kgx00+X+00",
-      "kxgykk++y00",
+      "0gykkgkk000",
+      "0kgg00kkk00",
+      "kkgykkkky00",
       "0pp0yk0pyb0",
-      "rroG00pxbp0",
+      "rroG00ppbp0",
       "okbbpopggp0",
-      "kxY0px0kkb0",
-      "0rrx00ggxb0",
+      "kkY0pp0kkb0",
+      "0rry00ggkb0",
       "byyyrBkkp00",
-      "0bx0rx0kp00",
+      "0by0rr0kp00",
       "0rrkkrrp000"
     ]
   },
   {
     "level": 221,
-    "level_type": "timed",
+    "level_type": "pop",
     "target": 78,
-    "time_limit": 60,
     "player": "yrpbgkbgkrpyybprgkbrkgyp",
     "bubble": [
       "0ygbbkkyyp0",
@@ -470,9 +470,10 @@
   },
   {
     "level": 225,
-    "level_type": "pop",
+    "level_type": "timed",
     "target": 94,
-    "player": "brkgpyygrbkpkpbry",
+    "time_limit": 60,
+    "player": "brkgpyygrbkpkpbrybgkpryb",
     "bubble": [
       "ybyrgrrgyy0",
       "ybyrgbgrbb0",
@@ -490,9 +491,8 @@
   },
   {
     "level": 226,
-    "level_type": "timed",
+    "level_type": "pop",
     "target": 96,
-    "time_limit": 55,
     "player": "grypkbpkrbgybpgkyrprbykg",
     "bubble": [
       "0yybyybbyb0",
@@ -571,29 +571,29 @@
   },
   {
     "level": 230,
-    "level_type": "collect",
-    "target": 17,
+    "level_type": "timed",
+    "target": 81,
+    "time_limit": 55,
     "player": "ykbpgrygpbrkpgkyrbgkprby",
     "bubble": [
       "0krkyppkyy0",
       "krkyrrkbb00",
-      "00kxopppg00",
-      "0xxbxoxgp00",
+      "00kkopppg00",
+      "0yybbopgp00",
       "0yyBbyyop00",
-      "0xbp++yx000",
-      "0ggb+X+g000",
-      "0Gxb++gG000",
-      "0opYgrrx000",
-      "ppbbgxx0000",
-      "0xrrpkk0000",
+      "0ybppyyy000",
+      "0ggbbbgg000",
+      "0GbbbbgG000",
+      "0opYgrrr000",
+      "ppbbgrr0000",
+      "0prrpkk0000",
       "bbkkprr0000"
     ]
   },
   {
     "level": 231,
-    "level_type": "timed",
+    "level_type": "pop",
     "target": 78,
-    "time_limit": 55,
     "player": "yrgpbrybgpypbrggpybrbgyr",
     "bubble": [
       "yypyrrppgg0",
@@ -674,9 +674,10 @@
   },
   {
     "level": 235,
-    "level_type": "pop",
+    "level_type": "timed",
     "target": 79,
-    "player": "grkpbygrbkpyrbgyp",
+    "time_limit": 55,
+    "player": "grkpbygrbkpyrbgypbgkpryb",
     "bubble": [
       "0bpyyrrypp0",
       "ybpykyyrrg0",
@@ -695,9 +696,8 @@
   },
   {
     "level": 236,
-    "level_type": "timed",
+    "level_type": "pop",
     "target": 92,
-    "time_limit": 55,
     "player": "pkrybgbygrkpbgrpkypgybrk",
     "bubble": [
       "kkybbkpbkk0",
@@ -780,30 +780,30 @@
   },
   {
     "level": 240,
-    "level_type": "collect",
-    "target": 19,
+    "level_type": "timed",
+    "target": 89,
+    "time_limit": 55,
     "player": "pbkyrgpkgrybkyrpgbbgprykg",
     "bubble": [
       "0gbbkkypyy0",
       "gkkrrypkk00",
-      "0ppxrxYbpp0",
-      "pKxgRgybx00",
+      "0pprrrYbpp0",
+      "pKpgRgybp00",
       "bbpogpgyok0",
-      "ypkk++rxxk0",
-      "0yxk+X+rpp0",
-      "0xbb++grx00",
+      "ypkkkkrrkk0",
+      "0ykkkkkrpp0",
+      "0bbbkkgrp00",
       "00bprrgoG00",
-      "00xpgokx000",
-      "000xGgkk000",
-      "000xgxr0000",
+      "00ppgokk000",
+      "000pGgkk000",
+      "000gggr0000",
       "0000bbr0000"
     ]
   },
   {
     "level": 241,
-    "level_type": "timed",
+    "level_type": "pop",
     "target": 94,
-    "time_limit": 55,
     "player": "ypgkbrrykpbggkrybpbrgpky",
     "bubble": [
       "0ppkrkkppp0",
@@ -886,9 +886,10 @@
   },
   {
     "level": 245,
-    "level_type": "pop",
+    "level_type": "timed",
     "target": 82,
-    "player": "pbygrrygbppbrgyyr",
+    "time_limit": 55,
+    "player": "pbygrrygbppbrgyyrbgprybg",
     "bubble": [
       "rbrrbrrgpp0",
       "rbpybpgyyp0",
@@ -907,9 +908,8 @@
   },
   {
     "level": 246,
-    "level_type": "timed",
+    "level_type": "pop",
     "target": 79,
-    "time_limit": 50,
     "player": "rykbgprgpybkgrbpkygbkrpy",
     "bubble": [
       "0bpggrrbbb0",
@@ -993,23 +993,24 @@
   },
   {
     "level": 250,
-    "level_type": "collect",
-    "target": 22,
+    "level_type": "timed",
+    "target": 80,
+    "time_limit": 55,
     "player": "brykpggbrpykgpkrbyygbprkgy",
     "bubble": [
       "0yggybggrg0",
       "ypkkybprg00",
-      "0xrbbxbpko0",
-      "0r++rr++k00",
-      "0r+X+p+X+00",
-      "0g++bp++000",
-      "00ggbxygg00",
-      "00xrxByx000",
+      "0rrbbbbpko0",
+      "0rrrrrrkk00",
+      "0rrrrpppk00",
+      "0gggbppp000",
+      "00ggbbygg00",
+      "00grrByg000",
       "00oPrprr000",
-      "00rxbpx0000",
-      "000xboRy000",
-      "000Gxko0000",
-      "000oKxx0000",
+      "00rrbpr0000",
+      "000rboRy000",
+      "000Gkko0000",
+      "000oKkk0000",
       "000kkk00000"
     ]
   }

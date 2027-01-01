@@ -65,6 +65,7 @@
     <string name="txt_level_type_spreading_sap">Honey Sap: pop beside it to clear!</string>
     <string name="txt_sap_description">Pop beside honey before it spreads!</string>
     <string name="txt_level_type_ice_shell">Ice Shell: hit once to crack, then pop!</string>
+    <string name="txt_level_type_splash_paint">Paint Splash: pops paint all 6 neighbors!</string>
     <string name="shortcut_play">Play level</string>
     <string name="shortcut_profile">Profile</string>
     <string name="txt_level_type_key_collection">Collect keys and clear bubbles</string>

@@ -628,13 +628,18 @@ class UserProfileRepository private constructor(context: Context) {
         }
     }
 
-    /** Apply a shop purchase only after the wallet and receipt are committed to Room. */
-    suspend fun purchaseItemDurably(name: String, price: Int, transactionId: String): Boolean =
+    /** Apply a shop purchase (single or bulk) only after the wallet and receipt are committed to Room. */
+    suspend fun purchaseItemDurably(
+        name: String,
+        price: Int,
+        transactionId: String,
+        quantity: Int = 1
+    ): Boolean =
         commitItemTransaction(name, "purchase", transactionId, duplicateMatches = {
             it.status == com.ravlal.monkeypop.data.local.STATUS_COMMITTED &&
-                it.coinsDelta == -price && it.itemDelta == 1
+                it.coinsDelta == -price && it.itemDelta == quantity
         }) { profile ->
-            EconomyPolicy.purchase(profile, name, price)
+            EconomyPolicy.purchase(profile, name, price, quantity)
         }
 
     /** Persist ad, wheel, or booster grants before the UI reports them as received. */

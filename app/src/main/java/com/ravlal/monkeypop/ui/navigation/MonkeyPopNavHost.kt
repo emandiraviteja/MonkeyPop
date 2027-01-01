@@ -1617,14 +1617,22 @@ private fun MapRoute(
                 )
             }
 
-            override suspend fun onPurchaseProduct(product: ShopProductUi, transactionId: String): Boolean {
-                val ok = repo.purchaseItemDurably(product.id, product.price, transactionId)
+            override suspend fun onPurchaseProduct(
+                product: ShopProductUi,
+                quantity: Int,
+                transactionId: String
+            ): Boolean {
+                val safeQty = quantity.coerceAtLeast(1)
+                val totalLong = product.price.toLong() * safeQty.toLong()
+                if (totalLong > Int.MAX_VALUE) return false
+                val totalPrice = totalLong.toInt()
+                val ok = repo.purchaseItemDurably(product.id, totalPrice, transactionId, safeQty)
                 if (!ok) {
                     AnalyticsTracker.log(
                         Event.PURCHASE_FAILED,
                         mapOf(
                             Parameter.ITEM_ID to product.id,
-                            Parameter.AMOUNT to product.price,
+                            Parameter.AMOUNT to totalPrice,
                         )
                     )
                     return false
@@ -1636,7 +1644,7 @@ private fun MapRoute(
                     mapOf(
                         Parameter.ITEM_ID to product.id,
                         Parameter.CURRENCY to "coins",
-                        Parameter.AMOUNT to product.price,
+                        Parameter.AMOUNT to totalPrice,
                         Parameter.BALANCE to balance,
                     )
                 )
@@ -2002,6 +2010,7 @@ private fun GameRouteContent(
             override fun onWinNext() {
                 if (leavingSession || hudState.winDialog == null) return
                 leavingSession = true
+                soundManager.stopScoreSound()
                 AnalyticsTracker.log(Event.LEVEL_NEXT_CLICKED, mapOf(Parameter.LEVEL to level))
                 gameRef.value?.gameController?.onWinNext()
             }
@@ -2009,6 +2018,7 @@ private fun GameRouteContent(
             override fun onWinHome() {
                 if (leavingSession || hudState.winDialog == null) return
                 leavingSession = true
+                soundManager.stopScoreSound()
                 onWinHomeRequested()
                 gameRef.value?.gameController?.onWinNext()
             }

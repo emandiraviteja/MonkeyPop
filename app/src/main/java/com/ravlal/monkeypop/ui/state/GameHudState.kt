@@ -151,6 +151,8 @@ class GameHudState(
     var sapSpreadEventId by mutableIntStateOf(0)
     var iceRemaining by mutableIntStateOf(-1)
     var iceClearedEventId by mutableIntStateOf(0)
+    var paintRemaining by mutableIntStateOf(-1)
+    var paintClearedEventId by mutableIntStateOf(0)
     var balanceLimit by mutableIntStateOf(4)
     var balanceLeft by mutableIntStateOf(-1)
     var balanceRight by mutableIntStateOf(-1)

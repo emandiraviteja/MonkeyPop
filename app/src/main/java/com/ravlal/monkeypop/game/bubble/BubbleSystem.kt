@@ -60,6 +60,7 @@ class BubbleSystem(private val mGame: Game) {
     private var sapEverCleared = false
     private var sapRng = kotlin.random.Random(125L)
     private var iceEverCleared = false
+    private var paintEverCleared = false
     @Volatile var isCleared = false
         private set
     // Keep one diameter between the lowest settled row and the loaded shot.
@@ -194,6 +195,10 @@ class BubbleSystem(private val mGame: Game) {
             iceEverCleared = countIceShells() == 0
             syncIceHud(allowToast = false)
         }
+        if (levelType == LevelType.SPLASH_PAINT) {
+            paintEverCleared = countPaintBubbles() == 0
+            syncPaintHud(allowToast = false)
+        }
         mLastShotColorCacheCalculated = false
         val remainingCount = remainingBubbleCount()
         onBoardBubbleCountChanged?.invoke(remainingCount)
@@ -257,6 +262,10 @@ class BubbleSystem(private val mGame: Game) {
         }
         if (levelType == LevelType.ICE_SHELL) {
             assignIceShells(level)
+            return
+        }
+        if (levelType == LevelType.SPLASH_PAINT) {
+            assignPaintSplash(level)
             return
         }
         val hasBombs = levelType == LevelType.TICKING_BOMB || levelType == LevelType.BOMB_CHAMELEON
@@ -441,6 +450,43 @@ class BubbleSystem(private val mGame: Game) {
             hud.postOnMain {
                 hud.iceRemaining = remaining
                 if (clearedNow) hud.iceClearedEventId++
+            }
+        }
+    }
+
+    private fun assignPaintSplash(level: MyLevel) {
+        paintEverCleared = false
+        val candidates = ArrayList<Bubble>()
+        for (row in mBubbleList) {
+            for (b in row) {
+                if (isPlayerBubbleColor(b.mBubbleColor)) candidates.add(b)
+            }
+        }
+        val selected = PaintSplashRules.selectPainters(
+            candidates = candidates,
+            levelNumber = level.mLevel,
+            rowOf = { it.mRow },
+            colOf = { it.mCol }
+        )
+        for (cell in selected) {
+            cell.applyPaintSplash()
+        }
+        syncPaintHud(allowToast = false)
+    }
+
+    private fun countPaintBubbles(): Int = mBubbleList.sumOf { row ->
+        row.count { it.hasPaintSplash && it.mBubbleColor != BubbleColor.BLANK }
+    }
+
+    private fun syncPaintHud(allowToast: Boolean = true) {
+        if (levelType != LevelType.SPLASH_PAINT) return
+        val remaining = countPaintBubbles()
+        val clearedNow = allowToast && remaining == 0 && !paintEverCleared
+        if (clearedNow) paintEverCleared = true
+        (mGame as? MyGame)?.hudState?.let { hud ->
+            hud.postOnMain {
+                hud.paintRemaining = remaining
+                if (clearedNow) hud.paintClearedEventId++
             }
         }
     }
@@ -1274,6 +1320,7 @@ class BubbleSystem(private val mGame: Game) {
         adjacentSap.forEach { it.clearSap(animate = true) }
         adjacentIce.forEach { it.crackIceShell(animate = true) }
         if (levelType == LevelType.ICE_SHELL && size >= minGroupSize) syncIceHud(allowToast = true)
+        if (levelType == LevelType.SPLASH_PAINT && size >= minGroupSize) syncPaintHud(allowToast = true)
 
         bubble.checkLockedBubble()
         bubble.checkObstacleBubble()
@@ -1368,6 +1415,7 @@ class BubbleSystem(private val mGame: Game) {
         mLastShotColorCacheCalculated = false
         if (levelType == LevelType.SPREADING_SAP) syncSapHud()
         if (levelType == LevelType.ICE_SHELL) syncIceHud(allowToast = true)
+        if (levelType == LevelType.SPLASH_PAINT) syncPaintHud(allowToast = true)
         // Reconcile the HUD with the actual board after every shot/booster.
         val remainingBubbles = remainingBubbleCount()
         onBoardBubbleCountChanged?.invoke(remainingBubbles)

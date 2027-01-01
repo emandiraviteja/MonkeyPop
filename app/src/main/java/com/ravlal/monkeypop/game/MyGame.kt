@@ -60,7 +60,7 @@ class MyGame(
             LevelType.COLLECT_ITEM, LevelType.COLLECT_GATE_TIMED, LevelType.SPREADING_SAP -> R.drawable.banana
             LevelType.TRIPLE_BALANCE, LevelType.DOUBLE_BALANCE, LevelType.MOVING_BALANCE, LevelType.MOVING_LAUNCHER, LevelType.BALANCE_SCALES, LevelType.BALANCE_SCALES_TIGHT, LevelType.DOUBLE_SHOOTER, LevelType.POP_BUBBLE, LevelType.DROP_RESCUE, LevelType.LOCKED, LevelType.OBSTACLE, LevelType.MIXED, LevelType.TIMED, LevelType.SHIFTING_HEX, LevelType.BLACKOUT_SHOTS, LevelType.MAGNET_ZONES,
             LevelType.GRAVITY_FLIP, LevelType.COLOR_CHAIN, LevelType.PORTAL_PAIR, LevelType.MOVING_GATE, LevelType.BUBBLE_SHIELD, LevelType.ECHO_SHOT, LevelType.DECOY_BUBBLES, LevelType.RISING_TIDE, LevelType.COLOR_RELAY, LevelType.PULSE_WAVE, LevelType.DECOY_GATE_TIMED,
-            LevelType.TICKING_BOMB, LevelType.CHAMELEON, LevelType.BOMB_CHAMELEON, LevelType.ICE_SHELL -> levelType.targetDrawableId
+            LevelType.TICKING_BOMB, LevelType.CHAMELEON, LevelType.BOMB_CHAMELEON, LevelType.ICE_SHELL, LevelType.SPLASH_PAINT -> levelType.targetDrawableId
         }
 
         hudState.keysRemaining = if (levelType == LevelType.KEY_COLLECTION) myLevel.mBubble.count { it == 'z' } else -1
@@ -80,7 +80,7 @@ class MyGame(
         when (levelType) {
             LevelType.TRIPLE_BALANCE, LevelType.DOUBLE_BALANCE, LevelType.MOVING_BALANCE, LevelType.MOVING_LAUNCHER, LevelType.BALANCE_SCALES, LevelType.BALANCE_SCALES_TIGHT, LevelType.DOUBLE_SHOOTER, LevelType.KEY_COLLECTION, LevelType.POP_BUBBLE, LevelType.DROP_RESCUE, LevelType.LOCKED, LevelType.OBSTACLE, LevelType.MIXED, LevelType.TIMED, LevelType.SHIFTING_HEX, LevelType.BLACKOUT_SHOTS, LevelType.MAGNET_ZONES,
             LevelType.GRAVITY_FLIP, LevelType.COLOR_CHAIN, LevelType.PORTAL_PAIR, LevelType.MOVING_GATE, LevelType.BUBBLE_SHIELD, LevelType.ECHO_SHOT, LevelType.DECOY_BUBBLES, LevelType.RISING_TIDE, LevelType.COLOR_RELAY, LevelType.PULSE_WAVE, LevelType.DECOY_GATE_TIMED,
-            LevelType.TICKING_BOMB, LevelType.CHAMELEON, LevelType.BOMB_CHAMELEON, LevelType.ICE_SHELL -> PopTargetCounter(this).addToGame()
+            LevelType.TICKING_BOMB, LevelType.CHAMELEON, LevelType.BOMB_CHAMELEON, LevelType.ICE_SHELL, LevelType.SPLASH_PAINT -> PopTargetCounter(this).addToGame()
             LevelType.COLLECT_ITEM, LevelType.COLLECT_GATE_TIMED, LevelType.SPREADING_SAP -> CollectTargetCounter(this).addToGame()
         }
     }

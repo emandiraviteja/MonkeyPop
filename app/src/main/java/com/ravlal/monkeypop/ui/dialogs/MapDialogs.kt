@@ -1489,11 +1489,18 @@ private fun ShopProductRow(
 fun ConfirmDialogOverlay(
     visible: Boolean,
     product: ShopProductUi?,
-    onConfirm: () -> Unit,
+    coinBalance: Int = 0,
+    onConfirm: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
     GameDialogOverlay(visible = visible && product != null, onDismissRequest = onDismiss, dismissOnScrimClick = true) {
         if (product == null) return@GameDialogOverlay
+        var quantity by remember(product.id, visible) { mutableIntStateOf(1) }
+        val maxAffordable = if (product.price > 0) (coinBalance / product.price).coerceAtLeast(0) else 0
+        val canAffordAny = maxAffordable >= 1
+        val maxQty = maxAffordable.coerceIn(1, 999)
+        if (quantity > maxQty) quantity = maxQty
+        val totalPrice = product.price.toLong() * quantity.toLong()
         val dimens = MonkeyPopTheme.dimens
         Box(
             modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.spacing.md),
@@ -1503,42 +1510,270 @@ fun ConfirmDialogOverlay(
                 dimens.dialog.width,
                 dimens.screenWidth, dimens.screenHeight
             )
-            val iconSize = cardWidth * 0.31f
-            val textSize = (cardWidth.value * 0.068f).coerceIn(17f, 22f).sp
-            val buttonHeight = cardWidth * 0.17f
+            val iconSize = cardWidth * 0.25f
+            val nameSize = (cardWidth.value * 0.060f).coerceIn(15f, 19.5f).sp
+            val buttonHeight = cardWidth * 0.16f
+            val stepBtnSize = (cardWidth * 0.115f).coerceIn(32.dp, 40.dp)
             JungleDialogCard(
                 title = "Buy Item?",
                 cardWidth = cardWidth,
                 showCloseButton = true,
                 onCloseClick = onDismiss,
-                contentTopPadding = cardWidth * 0.17f,
-                contentBottomPadding = cardWidth * 0.11f,
-                contentHorizontalPadding = cardWidth * 0.09f,
+                contentTopPadding = cardWidth * 0.168f,
+                contentBottomPadding = cardWidth * 0.095f,
+                contentHorizontalPadding = cardWidth * 0.105f,
                 modifier = Modifier.popInEntrance(delayIndex = 0)
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(cardWidth * 0.045f)
+                    verticalArrangement = Arrangement.spacedBy(cardWidth * 0.032f)
                 ) {
-                    Image(
-                        painter = painterResource(id = product.imageRes),
-                        contentDescription = product.name,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(iconSize)
-                    )
+                    // Product showcase with matching clean icon + live quantity badge
+                    val displayImageRes = cleanRewardDrawableRes(product.imageRes, stripBakedCount = quantity > 1)
+                    Box(
+                        modifier = Modifier.size(iconSize * 1.12f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(id = displayImageRes),
+                            contentDescription = product.name,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(iconSize)
+                        )
+                        if (quantity > 1) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                JungleButtonStyle.GREEN.top,
+                                                JungleButtonStyle.GREEN.mid,
+                                                JungleButtonStyle.GREEN.bottom
+                                            )
+                                        )
+                                    )
+                                    .border(1.4.dp, Color(0xFF2B1404), CircleShape)
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                OutlinedBalooText(
+                                    text = "×$quantity",
+                                    fontSize = (cardWidth.value * 0.044f).coerceIn(12f, 15f).sp,
+                                    fillColor = Color.White,
+                                    outlineColor = JungleButtonStyle.GREEN.textOutline,
+                                    outlineWidthDp = 1.6.dp
+                                )
+                            }
+                        }
+                    }
+
                     Text(
-                        text = stringResource(id = R.string.txt_confirm),
+                        text = product.name,
                         modifier = Modifier.fillMaxWidth(),
                         fontFamily = BalooFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = textSize,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = nameSize,
+                        style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
                         color = JunglePalette.TextDark,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+
+                    // Cart quantity stepper (-  qty  +  MAX) capped by banana balance
+                    if (product.price > 0) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xFFFFF5D9))
+                                .border(1.5.dp, Color(0xFFD5A547), RoundedCornerShape(50))
+                                .padding(horizontal = 6.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val canDec = quantity > 1
+                            val canInc = canAffordAny && quantity < maxQty
+                            val canMax = canAffordAny && quantity < maxQty
+
+                            Box(
+                                modifier = Modifier
+                                    .size(stepBtnSize)
+                                    .alpha(if (canDec) 1f else 0.38f)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                JungleButtonStyle.ORANGE.top,
+                                                JungleButtonStyle.ORANGE.mid,
+                                                JungleButtonStyle.ORANGE.bottom
+                                            )
+                                        )
+                                    )
+                                    .border(1.4.dp, JungleButtonStyle.ORANGE.border, CircleShape)
+                                    .clickable(enabled = canDec, role = Role.Button) {
+                                        quantity = (quantity - 1).coerceAtLeast(1)
+                                    }
+                                    .semantics { contentDescription = "Decrease quantity" },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                OutlinedBalooText(
+                                    text = "−",
+                                    fontSize = (stepBtnSize.value * 0.56f).coerceIn(16f, 22f).sp,
+                                    fillColor = Color.White,
+                                    outlineColor = JungleButtonStyle.ORANGE.textOutline,
+                                    outlineWidthDp = 1.6.dp
+                                )
+                            }
+
+                            Text(
+                                text = "$quantity",
+                                fontFamily = BalooFontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = (cardWidth.value * 0.068f).coerceIn(17f, 22f).sp,
+                                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                                color = Color(0xFF3E1B06),
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                modifier = Modifier.width((cardWidth * 0.14f).coerceIn(36.dp, 50.dp))
+                            )
+
+                            Box(
+                                modifier = Modifier
+                                    .size(stepBtnSize)
+                                    .alpha(if (canInc) 1f else 0.38f)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                JungleButtonStyle.GREEN.top,
+                                                JungleButtonStyle.GREEN.mid,
+                                                JungleButtonStyle.GREEN.bottom
+                                            )
+                                        )
+                                    )
+                                    .border(1.4.dp, JungleButtonStyle.GREEN.border, CircleShape)
+                                    .clickable(enabled = canInc, role = Role.Button) {
+                                        quantity = (quantity + 1).coerceAtMost(maxQty)
+                                    }
+                                    .semantics { contentDescription = "Increase quantity" },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                OutlinedBalooText(
+                                    text = "+",
+                                    fontSize = (stepBtnSize.value * 0.56f).coerceIn(16f, 22f).sp,
+                                    fillColor = Color.White,
+                                    outlineColor = JungleButtonStyle.GREEN.textOutline,
+                                    outlineWidthDp = 1.6.dp
+                                )
+                            }
+
+                            if (maxQty > 1) {
+                                Box(
+                                    modifier = Modifier
+                                        .height(stepBtnSize * 0.84f)
+                                        .alpha(if (canMax) 1f else 0.42f)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(Color(0xFFFFF59D), Color(0xFFFFC107), Color(0xFFF57F17))
+                                            )
+                                        )
+                                        .border(1.2.dp, Color(0xFF7A4100), RoundedCornerShape(50))
+                                        .clickable(enabled = canMax, role = Role.Button) {
+                                            quantity = maxQty
+                                        }
+                                        .padding(horizontal = 9.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "MAX",
+                                        fontFamily = BalooFontFamily,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = (cardWidth.value * 0.036f).coerceIn(10f, 12.5f).sp,
+                                        style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                                        color = Color(0xFF4A2000),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        // Compact total vs balance summary strip
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0x66F3CFA0))
+                                .border(1.dp, Color(0x99CFA063), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "Total",
+                                    fontFamily = BalooFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = (cardWidth.value * 0.040f).coerceIn(11f, 13.5f).sp,
+                                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                                    color = Color(0xFF7B4A22)
+                                )
+                                Image(
+                                    painter = painterResource(id = R.drawable.banana_coin),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (totalPrice < 10_000L) "$totalPrice" else compactCount(totalPrice.toInt()),
+                                    fontFamily = BalooFontFamily,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = (cardWidth.value * 0.044f).coerceIn(12f, 15f).sp,
+                                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                                    color = if (canAffordAny) Color(0xFF3E1B06) else Color(0xFFB71C1C),
+                                    maxLines = 1
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "Have",
+                                    fontFamily = BalooFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = (cardWidth.value * 0.040f).coerceIn(11f, 13.5f).sp,
+                                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                                    color = Color(0xFF7B4A22)
+                                )
+                                Image(
+                                    painter = painterResource(id = R.drawable.banana_coin),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = compactCount(coinBalance),
+                                    fontFamily = BalooFontFamily,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = (cardWidth.value * 0.044f).coerceIn(12f, 15f).sp,
+                                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                                    color = Color(0xFF3E1B06),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.04f),
+                        horizontalArrangement = Arrangement.spacedBy(cardWidth * 0.036f),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         JungleGlossyPillButton(
@@ -1549,7 +1784,7 @@ fun ConfirmDialogOverlay(
                         ) {
                             OutlinedBalooText(
                                 text = "Cancel",
-                                fontSize = (cardWidth.value * 0.068f).coerceIn(17f, 22f).sp,
+                                fontSize = (cardWidth.value * 0.060f).coerceIn(15.5f, 20f).sp,
                                 fillColor = JungleButtonStyle.ORANGE.textColor,
                                 outlineColor = JungleButtonStyle.ORANGE.textOutline,
                                 outlineWidthDp = 1.5.dp
@@ -1557,13 +1792,13 @@ fun ConfirmDialogOverlay(
                         }
                         JungleGlossyPillButton(
                             style = JungleButtonStyle.GREEN,
-                            onClick = onConfirm,
+                            onClick = { onConfirm(quantity) },
                             height = buttonHeight,
                             modifier = Modifier.weight(1f)
                         ) {
                             OutlinedBalooText(
-                                text = "Buy",
-                                fontSize = (cardWidth.value * 0.068f).coerceIn(17f, 22f).sp,
+                                text = if (quantity > 1) "Buy ×$quantity" else "Buy",
+                                fontSize = (cardWidth.value * 0.060f).coerceIn(15.5f, 20f).sp,
                                 fillColor = JungleButtonStyle.GREEN.textColor,
                                 outlineColor = JungleButtonStyle.GREEN.textOutline,
                                 outlineWidthDp = 1.5.dp
@@ -1812,6 +2047,11 @@ fun NewBoosterDialogOverlay(
                 )
             }
 
+            val trimmedAmount = amountLabel?.trim().orEmpty()
+            val hasAmount = trimmedAmount.isNotEmpty()
+            val showInlineBadge = hasAmount && trimmedAmount.length <= 6
+            val cleanDrawableRes = cleanRewardDrawableRes(drawableRes, stripBakedCount = hasAmount)
+
             Box(
                 modifier = Modifier
                     .size(cardWidth * 0.86f)
@@ -1826,17 +2066,35 @@ fun NewBoosterDialogOverlay(
                         .fillMaxSize()
                         .graphicsLayer { rotationZ = raysRotation }
                 )
-                Image(
-                    painter = painterResource(id = drawableRes),
-                    contentDescription = amountLabel ?: title ?: "Reward",
-                    contentScale = ContentScale.Fit,
+                Box(
                     modifier = Modifier
                         .size(dimens.image.boosterPreview)
-                        .popInEntrance(delayIndex = 1)
-                )
+                        .popInEntrance(delayIndex = 1),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = cleanDrawableRes),
+                        contentDescription = trimmedAmount.ifEmpty { title ?: "Reward" },
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (showInlineBadge) {
+                        // Crisp native badge anchored right where the baked X1 used to sit
+                        OutlinedBalooText(
+                            text = trimmedAmount,
+                            fontSize = (dimens.image.boosterPreview.value * 0.34f).coerceIn(28f, 44f).sp,
+                            fillColor = Color.White,
+                            outlineColor = Color(0xFF4A1F06),
+                            outlineWidthDp = 3.5.dp,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .offset(x = (-4).dp, y = (-2).dp)
+                        )
+                    }
+                }
             }
 
-            if (!amountLabel.isNullOrBlank()) {
+            if (hasAmount && !showInlineBadge) {
                 Box(
                     modifier = Modifier
                         .popInEntrance(delayIndex = 1)
@@ -1847,7 +2105,7 @@ fun NewBoosterDialogOverlay(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = amountLabel,
+                        text = trimmedAmount,
                         fontFamily = BalooFontFamily,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = (cardWidth.value * 0.056f).coerceIn(15f, 20f).sp,
@@ -1883,6 +2141,20 @@ fun NewBoosterDialogOverlay(
                 }
             }
         }
+    }
+}
+
+private fun cleanRewardDrawableRes(
+    @DrawableRes drawableRes: Int,
+    stripBakedCount: Boolean
+): Int {
+    if (!stripBakedCount) return drawableRes
+    return when (drawableRes) {
+        R.drawable.product_color_ball -> R.drawable.color_bubble
+        R.drawable.product_fireball -> R.drawable.fire_bubble
+        R.drawable.product_bomb -> R.drawable.bomb_bubble
+        R.drawable.product_coin_25 -> R.drawable.banana_coin
+        else -> drawableRes
     }
 }
 
@@ -2246,6 +2518,7 @@ private fun BuyItemDialogPreview() {
                 price = UserProfileEntity.COLOR_BALL_PRICE,
                 imageRes = R.drawable.product_color_ball
             ),
+            coinBalance = 500,
             onConfirm = {},
             onDismiss = {}
         )
