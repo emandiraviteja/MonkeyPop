@@ -506,7 +506,7 @@ MonkeyPop publishes **directly from Gradle to Google Play Store** — no manual 
 
 ## Release History
 
-### `v1.0.0.20` *(Unreleased — `dev`)*
+### `v1.0.0.20` *(Internal Testing)*
 
 - **New `SPLASH_PAINT` (`splash_paint`) Level Type (`L152–L200` even, 25 levels):** Deterministic placement (`3 → 7` paint bubbles via `PaintSplashRules.kt`, `RAINBOW_BURST` finale on `L200`), popping splashes all 6 adjacent normal bubbles to the paint color, orbiting droplet badge + paint burst VFX, `PAINT_CHECKPOINT_FLAG` checkpoint support, pink remaining HUD pill & `"Paint Splashed!"` toast, and `PaintSplashRulesTest` (`5` tests).
 - **Level Pacing & Balance (`L186–L200`, `L201–L300`):** Tuned `L186`, `L187`, `L188`, `L192`, `L195`, `L198`, `L199` (redesigned symmetrical layout, fixed `target: 77 → 82` click validation bug), and `L200`; reorganized `L201–L300` so strictly every 5th level is `timed` (`50 pop / 30 collect / 20 timed`, `45–60s`).
@@ -517,6 +517,7 @@ MonkeyPop publishes **directly from Gradle to Google Play Store** — no manual 
 - **Clean Booster & Banana Reward Artwork (`MapDialogs.kt`):** Added `cleanRewardDrawableRes` to swap baked-count `product_*` artwork (`product_color_ball`, `product_fireball`, `product_bomb`, `product_coin_25`) to clean text-free assets (`color_bubble`, `fire_bubble`, `bomb_bubble`, `banana_coin`) whenever a custom count/label is shown, rendering short badges like `×4` inline where `X1` used to sit instead of stacking a conflicting pill.
 - **Win Score Counter Audio (`calculate_score.m4a`, `MySoundManager.kt`, `MonkeyPopNavHost.kt`):** Replaced the `3.12s` (`28 KB`) score counter clip with silence-trimmed `mixkit-final-level-bonus-2061` (`1.90s`, `21 KB`, `32 kHz` AAC, `60ms` fade-out) and added `stopScoreSound()` triggered on Win `Next` / `Home` so audio never bleeds past dialog dismiss.
 - **Daily Missions Bonus Buttons & Icons (`DailyMissionsDialog.kt`):** Updated Daily **5/5 Bonus** and Weekly Star Chest `WATCH AD` buttons to show `[banana] +10 + [color_bubble] 1` / `[banana] +30 + [color_bubble] 1` via `ClaimActionPill` instead of ambiguous `+10 + 1`, swapped the Weekly chest preview icon to clean `color_bubble`, and fixed mission row badges (`POP_BUBBLES` → `target_pop`, `USE_BOOSTERS` → `bomb_bubble`, `POP_COLOR_BUBBLES` fallback → `color_bubble`).
+- **Pre-Release Audit Fixes (`dev_audit` → `dev`):** Cleared stale `pendingPurchaseTransactionId` on `showError` dismiss (system back & `ErrorDialogOverlay.onDismiss`) in `MapScreen.kt`, synchronized `playScoreSound()` / `stopScoreSound()` with `popPoolLock` in `MySoundManager.kt`, and removed an unused `aspectRatio` import in `GameDialogs.kt`. Verified `62` suites / `265` tests passing and `23.02 MB` R8 release APK.
 
 ### `v1.0.0.19` *(Internal Testing)*
 

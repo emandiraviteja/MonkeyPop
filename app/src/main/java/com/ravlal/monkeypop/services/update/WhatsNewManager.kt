@@ -62,6 +62,23 @@ internal object WhatsNewPolicy {
  */
 object ReleaseNotesCatalog {
     private val notesByVersion: Map<Int, List<ReleaseNoteItem>> = mapOf(
+        20 to listOf(
+            ReleaseNoteItem(
+                icon = ReleaseNoteIcon.SPARKLE,
+                title = "Paint Splash Levels (152-200)",
+                description = "25 new Paint Splash levels! Pop paint bubbles to splash their color onto all 6 neighbors, plus smoother pacing across L186-L300."
+            ),
+            ReleaseNoteItem(
+                icon = ReleaseNoteIcon.STAR,
+                title = "Timed HUD & Bulk Shop Cart",
+                description = "Timed levels now keep Score, Best & stars with a stopwatch pill. Buy multiple boosters at once with the new −/+/MAX cart stepper and clean art."
+            ),
+            ReleaseNoteItem(
+                icon = ReleaseNoteIcon.UPDATE,
+                title = "UI, Audio & Stability Polish",
+                description = "Upgraded Extra Time/Moves popups, clearer Daily/Weekly Watch Ad icons, crisp win score sound, K/M score fix, and purchase/audio hardening."
+            )
+        ),
         19 to listOf(
             ReleaseNoteItem(
                 icon = ReleaseNoteIcon.STAR,

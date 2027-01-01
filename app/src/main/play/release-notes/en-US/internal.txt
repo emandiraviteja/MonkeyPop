@@ -1,5 +1,5 @@
-v1.0.0.19 (Internal Testing)
-- Added Weekly ★ tab with 8-week rotating missions & Weekly Star Chest (+30 bananas free or +30 & 1 Color Ball via ad)
-- Daily Login Day 7 Grand Reward now requires Days 1-6 (1 missed day recoverable via ad)
-- Merged Out of Moves/Time continue popup (60 bananas or Watch Ad) & updated UI wording to bananas
-- Hardened dialog flows, ad retries, shortcut guards, partial-grant telemetry & added 6 balls to Level 175
+v1.0.0.20 (Internal Testing)
+- New Paint Splash level type across even levels 152-200 (25 levels) & tuned pacing for L186-L300 (timed every 5th level)
+- Redesigned Timed HUD (score, Best, stars + stopwatch pill) and Extra Time/Moves continue dialog
+- Added Shop bulk cart stepper (−/+/MAX), clean reward artwork & clearer Daily/Weekly ad bonus buttons
+- Fixed K/M score formatting, trimmed win score audio & stopped audio on dismiss; hardened receipt IDs & SoundPool
