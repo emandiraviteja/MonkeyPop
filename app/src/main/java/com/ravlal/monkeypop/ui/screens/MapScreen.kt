@@ -439,7 +439,12 @@ fun MapScreen(
         when {
             showLevelJump -> showLevelJump = false
             state.resettingTestProgress -> Unit
-            state.showError -> { state.showError = false; state.pendingRetryAction = null; actions.onDialogDismiss() }
+            state.showError -> {
+                state.showError = false
+                state.pendingRetryAction = null
+                state.pendingPurchaseTransactionId = null
+                actions.onDialogDismiss()
+            }
             state.newBoosterRes != null -> { state.clearReward(); actions.onDialogDismiss() }
             state.confirmProduct != null -> {
                 if (!state.purchaseInFlight) {
@@ -1255,6 +1260,7 @@ fun MapScreen(
                 actions.onButtonClick()
                 state.showError = false
                 state.pendingRetryAction = null
+                state.pendingPurchaseTransactionId = null
                 actions.onDialogDismiss()
             }
         )

@@ -132,22 +132,35 @@ class MySoundManager(context: Context) : SoundManager(context) {
 
     private fun playScoreSound() {
         if (!audioFocusAllowed || !soundState) return
-        stopScoreSound()
-        val pool = popSoundPool
-        val sample = scoreSampleId
-        if (pool != null && scoreSampleLoaded && sample > 0) {
-            lastScoreStreamId = pool.play(sample, 1.0f, 1.0f, 0, 0, 1.0f)
-        } else {
+        val fallbackToSuper: Boolean
+        synchronized(popPoolLock) {
+            val pool = popSoundPool
+            val prevStream = lastScoreStreamId
+            lastScoreStreamId = 0
+            if (pool != null && prevStream != 0) {
+                pool.stop(prevStream)
+            }
+            val sample = scoreSampleId
+            if (pool != null && scoreSampleLoaded && sample > 0) {
+                lastScoreStreamId = pool.play(sample, 1.0f, 1.0f, 0, 0, 1.0f)
+                fallbackToSuper = false
+            } else {
+                fallbackToSuper = true
+            }
+        }
+        if (fallbackToSuper) {
             super.playSound(MySoundEvent.CALCULATE_SCORE)
         }
     }
 
     /** Stops the win score-counter sound immediately when the dialog closes. */
     fun stopScoreSound() {
-        val streamId = lastScoreStreamId
-        lastScoreStreamId = 0
-        if (streamId != 0) {
-            popSoundPool?.stop(streamId)
+        synchronized(popPoolLock) {
+            val streamId = lastScoreStreamId
+            lastScoreStreamId = 0
+            if (streamId != 0) {
+                popSoundPool?.stop(streamId)
+            }
         }
     }
 
